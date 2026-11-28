@@ -261,27 +261,34 @@ export default function LeaderboardPage() {
     return () => unsubscribe();
   }, []);
 
+  // Stable subscriptions — no dependency on tvSound so they never restart
   useEffect(() => {
     const unsub = subscribeAnalytics(setAnalytics);
     const unsubInv = subscribeInventory(setInventory);
     const unsubDraw = subscribeLuckyDraw(setLuckyDraw);
     const unsubBooths = subscribeBoothStatuses(setBoothStatuses);
-    const unsubBanner = subscribeEventBanner((b: EventBanner | null) => {
-      setEventBanner(b);
-      const sig = b ? `${b.active}-${b.ticketMultiplier ?? 1}-${b.title}` : "";
-      if (lastBannerSigRef.current !== null && sig !== lastBannerSigRef.current && tvSound && b && (b.active || (b.ticketMultiplier ?? 1) > 1)) {
-        playCoinSound();
-      }
-      lastBannerSigRef.current = sig;
-    });
     return () => {
       unsub();
       unsubInv();
       unsubDraw();
       unsubBooths();
-      unsubBanner();
     };
-  }, [tvSound]);
+  }, []);
+
+  // Banner subscription — restarts when tvSound changes so the closure captures the latest value
+  const tvSoundRef = useRef(tvSound);
+  useEffect(() => { tvSoundRef.current = tvSound; }, [tvSound]);
+  useEffect(() => {
+    const unsubBanner = subscribeEventBanner((b: EventBanner | null) => {
+      setEventBanner(b);
+      const sig = b ? `${b.active}-${b.ticketMultiplier ?? 1}-${b.title}` : "";
+      if (lastBannerSigRef.current !== null && sig !== lastBannerSigRef.current && tvSoundRef.current && b && (b.active || (b.ticketMultiplier ?? 1) > 1)) {
+        playCoinSound();
+      }
+      lastBannerSigRef.current = sig;
+    });
+    return () => unsubBanner();
+  }, []);
 
   useEffect(() => {
     const handler = () => setIsFullscreen(!!document.fullscreenElement);
