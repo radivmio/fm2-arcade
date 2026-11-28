@@ -36,6 +36,33 @@ export interface ArcadeAnalytics {
   games: Record<string, GameAnalyticsItem>;
 }
 
+/**
+ * Resolve per-game analytics from `system/analytics`, supporting both nested
+ * `games[key]` objects and legacy dotted top-level keys (`"games.<key>.plays"`).
+ */
+export function getGameAnalytics(
+  analytics: Partial<ArcadeAnalytics>,
+  game: { id: string; name: string }
+): GameAnalyticsItem {
+  const games = analytics.games ?? {};
+  const raw = analytics as Record<string, unknown>;
+  const nameKey = game.name.replace(/[.#$/[\]]/g, "_");
+  const idKey = game.id.replace(/[.#$/[\]]/g, "_");
+  const nested = games[nameKey] ?? games[idKey];
+
+  const legacyNum = (field: keyof GameAnalyticsItem): number => {
+    const byName = raw[`games.${nameKey}.${field}`];
+    const byId = raw[`games.${idKey}.${field}`];
+    return (typeof byName === "number" ? byName : 0) + (typeof byId === "number" ? byId : 0);
+  };
+
+  return {
+    plays: (nested?.plays ?? 0) + legacyNum("plays"),
+    coinsSpent: (nested?.coinsSpent ?? 0) + legacyNum("coinsSpent"),
+    ticketsAwarded: (nested?.ticketsAwarded ?? 0) + legacyNum("ticketsAwarded"),
+  };
+}
+
 export interface CardLog {
   id: string;
   type: "recharge" | "charge" | "win" | "loss" | "redeem" | "refund";
@@ -262,8 +289,12 @@ export async function chargePlay(
     const analyticsUpdate: Record<string, unknown> = {
       totalPlays: increment(1),
       totalCoinsSpent: increment(cost),
-      [`games.${gameKey}.plays`]: increment(1),
-      [`games.${gameKey}.coinsSpent`]: increment(cost),
+      games: {
+        [gameKey]: {
+          plays: increment(1),
+          coinsSpent: increment(cost),
+        },
+      },
     };
     if (bonusTicketsTotal > 0) {
       analyticsUpdate.totalTicketsAwarded = increment(bonusTicketsTotal);
@@ -314,7 +345,11 @@ export async function adjustTickets(
         doc(db, "system", "analytics"),
         {
           totalTicketsAwarded: increment(delta),
-          [`games.${gameKey}.ticketsAwarded`]: increment(delta),
+          games: {
+            [gameKey]: {
+              ticketsAwarded: increment(delta),
+            },
+          },
         },
         { merge: true }
       );

@@ -9,6 +9,7 @@ import {
   subscribeLuckyDraw,
   subscribeEventBanner,
   subscribeBoothStatuses,
+  getGameAnalytics,
   ArcadeCard,
   ArcadeAnalytics,
   LuckyDrawState,
@@ -898,15 +899,9 @@ export default function LeaderboardPage() {
 
               {/* ── Slide 2: Booths ── */}
               {currentSlide === "booths" && (() => {
-                const games = analytics.games ?? {};
                 const gameList = gamesData as { id: string; name: string }[];
                 const rows = gameList
-                  .map((g) => {
-                    const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
-                    const idKey = g.id.replace(/[.#$/[\]]/g, "_");
-                    const st = games[nameKey] ?? games[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
-                    return { ...g, ...st };
-                  })
+                  .map((g) => ({ ...g, ...getGameAnalytics(analytics, g) }))
                   .sort((a, b) => b.plays - a.plays);
                 const maxP = Math.max(...rows.map((r) => r.plays), 1);
 
@@ -1076,15 +1071,9 @@ export default function LeaderboardPage() {
 
               {/* Top Booths */}
               {(() => {
-                const games = analytics.games ?? {};
                 const gameList = gamesData as { id: string; name: string }[];
                 const rows = gameList
-                  .map((g) => {
-                    const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
-                    const idKey = g.id.replace(/[.#$/[\]]/g, "_");
-                    const st = games[nameKey] ?? games[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
-                    return { ...g, ...st };
-                  })
+                  .map((g) => ({ ...g, ...getGameAnalytics(analytics, g) }))
                   .sort((a, b) => b.plays - a.plays)
                   .slice(0, 6);
                 const maxP = Math.max(...rows.map((r) => r.plays), 1);
@@ -1639,15 +1628,9 @@ export default function LeaderboardPage() {
         {/* ── Game Stats Tab ── */}
         {tab === "games" &&
           (() => {
-            const games = analytics.games ?? {};
             const gameList = gamesData as { id: string; name: string }[];
             const rows = gameList
-              .map((g) => {
-                const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
-                const idKey = g.id.replace(/[.#$/[\]]/g, "_");
-                const stats = games[nameKey] ?? games[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
-                return { ...g, ...stats };
-              })
+              .map((g) => ({ ...g, ...getGameAnalytics(analytics, g) }))
               .sort((a, b) => b.plays - a.plays);
 
             const maxPlays = Math.max(...rows.map((r) => r.plays), 1);

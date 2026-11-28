@@ -6,6 +6,7 @@ import HostLock from "@/components/HostLock";
 import {
   subscribeAllCards,
   subscribeAnalytics,
+  getGameAnalytics,
   subscribeInventory,
   subscribePromos,
   createPromoCode,
@@ -421,20 +422,17 @@ export default function AdminPage() {
   }
 
   const boothRows = useMemo(() => {
-    const gamesMap = analytics.games ?? {};
     return gamesData
       .map((g) => {
-        const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
-        const idKey = g.id.replace(/[.#$/[\]]/g, "_");
-        const s = gamesMap[nameKey] ?? gamesMap[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
+        const s = getGameAnalytics(analytics, g);
         return {
           id: g.id,
           name: g.name,
           mathConcept: g.mathConcept,
           cost: g.cost,
-          plays: s.plays || 0,
-          coinsSpent: s.coinsSpent || 0,
-          ticketsAwarded: s.ticketsAwarded || 0,
+          plays: s.plays,
+          coinsSpent: s.coinsSpent,
+          ticketsAwarded: s.ticketsAwarded,
         };
       })
       .sort((a, b) => b.plays - a.plays);
