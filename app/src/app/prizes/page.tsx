@@ -1,0 +1,695 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import {
+  getCard,
+  redeemPrizeAtomic,
+  adjustTickets,
+  ArcadeCard,
+  subscribeInventory,
+  setPrizeStock,
+  restockPrize,
+} from "@/lib/cards";
+import QrCameraScanner from "@/components/QrCameraScanner";
+import HostLock from "@/components/HostLock";
+import prizesData from "@/data/rewards.json";
+import { hapticSuccess, hapticError, hapticTap } from "@/lib/audio";
+
+interface PrizeItem {
+  id: string;
+  name: string;
+  cost: number;
+  icon: string;
+  description?: string;
+  category?: string;
+  stock?: number;
+}
+
+const prizes: PrizeItem[] = prizesData;
+
+export default function PrizesPage() {
+  const [cardId, setCardId] = useState("");
+  const [card, setCard] = useState<ArcadeCard | null>(null);
+  const [customTickets, setCustomTickets] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [keepCameraOpen, setKeepCameraOpen] = useState(false);
+  const [inventory, setInventory] = useState<Record<string, number>>({});
+
+  const [editingStockId, setEditingStockId] = useState<string | null>(null);
+  const [stockInputVal, setStockInputVal] = useState<string>("");
+  const [savingStockId, setSavingStockId] = useState<string | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupVals, setSetupVals] = useState<Record<string, string>>({});
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeInventory((inv) => {
+      setInventory(inv);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  function showToast(msg: string, ok: boolean) {
+    setToast({ msg, ok });
+    if (!ok) hapticError();
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), ok ? 3500 : 5000);
+  }
+
+  async function handleLookup(idToLookup?: string) {
+    const target = (idToLookup || cardId).trim();
+    if (!target) return;
+    if (idToLookup) setCardId(idToLookup);
+    setLoading(true);
+    try {
+      const found = await getCard(target);
+      if (!found) {
+        showToast("Card not found. Check the QR and scan again.", false);
+        setCard(null);
+        return;
+      }
+      if (found.name === null) {
+        showToast("Unregistered card — send player to Cashier first.", false);
+        setCard(null);
+        return;
+      }
+      if (found.frozen) {
+        showToast("This card has been FROZEN/LOST. Send to Host Admin.", false);
+        setCard(null);
+        return;
+      }
+      setCard(found);
+      showToast(`Loaded ${found.name}'s ticket balance: ${found.tickets} tickets.`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Lookup failed", false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRedeem(cost: number, prizeId: string, prizeName: string) {
+    if (!card) return;
+    const currentStock = inventory[prizeId] ?? prizes.find((p) => p.id === prizeId)?.stock ?? 0;
+    if (currentStock <= 0) {
+      showToast(`${prizeName} is OUT OF STOCK!`, false);
+      return;
+    }
+    if (card.tickets < cost) {
+      showToast(`Not enough tickets. Needs ${cost}, has ${card.tickets}.`, false);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { newBalance, newStock } = await redeemPrizeAtomic(card.id, prizeId, cost, `Prize: ${prizeName}`, currentStock);
+      setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
+      hapticSuccess();
+      showToast(`Redeemed ${prizeName}! Spent ${cost} tickets. (${newStock} left in stock)`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Redemption failed", false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCustomRedeem(cost: number) {
+    if (!card) return;
+    if (card.tickets < cost) {
+      showToast(`Not enough tickets. Needs ${cost}, has ${card.tickets}.`, false);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { newBalance } = await adjustTickets(card.id, -cost, `Custom Reward (${cost} tickets)`);
+      setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
+      setCustomTickets("");
+      hapticSuccess();
+      showToast(`Redeemed custom reward! Spent ${cost} tickets. Remaining: ${newBalance}.`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Redemption failed", false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function startEditingStock(prizeId: string, currentStock: number) {
+    setEditingStockId(prizeId);
+    setStockInputVal(String(currentStock));
+  }
+
+  async function handleSaveStock(prizeId: string, prizeName: string) {
+    const parsed = parseInt(stockInputVal, 10);
+    if (isNaN(parsed) || parsed < 0) {
+      showToast("Please enter a valid stock number (0 or higher).", false);
+      return;
+    }
+    setSavingStockId(prizeId);
+    try {
+      const updated = await setPrizeStock(prizeId, parsed);
+      setInventory((prev) => ({ ...prev, [prizeId]: updated }));
+      setEditingStockId(null);
+      showToast(`Set ${prizeName} stock to ${updated} unit${updated === 1 ? "" : "s"}.`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to set stock", false);
+    } finally {
+      setSavingStockId(null);
+    }
+  }
+
+  async function handleResetAllStock() {
+    if (!window.confirm("Are you sure you want to reset all prize stocks to 0?")) return;
+    setLoading(true);
+    try {
+      for (const p of prizes) {
+        await setPrizeStock(p.id, 0);
+      }
+      showToast("All prize stock counts set to 0 (Out of Stock).", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Reset failed", false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <HostLock screenTitle="Prize Counter" screenKey="prizes">
+      {toast && (
+        <div
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
+          style={{
+            background: toast.ok ? "rgba(57, 255, 20, 0.16)" : "rgba(255, 77, 109, 0.18)",
+            border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
+            color: toast.ok ? "var(--ok)" : "var(--err)",
+            maxWidth: "calc(100vw - 2rem)",
+          }}
+          role="status"
+        >
+          <span>{toast.ok ? "✓" : "⚠"}</span>
+          <span>{toast.msg}</span>
+        </div>
+      )}
+
+      {/* Sticky Glassmorphic Header */}
+      <header
+        className="sticky top-[41px] z-30 border-b backdrop-blur-md"
+        style={{
+          background: "rgba(10, 11, 16, 0.85)",
+          borderColor: "rgba(255, 255, 255, 0.08)",
+        }}
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="btn btn-secondary text-xs px-3.5"
+            style={{ minHeight: "38px" }}
+            id="prizes-back"
+          >
+            ← Hub
+          </Link>
+          <span className="font-arcade text-sm sm:text-base text-white">
+            Prize <span style={{ color: "var(--secondary)" }}>Counter</span>
+          </span>
+          <button
+            type="button"
+            onClick={handleResetAllStock}
+            disabled={loading}
+            className="label-caps px-2.5 py-1.5 rounded transition-all hover:opacity-85 active:scale-95 cursor-pointer"
+            style={{
+              fontSize: "9px",
+              background: "rgba(255, 77, 109, 0.12)",
+              color: "var(--err)",
+              border: "1px solid rgba(255, 77, 109, 0.35)",
+            }}
+            title="Reset all item stocks to 0"
+          >
+            Reset Stock
+          </button>
+        </div>
+      </header>
+
+      <main className="min-h-dvh flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-6xl w-full mx-auto gap-6 animate-panel-in">
+        {/* Player Scan + Balance */}
+        <section className="card-elevated p-5 flex flex-col gap-4 max-w-2xl w-full mx-auto">
+          <div className="flex items-center justify-between gap-2">
+            <span className="label-caps" style={{ color: "var(--secondary)" }}>
+              Player Pass
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap();
+                setKeepCameraOpen((v) => !v);
+                setIsCameraOpen(false);
+              }}
+              className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+              style={{
+                fontSize: "9px",
+                background: keepCameraOpen ? "rgba(0, 240, 255, 0.16)" : "rgba(255, 255, 255, 0.05)",
+                color: keepCameraOpen ? "var(--primary)" : "var(--muted)",
+                border: `1px solid ${keepCameraOpen ? "rgba(0, 240, 255, 0.45)" : "rgba(255, 255, 255, 0.1)"}`,
+              }}
+            >
+              {keepCameraOpen ? "📷 Always-On: ON" : "📷 Keep Camera Open"}
+            </button>
+          </div>
+
+          {keepCameraOpen ? (
+            <QrCameraScanner
+              isOpen={true}
+              inline={true}
+              continuous={true}
+              onClose={() => setKeepCameraOpen(false)}
+              onScan={(code) => {
+                if (card && card.id === code) return;
+                handleLookup(code);
+              }}
+              title="Prizes — Always-On Scanner"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsCameraOpen(true)}
+              className="btn btn-primary w-full cyber-bevel text-base font-bold"
+              style={{ minHeight: "52px" }}
+              id="prizes-camera-btn"
+            >
+              <span>Scan Player Card QR</span>
+            </button>
+          )}
+
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px" style={{ background: "rgba(255, 255, 255, 0.08)" }} />
+            <span className="label-caps" style={{ color: "var(--dim)" }}>
+              or enter ID
+            </span>
+            <div className="flex-1 h-px" style={{ background: "rgba(255, 255, 255, 0.08)" }} />
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              id="prizes-card-id"
+              type="text"
+              value={cardId}
+              onChange={(e) => setCardId(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleLookup()}
+              placeholder="Card ID / Scan result"
+              className="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => handleLookup()}
+              disabled={loading || !cardId.trim()}
+              className="btn btn-secondary px-4 text-xs shrink-0"
+            >
+              Look Up
+            </button>
+          </div>
+
+          {card && (
+            <div
+              className="p-4 rounded-lg flex items-center justify-between gap-3 animate-panel-in"
+              style={{
+                background: "#0a0b10",
+                border: "1px solid rgba(255, 0, 127, 0.4)",
+                boxShadow: "0 0 20px -6px rgba(255, 0, 127, 0.35)",
+              }}
+            >
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-arcade text-lg text-white truncate">
+                  {card.name || "Player Card"}
+                </span>
+                <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+                  ID #{card.id.slice(0, 8).toUpperCase()}
+                </span>
+              </div>
+              <div className="flex flex-col items-end gap-0.5 shrink-0">
+                <span
+                  className="font-mono font-bold text-3xl sm:text-4xl glow-ticket leading-none"
+                  style={{ color: "var(--secondary)" }}
+                >
+                  {card.tickets}
+                </span>
+                <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                  Tickets Available
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap();
+                    setCard(null);
+                    setCardId("");
+                    setIsCameraOpen(true);
+                  }}
+                  className="label-caps mt-1.5 px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                  style={{
+                    fontSize: "9px",
+                    background: "rgba(0, 240, 255, 0.14)",
+                    color: "var(--primary)",
+                    border: "1px solid rgba(0, 240, 255, 0.4)",
+                  }}
+                >
+                  📷 Scan Next
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Prize Catalog & Live Inventory */}
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="label-caps" style={{ color: "var(--muted)" }}>
+              Available Prizes &amp; Inventory
+            </span>
+            <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+              {prizes.length} items
+            </span>
+          </div>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {prizes.map((p) => {
+              const currentStock = inventory[p.id] ?? p.stock ?? 0;
+              const isOutOfStock = currentStock <= 0;
+              const canAfford = card ? card.tickets >= p.cost : false;
+              const canRedeem = canAfford && !isOutOfStock;
+              const isEditingThis = editingStockId === p.id;
+
+              return (
+                <li
+                  key={p.id}
+                  className="card-elevated flex flex-col justify-between p-4 gap-3 transition-all"
+                  style={{
+                    borderColor: isOutOfStock
+                      ? "rgba(255, 77, 109, 0.45)"
+                      : canRedeem
+                      ? "rgba(0, 240, 255, 0.35)"
+                      : "rgba(255, 255, 255, 0.08)",
+                    opacity: card && !canAfford && !isOutOfStock ? 0.72 : 1,
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className="w-11 h-11 rounded-lg flex items-center justify-center text-2xl shrink-0"
+                      style={{
+                        background: "#0a0b10",
+                        border: "1px solid rgba(255, 255, 255, 0.08)",
+                      }}
+                    >
+                      {p.icon}
+                    </div>
+                    <div className="flex flex-col gap-1 flex-1 min-w-0">
+                      <span className="font-arcade text-base text-white leading-tight">{p.name}</span>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {p.category && (
+                          <span
+                            className="label-caps px-1.5 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(255, 255, 255, 0.05)",
+                              color: "var(--muted)",
+                            }}
+                          >
+                            {p.category}
+                          </span>
+                        )}
+
+                        {isOutOfStock ? (
+                          <span
+                            className="label-caps px-2 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(255, 77, 109, 0.2)",
+                              color: "var(--err)",
+                              border: "1px solid rgba(255, 77, 109, 0.45)",
+                            }}
+                          >
+                            Out of Stock
+                          </span>
+                        ) : currentStock <= 3 ? (
+                          <span
+                            className="label-caps px-1.5 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(255, 184, 0, 0.18)",
+                              color: "var(--coin)",
+                              border: "1px solid rgba(255, 184, 0, 0.4)",
+                            }}
+                          >
+                            Low: {currentStock} left
+                          </span>
+                        ) : (
+                          <span
+                            className="label-caps px-1.5 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(57, 255, 20, 0.12)",
+                              color: "var(--ok)",
+                              border: "1px solid rgba(57, 255, 20, 0.3)",
+                            }}
+                          >
+                            {currentStock} in stock
+                          </span>
+                        )}
+                      </div>
+
+                      {p.description && (
+                        <span className="text-xs line-clamp-2 mt-0.5" style={{ color: "var(--muted)" }}>
+                          {p.description}
+                        </span>
+                      )}
+
+                      <span className="font-mono font-bold text-lg mt-1" style={{ color: "var(--secondary)" }}>
+                        {p.cost} tickets
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Actions Bar */}
+                  <div
+                    className="flex items-center justify-between pt-3 border-t gap-2 flex-wrap"
+                    style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}
+                  >
+                    {isEditingThis ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleSaveStock(p.id, p.name);
+                        }}
+                        className="flex items-center gap-1.5"
+                      >
+                        <input
+                          id={`prizes-stock-input-${p.id}`}
+                          type="number"
+                          min="0"
+                          autoFocus
+                          value={stockInputVal}
+                          onChange={(e) => setStockInputVal(e.target.value)}
+                          placeholder="0"
+                          className="w-16 px-2 py-1 text-xs font-mono font-bold text-center"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingStockId === p.id}
+                          className="btn btn-primary px-3 text-xs font-mono"
+                          style={{ minHeight: "32px" }}
+                        >
+                          {savingStockId === p.id ? "…" : "Set"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingStockId(null)}
+                          className="px-2 text-xs font-bold text-[#a0a6c2] hover:text-white cursor-pointer"
+                          style={{ minHeight: "32px" }}
+                        >
+                          ✕
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        id={`prizes-edit-stock-${p.id}`}
+                        onClick={() => startEditingStock(p.id, currentStock)}
+                        className="text-xs px-2.5 py-1.5 rounded transition-all hover:border-[#00f0ff]/50 active:scale-95 font-mono cursor-pointer"
+                        style={{
+                          background: "#0a0b10",
+                          border: "1px solid rgba(255, 255, 255, 0.1)",
+                          color: "var(--muted)",
+                        }}
+                        title="Set specific stock quantity"
+                      >
+                        Stock: {currentStock}
+                      </button>
+                    )}
+
+                    <button
+                      id={`prizes-redeem-${p.id}`}
+                      onClick={() => handleRedeem(p.cost, p.id, p.name)}
+                      disabled={loading || !card || !canRedeem}
+                      className={`btn ml-auto text-xs px-4 ${
+                        isOutOfStock
+                          ? "btn-danger opacity-60"
+                          : canAfford
+                          ? "btn-laser"
+                          : "btn-secondary"
+                      }`}
+                      style={{ minHeight: "38px", whiteSpace: "nowrap" }}
+                    >
+                      {isOutOfStock
+                        ? "Out of Stock"
+                        : !card
+                        ? "Scan Card"
+                        : canAfford
+                        ? "Redeem"
+                        : "Need Tickets"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* Custom Ticket Redemption */}
+        {card && (
+          <section className="card-elevated p-5 flex flex-col gap-3 max-w-xl w-full mx-auto">
+            <label htmlFor="prizes-custom" className="label-caps" style={{ color: "var(--muted)" }}>
+              Custom Ticket Redemption
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="prizes-custom"
+                type="number"
+                min={1}
+                value={customTickets}
+                onChange={(e) => setCustomTickets(e.target.value)}
+                placeholder="Amount of tickets"
+                className="flex-1 min-w-0 px-4 py-2.5 text-base font-mono"
+              />
+              <button
+                id="prizes-redeem-btn"
+                onClick={() => {
+                  const amt = parseInt(customTickets, 10);
+                  if (amt > 0) handleCustomRedeem(amt);
+                }}
+                disabled={
+                  loading ||
+                  !customTickets ||
+                  parseInt(customTickets, 10) <= 0 ||
+                  card.tickets < parseInt(customTickets, 10)
+                }
+                className="btn btn-primary px-5 shrink-0"
+                style={{ minHeight: "44px" }}
+              >
+                Redeem
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Inventory Setup */}
+        <section className="card p-4 sm:p-5 flex flex-col gap-4">
+          <button
+            type="button"
+            onClick={() => setSetupOpen((v) => !v)}
+            className="w-full flex items-center justify-between text-xs font-semibold cursor-pointer"
+            style={{ color: "var(--primary)" }}
+          >
+            <span className="label-caps">Setup Prize Inventory Opening Stock</span>
+            <span>{setupOpen ? "▲ Hide" : "▼ Open"}</span>
+          </button>
+
+          {setupOpen && (
+            <div
+              className="flex flex-col gap-3 pt-3 border-t animate-panel-in"
+              style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}
+            >
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
+                Initialize stock for the fair. Click Set to assign exact quantity or +10 to quick-add.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {prizes.map((p) => {
+                  const curr = inventory[p.id] ?? p.stock ?? 0;
+                  const inputVal = setupVals[p.id] ?? String(curr);
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-3 rounded-lg flex flex-col gap-2"
+                      style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 truncate">
+                          <span>{p.icon}</span>
+                          <span className="font-semibold text-xs text-white truncate">{p.name}</span>
+                        </div>
+                        <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--secondary)" }}>
+                          {curr} in stock
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={inputVal}
+                          onChange={(e) =>
+                            setSetupVals((prev) => ({ ...prev, [p.id]: e.target.value }))
+                          }
+                          className="w-20 px-2.5 py-1.5 text-xs font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const val = parseInt(inputVal, 10);
+                            if (isNaN(val) || val < 0) return;
+                            try {
+                              await setPrizeStock(p.id, val);
+                              showToast(`Updated ${p.name} stock to ${val}.`, true);
+                            } catch (e: unknown) {
+                              showToast(e instanceof Error ? e.message : "Failed to update stock", false);
+                            }
+                          }}
+                          className="btn btn-primary text-xs px-3 py-1"
+                          style={{ minHeight: "30px" }}
+                        >
+                          Set
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const updated = await restockPrize(p.id, 10);
+                              setSetupVals((prev) => ({ ...prev, [p.id]: String(updated) }));
+                              showToast(`Added +10 to ${p.name}.`, true);
+                            } catch (e: unknown) {
+                              showToast(e instanceof Error ? e.message : "Failed to restock", false);
+                            }
+                          }}
+                          className="btn btn-secondary text-xs px-3 py-1"
+                          style={{ minHeight: "30px" }}
+                        >
+                          +10
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      </main>
+
+      <QrCameraScanner
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onScan={(code) => handleLookup(code)}
+        title="Prize Counter — Scan Card"
+      />
+    </HostLock>
+  );
+}

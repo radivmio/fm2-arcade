@@ -1,0 +1,1641 @@
+"use client";
+
+import { useEffect, useState, useMemo, useRef } from "react";
+import Link from "next/link";
+import HostLock from "@/components/HostLock";
+import {
+  subscribeAllCards,
+  subscribeAnalytics,
+  subscribeInventory,
+  subscribePromos,
+  createPromoCode,
+  togglePromoActive,
+  deletePromoCode,
+  subscribeBulkDrops,
+  selectBulkDropRecipients,
+  executeBulkDrop,
+  freezeCard,
+  unfreezeCard,
+  subscribeEventBanner,
+  setEventBanner,
+  subscribeLuckyDraw,
+  triggerLuckyDraw,
+  clearLuckyDraw,
+  ArcadeCard,
+  ArcadeAnalytics,
+  PromoCode,
+  BulkDropRecord,
+  BulkDropTarget,
+  EventBanner,
+  BannerAccent,
+  LuckyDrawState,
+} from "@/lib/cards";
+import gamesData from "@/data/games.json";
+import rewardsData from "@/data/rewards.json";
+
+type SortOption = "name" | "coins" | "tickets" | "status" | "recent";
+type AdminTab = "cards" | "analytics" | "promos" | "drops" | "events" | "export";
+
+const ADMIN_TABS: { id: AdminTab; label: string; bg: string; color: string; border: string }[] = [
+  { id: "cards", label: "Cards & Players", bg: "rgba(157, 0, 255, 0.16)", color: "#d59eff", border: "rgba(157, 0, 255, 0.45)" },
+  { id: "analytics", label: "Analytics", bg: "rgba(0, 240, 255, 0.14)", color: "var(--primary)", border: "rgba(0, 240, 255, 0.45)" },
+  { id: "promos", label: "Promo Codes", bg: "rgba(57, 255, 20, 0.14)", color: "var(--ok)", border: "rgba(57, 255, 20, 0.45)" },
+  { id: "drops", label: "Bulk Drops", bg: "rgba(255, 184, 0, 0.16)", color: "var(--coin)", border: "rgba(255, 184, 0, 0.45)" },
+  { id: "events", label: "Events & Live", bg: "rgba(0, 240, 255, 0.16)", color: "var(--primary)", border: "rgba(0, 240, 255, 0.45)" },
+  { id: "export", label: "CSV Export", bg: "rgba(255, 0, 127, 0.14)", color: "var(--secondary)", border: "rgba(255, 0, 127, 0.45)" },
+];
+
+export default function AdminPage() {
+  const [cards, setCards] = useState<ArcadeCard[]>([]);
+  const [analytics, setAnalytics] = useState<Partial<ArcadeAnalytics>>({});
+  const [inventory, setInventory] = useState<Record<string, number>>({});
+  const [activeTab, setActiveTab] = useState<AdminTab>("cards");
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<SortOption>("recent");
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+  // Dynamic Promos & Bulk Drops state
+  const [promos, setPromos] = useState<PromoCode[]>([]);
+  const [drops, setDrops] = useState<BulkDropRecord[]>([]);
+  const [newPromoCode, setNewPromoCode] = useState("");
+  const [newPromoLabel, setNewPromoLabel] = useState("");
+  const [newPromoCurrency, setNewPromoCurrency] = useState<"coins" | "tickets">("coins");
+  const [newPromoAmount, setNewPromoAmount] = useState("50");
+  const [newPromoMaxUses, setNewPromoMaxUses] = useState("");
+  const [promoCreating, setPromoCreating] = useState(false);
+
+  const [dropTarget, setDropTarget] = useState<BulkDropTarget>("all");
+  const [dropTopN, setDropTopN] = useState("5");
+  const [dropCurrency, setDropCurrency] = useState<"coins" | "tickets">("coins");
+  const [dropAmount, setDropAmount] = useState("50");
+  const [dropLabel, setDropLabel] = useState("");
+  const [dropExecuting, setDropExecuting] = useState(false);
+
+  // Live Event Banner & Lucky Draw state
+  const [eventBannerState, setEventBannerState] = useState<EventBanner | null>(null);
+  const [bannerTitle, setBannerTitle] = useState("⚡ HAPPY HOUR: Bonus Coins Active!");
+  const [bannerSubtitle, setBannerSubtitle] = useState("Ask Cashier or claim a promo code now");
+  const [bannerAccent, setBannerAccent] = useState<BannerAccent>("coin");
+  const [bannerSaving, setBannerSaving] = useState(false);
+  const [goalTarget, setGoalTarget] = useState("500");
+  const [goalReward, setGoalReward] = useState("Unlocks 2× Tickets Happy Hour!");
+  const [tickerText, setTickerText] = useState("");
+
+  const [luckyDrawState, setLuckyDrawState] = useState<LuckyDrawState | null>(null);
+  const [drawPrizeNote, setDrawPrizeNote] = useState("Free Mystery Prize!");
+  const [drawSpinning, setDrawSpinning] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showToast(msg: string, ok: boolean, duration?: number) {
+    setToast({ msg, ok });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), duration ?? (ok ? 3500 : 5000));
+  }
+
+  useEffect(() => {
+    const unsub = subscribeAllCards((all) => {
+      setCards(all);
+      setLoading(false);
+    });
+    const unsubAnalytics = subscribeAnalytics(setAnalytics);
+    const unsubInv = subscribeInventory(setInventory);
+    const unsubPromos = subscribePromos(setPromos);
+    const unsubDrops = subscribeBulkDrops(setDrops);
+    const unsubBanner = subscribeEventBanner((b) => {
+      setEventBannerState(b);
+      if (b && b.title) {
+        setBannerTitle(b.title);
+        setBannerSubtitle(b.subtitle);
+        setBannerAccent(b.accent);
+      }
+      if (b?.communityGoalTarget !== undefined) setGoalTarget(String(b.communityGoalTarget));
+      if (b?.communityGoalReward !== undefined) setGoalReward(b.communityGoalReward);
+      if (b?.tickerText !== undefined) setTickerText(b.tickerText);
+    });
+    const unsubDraw = subscribeLuckyDraw(setLuckyDrawState);
+    return () => {
+      unsub();
+      unsubAnalytics();
+      unsubInv();
+      unsubPromos();
+      unsubDrops();
+      unsubBanner();
+      unsubDraw();
+    };
+  }, []);
+
+  const dropPreviewRecipients = useMemo(
+    () => selectBulkDropRecipients(cards, dropTarget, Number(dropTopN) || 5),
+    [cards, dropTarget, dropTopN]
+  );
+
+  async function handleCreatePromo() {
+    setPromoCreating(true);
+    try {
+      await createPromoCode({
+        code: newPromoCode,
+        label: newPromoLabel,
+        currency: newPromoCurrency,
+        amount: Number(newPromoAmount),
+        maxUses: newPromoMaxUses.trim() ? Number(newPromoMaxUses) : null,
+      });
+      showToast(`Promo code ${newPromoCode.trim().toUpperCase()} created!`, true);
+      setNewPromoCode("");
+      setNewPromoLabel("");
+      setNewPromoMaxUses("");
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to create promo code", false);
+    } finally {
+      setPromoCreating(false);
+    }
+  }
+
+  async function handleExecuteDrop() {
+    if (dropPreviewRecipients.length === 0) {
+      showToast("No eligible players match this drop target.", false);
+      return;
+    }
+    setDropExecuting(true);
+    try {
+      const amt = Number(dropAmount);
+      const { recipientCount } = await executeBulkDrop(dropPreviewRecipients, {
+        label: dropLabel || "Arcade Bonus Drop",
+        target: dropTarget,
+        currency: dropCurrency,
+        amount: amt,
+      });
+      showToast(`🚀 Dropped +${amt} ${dropCurrency} to ${recipientCount} players!`, true);
+      setDropLabel("");
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Bulk drop failed", false);
+    } finally {
+      setDropExecuting(false);
+    }
+  }
+
+  async function handleQuickCreateDailyCodes() {
+    const targets = [
+      { code: "DAY1", label: "Day 1 Dec 1 Check-In Bonus", currency: "coins" as const, amount: 50 },
+      { code: "DAY2", label: "Day 2 Dec 2 Check-In Bonus", currency: "coins" as const, amount: 50 },
+    ];
+    let created = 0;
+    for (const t of targets) {
+      if (promos.some((p) => p.code === t.code)) continue;
+      try {
+        await createPromoCode(t);
+        created++;
+      } catch (err) {
+        created = -1;
+        console.warn("Failed to create promo code", t.code, err);
+        break;
+      }
+    }
+    if (created < 0) {
+      showToast("Failed to create daily codes. Check console for details.", false);
+    } else {
+      showToast(
+        created > 0
+          ? `Created ${created} daily starter code${created > 1 ? "s" : ""} (DAY1 / DAY2)!`
+          : "DAY1 and DAY2 codes already exist.",
+        true
+      );
+    }
+  }
+
+  async function handleSaveBanner(active: boolean) {
+    setBannerSaving(true);
+    try {
+      await setEventBanner({
+        active,
+        title: bannerTitle.trim() || "⚡ Arcade Live Bonus!",
+        subtitle: bannerSubtitle.trim(),
+        accent: bannerAccent,
+        ticketMultiplier: eventBannerState?.ticketMultiplier ?? 1,
+        communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
+        communityGoalReward: goalReward.trim(),
+        tickerText: tickerText.trim(),
+      });
+      showToast(active ? "📣 Live Event Banner is now ON!" : "Event Banner paused.", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to update banner", false);
+    } finally {
+      setBannerSaving(false);
+    }
+  }
+
+  async function handleSetMultiplier(mult: number) {
+    setBannerSaving(true);
+    try {
+      await setEventBanner({
+        active: eventBannerState?.active ?? false,
+        title: eventBannerState?.title ?? (bannerTitle.trim() || "⚡ Happy Hour Active!"),
+        subtitle: eventBannerState?.subtitle ?? bannerSubtitle.trim(),
+        accent: eventBannerState?.accent ?? bannerAccent,
+        ticketMultiplier: mult,
+        communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
+        communityGoalReward: goalReward.trim(),
+        tickerText: tickerText.trim(),
+      });
+      showToast(
+        mult > 1
+          ? `⚡ Happy Hour ${mult}× Tickets is now LIVE across all booths!`
+          : "Ticket multiplier reset to 1× normal.",
+        true
+      );
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to update multiplier", false);
+    } finally {
+      setBannerSaving(false);
+    }
+  }
+
+  async function handleSaveJumbotronExtras() {
+    setBannerSaving(true);
+    try {
+      await setEventBanner({
+        active: eventBannerState?.active ?? false,
+        title: eventBannerState?.title ?? (bannerTitle.trim() || "⚡ Arcade Live Bonus!"),
+        subtitle: eventBannerState?.subtitle ?? bannerSubtitle.trim(),
+        accent: eventBannerState?.accent ?? bannerAccent,
+        ticketMultiplier: eventBannerState?.ticketMultiplier ?? 1,
+        communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
+        communityGoalReward: goalReward.trim(),
+        tickerText: tickerText.trim(),
+      });
+      showToast("📺 Jumbotron Community Goal & Ticker updated!", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to save Jumbotron settings", false);
+    } finally {
+      setBannerSaving(false);
+    }
+  }
+
+  async function handleSpinLuckyDraw() {
+    const eligible = cards.filter((c) => c.name && c.name.trim().length > 0 && !c.frozen);
+    if (eligible.length === 0) {
+      showToast("No active registered players available for Lucky Draw.", false);
+      return;
+    }
+    setDrawSpinning(true);
+    try {
+      const winner = eligible[Math.floor(Math.random() * eligible.length)];
+      const res = await triggerLuckyDraw(winner, drawPrizeNote);
+      showToast(`🎲 Lucky Draw Winner: ${res.winnerName}!`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Lucky Draw failed", false);
+    } finally {
+      setDrawSpinning(false);
+    }
+  }
+
+  async function handleClearLuckyDraw() {
+    try {
+      await clearLuckyDraw();
+      showToast("Cleared Lucky Draw spotlight from TV.", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to clear Lucky Draw", false);
+    }
+  }
+
+  const stats = useMemo(() => {
+    let registered = 0;
+    let frozen = 0;
+    let totalCoins = 0;
+    let totalTickets = 0;
+
+    cards.forEach((c) => {
+      if (c.name && c.name.trim().length > 0) registered++;
+      if (c.frozen) frozen++;
+      totalCoins += c.coins || 0;
+      totalTickets += c.tickets || 0;
+    });
+
+    return {
+      total: cards.length,
+      registered,
+      unregistered: cards.length - registered,
+      frozen,
+      totalCoins,
+      totalTickets,
+    };
+  }, [cards]);
+
+  const filteredCards = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let res = cards.filter((c) => {
+      if (!q) return true;
+      const matchName = c.name?.toLowerCase().includes(q) ?? false;
+      const matchId = c.id.toLowerCase().includes(q);
+      return matchName || matchId;
+    });
+
+    res = [...res].sort((a, b) => {
+      if (sortBy === "coins") return (b.coins || 0) - (a.coins || 0);
+      if (sortBy === "tickets") return (b.tickets || 0) - (a.tickets || 0);
+      if (sortBy === "name") {
+        const nameA = a.name || "zzzz";
+        const nameB = b.name || "zzzz";
+        return nameA.localeCompare(nameB);
+      }
+      if (sortBy === "status") {
+        const getStatusRank = (c: ArcadeCard) => (c.frozen ? 0 : c.name ? 1 : 2);
+        return getStatusRank(a) - getStatusRank(b);
+      }
+      const ta = a.registeredAt?.seconds ?? a.createdAt?.seconds ?? 0;
+      const tb = b.registeredAt?.seconds ?? b.createdAt?.seconds ?? 0;
+      return tb - ta;
+    });
+
+    return res;
+  }, [cards, search, sortBy]);
+
+  async function handleToggleFreeze(c: ArcadeCard) {
+    const isFreezing = !c.frozen;
+    const displayName = c.name
+      ? `${c.name} (#${c.id.slice(0, 8).toUpperCase()})`
+      : `#${c.id.slice(0, 8).toUpperCase()}`;
+
+    const ok = window.confirm(
+      isFreezing
+        ? `Freeze card for ${displayName}? This blocks play at all booths until unfrozen.`
+        : `Unfreeze card for ${displayName}?`
+    );
+    if (!ok) return;
+
+    setActionLoadingId(c.id);
+    try {
+      if (isFreezing) {
+        await freezeCard(c.id);
+        showToast(`Card for ${displayName} has been FROZEN.`, true);
+      } else {
+        await unfreezeCard(c.id);
+        showToast(`Card for ${displayName} is now active.`, true);
+      }
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Action failed", false);
+    } finally {
+      setActionLoadingId(null);
+    }
+  }
+
+  const boothRows = useMemo(() => {
+    const gamesMap = analytics.games ?? {};
+    return gamesData
+      .map((g) => {
+        const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
+        const idKey = g.id.replace(/[.#$/[\]]/g, "_");
+        const s = gamesMap[nameKey] ?? gamesMap[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
+        return {
+          id: g.id,
+          name: g.name,
+          mathConcept: g.mathConcept,
+          cost: g.cost,
+          plays: s.plays || 0,
+          coinsSpent: s.coinsSpent || 0,
+          ticketsAwarded: s.ticketsAwarded || 0,
+        };
+      })
+      .sort((a, b) => b.plays - a.plays);
+  }, [analytics]);
+
+  const prizeRows = useMemo(() => {
+    return rewardsData.map((p) => {
+      const initial = p.stock ?? 0;
+      const remaining = inventory[p.id] ?? initial;
+      const claimed = Math.max(0, initial - remaining);
+      return {
+        id: p.id,
+        name: p.name,
+        icon: p.icon,
+        cost: p.cost,
+        initial,
+        remaining,
+        claimed,
+      };
+    });
+  }, [inventory]);
+
+  function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
+    const escapeCell = (val: string | number) => {
+      const str = String(val ?? "");
+      return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const csv = [headers.map(escapeCell).join(","), ...rows.map((r) => r.map(escapeCell).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 100);
+    showToast(`Exported ${filename}`, true);
+  }
+
+  function handleExportCardsCsv() {
+    const date = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    downloadCsv(
+      `arcade-cards-${date}.csv`,
+      ["Card ID", "Player Name", "Status", "Coins", "Tickets", "Games Played", "Last Activity"],
+      cards.map((c) => [
+        c.id,
+        c.name || "",
+        c.frozen ? "Frozen" : c.name ? "Active" : "Blank",
+        c.coins ?? 0,
+        c.tickets ?? 0,
+        c.playedGames?.length ?? 0,
+        c.recentLogs?.[0]?.label ?? "",
+      ])
+    );
+  }
+
+  function handleExportBoothsCsv() {
+    const date = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    downloadCsv(
+      `arcade-booths-${date}.csv`,
+      ["Game ID", "Game Name", "Math Concept", "Entry Cost", "Total Plays", "Coins Collected", "Tickets Awarded"],
+      boothRows.map((b) => [b.id, b.name, b.mathConcept ?? "", b.cost, b.plays, b.coinsSpent, b.ticketsAwarded])
+    );
+  }
+
+  function handleExportLogsCsv() {
+    const date = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    const rows: (string | number)[][] = [];
+    for (const c of cards) {
+      for (const log of c.recentLogs ?? []) {
+        rows.push([
+          log.timestamp,
+          c.id,
+          c.name || "",
+          log.type,
+          log.currency,
+          log.delta,
+          log.balanceAfter,
+          log.label,
+        ]);
+      }
+    }
+    rows.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+    downloadCsv(
+      `arcade-activity-logs-${date}.csv`,
+      ["Timestamp", "Card ID", "Player Name", "Type", "Currency", "Delta", "Balance After", "Label"],
+      rows
+    );
+  }
+
+  return (
+    <HostLock screenTitle="Admin Console" screenKey="admin">
+      {toast && (
+        <div
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
+          style={{
+            background: toast.ok ? "rgba(57, 255, 20, 0.16)" : "rgba(255, 77, 109, 0.18)",
+            border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
+            color: toast.ok ? "var(--ok)" : "var(--err)",
+            maxWidth: "calc(100vw - 2rem)",
+          }}
+          role="status"
+        >
+          <span>{toast.ok ? "✓" : "⚠"}</span>
+          <span>{toast.msg}</span>
+        </div>
+      )}
+
+      {/* Sticky Glassmorphic Header */}
+      <header
+        className="sticky top-[41px] z-30 border-b backdrop-blur-md"
+        style={{
+          background: "rgba(10, 11, 16, 0.85)",
+          borderColor: "rgba(255, 255, 255, 0.08)",
+        }}
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="btn btn-secondary text-xs px-3.5"
+            style={{ minHeight: "38px" }}
+            id="admin-back"
+          >
+            ← Hub
+          </Link>
+          <span className="font-arcade text-sm sm:text-base text-white">
+            Admin <span style={{ color: "var(--purple)" }}>Console</span>
+          </span>
+          <span
+            className="label-caps px-2.5 py-1 rounded"
+            style={{
+              background: "rgba(157, 0, 255, 0.14)",
+              color: "#c97aff",
+              border: "1px solid rgba(157, 0, 255, 0.45)",
+            }}
+          >
+            Host Control
+          </span>
+        </div>
+      </header>
+
+      <main className="min-h-dvh flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-6xl w-full mx-auto gap-6 animate-panel-in">
+        {/* Global Stats Overview */}
+        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {[
+            { label: "Total Cards", value: stats.total, color: "var(--text)" },
+            { label: "Registered", value: stats.registered, color: "var(--ok)" },
+            { label: "Blank", value: stats.unregistered, color: "var(--muted)" },
+            { label: "Frozen", value: stats.frozen, color: stats.frozen > 0 ? "var(--err)" : "var(--dim)" },
+            { label: "Total Coins", value: stats.totalCoins.toLocaleString(), color: "var(--coin)" },
+            { label: "Total Tickets", value: stats.totalTickets.toLocaleString(), color: "var(--secondary)" },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="p-3.5 rounded-lg flex flex-col gap-1"
+              style={{
+                background: "#0a0b10",
+                border: "1px solid rgba(255, 255, 255, 0.08)",
+              }}
+            >
+              <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                {stat.label}
+              </span>
+              <span className="font-mono font-bold text-xl sm:text-2xl" style={{ color: stat.color }}>
+                {stat.value}
+              </span>
+            </div>
+          ))}
+        </section>
+
+        {/* Admin Tab Switcher */}
+        <div
+          className="flex flex-wrap gap-1.5 p-1.5 rounded-xl w-fit max-w-full"
+          style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+        >
+          {ADMIN_TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className="py-2 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                style={{
+                  background: active ? t.bg : "transparent",
+                  color: active ? t.color : "var(--muted)",
+                  border: active ? `1px solid ${t.border}` : "1px solid transparent",
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === "promos" && (
+          <div className="flex flex-col gap-6 animate-panel-in">
+            {/* 1. Dynamic Promo / Voucher Codes */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div>
+                <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  Dynamic Promo &amp; Voucher Codes
+                </span>
+                <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                  Create custom voucher codes anytime. Players or Cashiers can redeem them once per card.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                <div className="flex flex-col gap-1 lg:col-span-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Code
+                  </label>
+                  <input
+                    type="text"
+                    value={newPromoCode}
+                    onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. MATH50"
+                    className="px-3 py-2 text-xs font-mono uppercase"
+                  />
+                </div>
+                <div className="flex flex-col gap-1 lg:col-span-2">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Label / Note
+                  </label>
+                  <input
+                    type="text"
+                    value={newPromoLabel}
+                    onChange={(e) => setNewPromoLabel(e.target.value)}
+                    placeholder="e.g. Trivia Winner Bonus"
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Reward Type
+                  </label>
+                  <select
+                    value={newPromoCurrency}
+                    onChange={(e) => setNewPromoCurrency(e.target.value as "coins" | "tickets")}
+                    className="px-3 py-2 text-xs"
+                  >
+                    <option value="coins">Coins</option>
+                    <option value="tickets">Tickets</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Amount
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newPromoAmount}
+                    onChange={(e) => setNewPromoAmount(e.target.value)}
+                    className="px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Max Uses (opt)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newPromoMaxUses}
+                    onChange={(e) => setNewPromoMaxUses(e.target.value)}
+                    placeholder="Unlimited"
+                    className="px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleQuickCreateDailyCodes}
+                  className="btn btn-secondary text-xs px-4"
+                  style={{ minHeight: "38px" }}
+                >
+                  ⚡ Quick-Create DAY1 &amp; DAY2 Codes (+50c)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreatePromo}
+                  disabled={promoCreating || !newPromoCode.trim()}
+                  className="btn btn-primary text-xs px-5"
+                  style={{ minHeight: "40px" }}
+                >
+                  {promoCreating ? "Creating…" : "+ Create Promo Code"}
+                </button>
+              </div>
+
+              {/* Active Promo Codes List */}
+              {promos.length === 0 ? (
+                <p className="text-xs py-4 text-center" style={{ color: "var(--dim)" }}>
+                  No promo codes created yet. Create one above whenever you need it.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b" style={{ borderColor: "rgba(255,255,255,0.08)", color: "var(--muted)" }}>
+                        <th className="py-2 pr-4 label-caps">Code</th>
+                        <th className="py-2 pr-4 label-caps">Label</th>
+                        <th className="py-2 pr-4 label-caps">Reward</th>
+                        <th className="py-2 pr-4 label-caps">Uses</th>
+                        <th className="py-2 pr-4 label-caps">Status</th>
+                        <th className="py-2 label-caps text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {promos.map((p) => (
+                        <tr key={p.code} className="border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
+                          <td className="py-2.5 pr-4 font-mono font-bold text-white">{p.code}</td>
+                          <td className="py-2.5 pr-4" style={{ color: "var(--muted)" }}>{p.label}</td>
+                          <td className="py-2.5 pr-4 font-mono font-bold" style={{ color: p.currency === "coins" ? "var(--coin)" : "var(--secondary)" }}>
+                            +{p.amount} {p.currency}
+                          </td>
+                          <td className="py-2.5 pr-4 font-mono">
+                            {p.uses} / {p.maxUses ?? "∞"}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            <span
+                              className="label-caps px-2 py-0.5 rounded"
+                              style={{
+                                background: p.active ? "rgba(57,255,20,0.12)" : "rgba(255,184,0,0.12)",
+                                color: p.active ? "var(--ok)" : "var(--coin)",
+                              }}
+                            >
+                              {p.active ? "Active" : "Paused"}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-right space-x-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await togglePromoActive(p.code, !p.active);
+                                  showToast(`Promo ${p.code} ${!p.active ? "resumed" : "paused"}.`, true);
+                                } catch (e: unknown) {
+                                  showToast(e instanceof Error ? e.message : "Failed to update promo", false);
+                                }
+                              }}
+                              className="btn btn-secondary text-xs px-2.5"
+                              style={{ minHeight: "30px" }}
+                            >
+                              {p.active ? "Pause" : "Resume"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`Delete promo code "${p.code}" permanently?`)) return;
+                                try {
+                                  await deletePromoCode(p.code);
+                                  showToast(`Deleted promo ${p.code}.`, true);
+                                } catch (e: unknown) {
+                                  showToast(e instanceof Error ? e.message : "Failed to delete promo", false);
+                                }
+                              }}
+                              className="btn btn-danger text-xs px-2.5"
+                              style={{ minHeight: "30px" }}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === "drops" && (
+          <div className="flex flex-col gap-6 animate-panel-in">
+            {/* Dynamic Bulk Drops */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div>
+                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  Bulk Coin &amp; Ticket Drops
+                </span>
+                <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                  Send an instant bonus drop to all players or a specific segment (e.g. Happy Hour, Rescue Coins, Top N).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Target Audience
+                  </label>
+                  <select
+                    value={dropTarget}
+                    onChange={(e) => setDropTarget(e.target.value as BulkDropTarget)}
+                    className="px-3 py-2 text-xs"
+                  >
+                    <option value="all">All Registered Players</option>
+                    <option value="low_coins">Low Coins (&lt; 50)</option>
+                    <option value="zero_tickets">Zero Tickets (0)</option>
+                    <option value="top_n">Top N by Tickets</option>
+                  </select>
+                </div>
+                {dropTarget === "top_n" && (
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Top N Count
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={dropTopN}
+                      onChange={(e) => setDropTopN(e.target.value)}
+                      className="px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Currency
+                  </label>
+                  <select
+                    value={dropCurrency}
+                    onChange={(e) => setDropCurrency(e.target.value as "coins" | "tickets")}
+                    className="px-3 py-2 text-xs"
+                  >
+                    <option value="coins">Coins</option>
+                    <option value="tickets">Tickets</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Amount Each
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={dropAmount}
+                    onChange={(e) => setDropAmount(e.target.value)}
+                    className="px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1 lg:col-span-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Drop Label
+                  </label>
+                  <input
+                    type="text"
+                    value={dropLabel}
+                    onChange={(e) => setDropLabel(e.target.value)}
+                    placeholder="e.g. Happy Hour Rain"
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-xs font-mono" style={{ color: "var(--primary)" }}>
+                  Preview: Will award +{Number(dropAmount) || 0} {dropCurrency} to {dropPreviewRecipients.length} active players
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExecuteDrop}
+                  disabled={dropExecuting || dropPreviewRecipients.length === 0 || (Number(dropAmount) || 0) <= 0}
+                  className="btn btn-coin text-xs px-5"
+                  style={{ minHeight: "40px" }}
+                >
+                  {dropExecuting ? "Dropping…" : `🚀 Send Bulk Drop (${dropPreviewRecipients.length})`}
+                </button>
+              </div>
+
+              {drops.length > 0 && (
+                <div className="pt-3 border-t flex flex-col gap-2" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                  <span className="label-caps" style={{ color: "var(--muted)" }}>
+                    Recent Drop History
+                  </span>
+                  <ul className="flex flex-col gap-1.5 max-h-44 overflow-y-auto text-xs">
+                    {drops.map((d) => (
+                      <li key={d.id} className="flex items-center justify-between py-1 border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
+                        <span className="text-white font-semibold truncate">{d.label}</span>
+                        <span className="font-mono shrink-0 ml-3" style={{ color: d.currency === "coins" ? "var(--coin)" : "var(--secondary)" }}>
+                          +{d.amount} {d.currency} × {d.recipientCount} players
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === "events" && (
+          <div className="flex flex-col gap-6 animate-panel-in">
+            {/* 1. Live Event Banner */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                    📣 Live Event Promo Banner
+                  </span>
+                  <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                    Broadcast a live banner across Hub, Jumbotron TV, and Booths (great for Happy Hour or Last Call!).
+                  </p>
+                </div>
+                <span
+                  className="label-caps px-2.5 py-1 rounded"
+                  style={{
+                    background: eventBannerState?.active ? "rgba(57,255,20,0.14)" : "rgba(255,255,255,0.06)",
+                    color: eventBannerState?.active ? "var(--ok)" : "var(--muted)",
+                    border: `1px solid ${eventBannerState?.active ? "rgba(57,255,20,0.4)" : "rgba(255,255,255,0.1)"}`,
+                  }}
+                >
+                  {eventBannerState?.active ? "LIVE ON SCREENS" : "PAUSED"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  {
+                    label: "Happy Hour Coins",
+                    title: "⚡ HAPPY HOUR: +25% Bonus Coins on All Top-Ups!",
+                    sub: "Visit Cashier now",
+                    accent: "coin" as BannerAccent,
+                  },
+                  {
+                    label: "2× Tickets Spotlight",
+                    title: "🎟️ SPOTLIGHT BOOTH: Double Tickets Active!",
+                    sub: "Limited time only",
+                    accent: "secondary" as BannerAccent,
+                  },
+                  {
+                    label: "Closing Last Call",
+                    title: "🔥 LAST CALL: Redeem Tickets at Prize Counter Before 5:00 PM!",
+                    sub: "Check your balance at Kiosk TV",
+                    accent: "ok" as BannerAccent,
+                  },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setBannerTitle(preset.title);
+                      setBannerSubtitle(preset.sub);
+                      setBannerAccent(preset.accent);
+                    }}
+                    className="btn btn-secondary text-xs px-3"
+                    style={{ minHeight: "34px" }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="sm:col-span-2 flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Banner Headline
+                  </label>
+                  <input
+                    type="text"
+                    value={bannerTitle}
+                    onChange={(e) => setBannerTitle(e.target.value)}
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Subtitle / Callout
+                  </label>
+                  <input
+                    type="text"
+                    value={bannerSubtitle}
+                    onChange={(e) => setBannerSubtitle(e.target.value)}
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Accent Color
+                  </label>
+                  <select
+                    value={bannerAccent}
+                    onChange={(e) => setBannerAccent(e.target.value as BannerAccent)}
+                    className="px-3 py-2 text-xs"
+                  >
+                    <option value="coin">Amber / Gold</option>
+                    <option value="primary">Cyan</option>
+                    <option value="secondary">Pink / Magenta</option>
+                    <option value="ok">Neon Green</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                {eventBannerState?.active && (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveBanner(false)}
+                    disabled={bannerSaving}
+                    className="btn btn-danger text-xs px-4"
+                    style={{ minHeight: "40px" }}
+                  >
+                    Pause Banner
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSaveBanner(true)}
+                  disabled={bannerSaving}
+                  className="btn btn-primary text-xs px-5"
+                  style={{ minHeight: "40px" }}
+                >
+                  {bannerSaving ? "Saving…" : eventBannerState?.active ? "Update Live Banner" : "📣 Go Live with Banner"}
+                </button>
+              </div>
+
+              {/* Happy Hour Ticket Multiplier */}
+              <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                <div>
+                  <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                    ⚡ Happy Hour Ticket Multiplier
+                  </span>
+                  <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
+                    Automatically boosts ticket payouts at all Booths and flashes a live alert on the Jumbotron.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {[1, 1.5, 2].map((mult) => {
+                    const isCurrent = (eventBannerState?.ticketMultiplier ?? 1) === mult;
+                    return (
+                      <button
+                        key={mult}
+                        type="button"
+                        disabled={bannerSaving}
+                        onClick={() => handleSetMultiplier(mult)}
+                        className={`btn text-xs px-3.5 ${isCurrent ? "btn-primary" : "btn-secondary"}`}
+                        style={{ minHeight: "36px" }}
+                      >
+                        {mult === 1 ? "1× Normal" : `${mult}× Tickets`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Community Goal & Scrolling Ticker */}
+              <div className="pt-4 border-t flex flex-col gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                <div>
+                  <span className="label-caps" style={{ color: "var(--ok)" }}>
+                    🔥 Community Goal & Jumbotron Ticker
+                  </span>
+                  <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
+                    Shows a shared plays thermometer and a scrolling news ticker on the Jumbotron TV.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Goal Plays (0 = hide)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={goalTarget}
+                      onChange={(e) => setGoalTarget(e.target.value)}
+                      className="px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Goal Reward Text
+                    </label>
+                    <input
+                      type="text"
+                      value={goalReward}
+                      onChange={(e) => setGoalReward(e.target.value)}
+                      placeholder="Unlocks 2× Tickets!"
+                      className="px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Custom Ticker Shoutout (Optional)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={tickerText}
+                        onChange={(e) => setTickerText(e.target.value)}
+                        placeholder="e.g. No line at Plinko! · Raffle at 4:30 PM!"
+                        className="flex-1 min-w-0 px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={bannerSaving}
+                        onClick={handleSaveJumbotronExtras}
+                        className="btn btn-primary text-xs px-4 shrink-0"
+                        style={{ minHeight: "36px" }}
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. Live Lucky Draw / Raffle */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div>
+                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  🎲 Jumbotron Lucky Draw (Raffle)
+                </span>
+                <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                  Randomly pick an active registered student and spotlight them on the Jumbotron TV (/live?tv=1).
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 items-end">
+                <div className="flex-1 flex flex-col gap-1 w-full">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Prize / Announcement Note
+                  </label>
+                  <input
+                    type="text"
+                    value={drawPrizeNote}
+                    onChange={(e) => setDrawPrizeNote(e.target.value)}
+                    placeholder="e.g. Free Mystery Prize! Claim at Prize Counter"
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSpinLuckyDraw}
+                  disabled={drawSpinning}
+                  className="btn btn-coin text-xs px-5 shrink-0"
+                  style={{ minHeight: "40px" }}
+                >
+                  {drawSpinning ? "Spinning…" : "🎲 Spin Lucky Draw"}
+                </button>
+                {luckyDrawState?.active && (
+                  <button
+                    type="button"
+                    onClick={handleClearLuckyDraw}
+                    className="btn btn-secondary text-xs px-4 shrink-0"
+                    style={{ minHeight: "40px" }}
+                  >
+                    Clear from TV
+                  </button>
+                )}
+              </div>
+
+              {luckyDrawState?.active && (
+                <div
+                  className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3"
+                  style={{ background: "rgba(255,184,0,0.12)", border: "1px solid var(--coin)" }}
+                >
+                  <div>
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
+                      Current TV Spotlight Winner
+                    </span>
+                    <p className="font-arcade text-xl text-white">{luckyDrawState.winnerName}</p>
+                    <p className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                      #{luckyDrawState.winnerId.slice(0, 8).toUpperCase()} · {luckyDrawState.prizeNote}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === "export" && (
+          <div className="flex flex-col gap-6 animate-panel-in">
+            <section className="card-elevated p-5 sm:p-6 flex flex-col gap-5">
+              <div>
+                <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                  End-of-Event Reports
+                </span>
+                <p className="text-xs sm:text-sm mt-1" style={{ color: "var(--muted)" }}>
+                  Download live CSV snapshots of player cards, booth payouts, and recent activity logs.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <button
+                  type="button"
+                  onClick={handleExportCardsCsv}
+                  className="btn btn-secondary text-xs px-4 py-3 justify-between"
+                  style={{ minHeight: "48px" }}
+                >
+                  <span>Cards &amp; Balances</span>
+                  <span className="font-mono">⬇ CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportBoothsCsv}
+                  className="btn btn-secondary text-xs px-4 py-3 justify-between"
+                  style={{ minHeight: "48px" }}
+                >
+                  <span>Booth Payouts</span>
+                  <span className="font-mono">⬇ CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportLogsCsv}
+                  className="btn btn-primary text-xs px-4 py-3 justify-between"
+                  style={{ minHeight: "48px" }}
+                >
+                  <span>Activity Logs</span>
+                  <span className="font-mono">⬇ CSV</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "analytics" && (
+          <div className="flex flex-col gap-6 animate-panel-in">
+            {/* Economy Summary */}
+            <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {[
+                { label: "Cash Recharged", value: `₱${(analytics.totalRechargedPesos ?? 0).toLocaleString()}`, color: "var(--ok)" },
+                { label: "Coins Issued", value: (analytics.totalRechargedCoins ?? 0).toLocaleString(), color: "var(--coin)" },
+                { label: "Total Plays", value: (analytics.totalPlays ?? 0).toLocaleString(), color: "var(--primary)" },
+                { label: "Coins Spent", value: (analytics.totalCoinsSpent ?? 0).toLocaleString(), color: "var(--coin)" },
+                { label: "Tix Awarded", value: (analytics.totalTicketsAwarded ?? 0).toLocaleString(), color: "var(--secondary)" },
+                { label: "Tix Redeemed", value: (analytics.totalTicketsRedeemed ?? 0).toLocaleString(), color: "#c97aff" },
+              ].map((m) => (
+                <div
+                  key={m.label}
+                  className="p-3.5 rounded-lg flex flex-col gap-1"
+                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                >
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    {m.label}
+                  </span>
+                  <span className="font-mono font-bold text-lg sm:text-xl" style={{ color: m.color }}>
+                    {m.value}
+                  </span>
+                </div>
+              ))}
+            </section>
+
+            {/* Booth Revenue & Payout Breakdown */}
+            <section className="card overflow-hidden">
+              <div
+                className="px-4 py-3 border-b flex items-center justify-between"
+                style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+              >
+                <span className="label-caps" style={{ color: "var(--muted)" }}>
+                  Booth Revenue &amp; Payout Breakdown
+                </span>
+                <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+                  {boothRows.length} booths
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead>
+                    <tr
+                      className="border-b label-caps"
+                      style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10", color: "var(--muted)" }}
+                    >
+                      <th className="px-4 py-2.5">Booth</th>
+                      <th className="px-4 py-2.5 text-right">Plays</th>
+                      <th className="px-4 py-2.5 text-right">Coins In</th>
+                      <th className="px-4 py-2.5 text-right">Tickets Out</th>
+                      <th className="px-4 py-2.5 text-right">Avg Tix/Play</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {boothRows.map((b, idx) => (
+                      <tr
+                        key={b.id}
+                        style={{
+                          background: idx % 2 === 0 ? "#12131c" : "#161824",
+                          borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                        }}
+                      >
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-white">{b.name}</div>
+                          <div className="text-[11px]" style={{ color: "var(--dim)" }}>{b.mathConcept}</div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--primary)" }}>
+                          {b.plays}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--coin)" }}>
+                          {b.coinsSpent.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--secondary)" }}>
+                          {b.ticketsAwarded.toLocaleString()}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs" style={{ color: "var(--muted)" }}>
+                          {b.plays > 0 ? (b.ticketsAwarded / b.plays).toFixed(1) : "0.0"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Prize Inventory & Claimed Breakdown */}
+            <section className="card overflow-hidden">
+              <div
+                className="px-4 py-3 border-b flex items-center justify-between"
+                style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+              >
+                <span className="label-caps" style={{ color: "var(--muted)" }}>
+                  Prize Redemption Breakdown
+                </span>
+                <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+                  {prizeRows.reduce((s, p) => s + p.claimed, 0)} claimed
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead>
+                    <tr
+                      className="border-b label-caps"
+                      style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10", color: "var(--muted)" }}
+                    >
+                      <th className="px-4 py-2.5">Prize</th>
+                      <th className="px-4 py-2.5 text-right">Cost</th>
+                      <th className="px-4 py-2.5 text-right">Initial</th>
+                      <th className="px-4 py-2.5 text-right">Claimed</th>
+                      <th className="px-4 py-2.5 text-right">Remaining</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {prizeRows.map((p, idx) => (
+                      <tr
+                        key={p.id}
+                        style={{
+                          background: idx % 2 === 0 ? "#12131c" : "#161824",
+                          borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                        }}
+                      >
+                        <td className="px-4 py-2.5 font-semibold text-white">
+                          <span className="mr-2">{p.icon}</span>
+                          {p.name}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono" style={{ color: "var(--secondary)" }}>
+                          {p.cost} tix
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono" style={{ color: "var(--muted)" }}>
+                          {p.initial}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--ok)" }}>
+                          {p.claimed}
+                        </td>
+                        <td
+                          className="px-4 py-2.5 text-right font-mono font-bold"
+                          style={{ color: p.remaining === 0 ? "var(--err)" : "var(--text)" }}
+                        >
+                          {p.remaining}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "cards" && (
+          <>
+        {/* Search & Sort Bar */}
+        <section className="flex flex-col sm:flex-row gap-3">
+          <div className="flex-1 relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by player name or card ID…"
+              className="w-full px-4 py-2.5 text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer hover:text-white"
+                style={{ color: "var(--muted)" }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="label-caps shrink-0" style={{ color: "var(--muted)" }}>
+              Sort
+            </span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="px-3 py-2.5 text-sm font-semibold w-full sm:w-auto"
+            >
+              <option value="recent">Recent</option>
+              <option value="coins">Coins (Highest)</option>
+              <option value="tickets">Tickets (Highest)</option>
+              <option value="name">Name (A-Z)</option>
+              <option value="status">Status (Frozen first)</option>
+            </select>
+          </div>
+        </section>
+
+        {/* Results Counter */}
+        <div className="flex items-center justify-between text-xs" style={{ color: "var(--muted)" }}>
+          <span className="font-mono">
+            Showing {filteredCards.length} of {cards.length} cards
+          </span>
+          {search && <span className="font-mono">Filter: &ldquo;{search}&rdquo;</span>}
+        </div>
+
+        {/* Loading */}
+        {loading && (
+          <div className="py-16 flex flex-col items-center justify-center gap-3">
+            <div
+              className="w-9 h-9 rounded-full border-2 border-t-transparent animate-spin"
+              style={{ borderColor: "var(--primary)", borderTopColor: "transparent" }}
+            />
+            <span className="label-caps" style={{ color: "var(--muted)" }}>
+              Loading Player Database…
+            </span>
+          </div>
+        )}
+
+        {/* Desktop Table View (md+) */}
+        {!loading && filteredCards.length > 0 && (
+          <div className="hidden md:block card overflow-hidden">
+            <table className="w-full text-left text-sm border-collapse">
+              <thead>
+                <tr
+                  className="border-b label-caps"
+                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10", color: "var(--muted)" }}
+                >
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Player Name</th>
+                  <th className="px-4 py-3">Card ID</th>
+                  <th className="px-4 py-3 text-right">Coins</th>
+                  <th className="px-4 py-3 text-right">Tickets</th>
+                  <th className="px-4 py-3">Last Activity</th>
+                  <th className="px-4 py-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredCards.map((c, idx) => {
+                  const lastLog = c.recentLogs?.[0];
+                  return (
+                    <tr
+                      key={c.id}
+                      className="hover:bg-[#25283d]/45 transition-colors"
+                      style={{
+                        background: c.frozen
+                          ? "rgba(255, 77, 109, 0.07)"
+                          : idx % 2 === 0
+                          ? "#12131c"
+                          : "#161824",
+                        borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                      }}
+                    >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {c.frozen ? (
+                          <span
+                            className="label-caps px-2 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(255, 77, 109, 0.18)",
+                              color: "var(--err)",
+                              border: "1px solid rgba(255, 77, 109, 0.45)",
+                            }}
+                          >
+                            Frozen
+                          </span>
+                        ) : c.name ? (
+                          <span
+                            className="label-caps px-2 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(57, 255, 20, 0.14)",
+                              color: "var(--ok)",
+                              border: "1px solid rgba(57, 255, 20, 0.35)",
+                            }}
+                          >
+                            Active
+                          </span>
+                        ) : (
+                          <span
+                            className="label-caps px-2 py-0.5 rounded"
+                            style={{
+                              fontSize: "9px",
+                              background: "rgba(255, 255, 255, 0.05)",
+                              color: "var(--dim)",
+                              border: "1px solid rgba(255, 255, 255, 0.1)",
+                            }}
+                          >
+                            Blank
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-semibold">
+                        {c.name ? (
+                          <span className="text-white">{c.name}</span>
+                        ) : (
+                          <span style={{ color: "var(--dim)" }} className="italic font-normal">
+                            (Unregistered)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs font-semibold" style={{ color: "var(--primary)" }}>
+                        #{c.id.slice(0, 8).toUpperCase()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold" style={{ color: "var(--coin)" }}>
+                        {c.coins}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold" style={{ color: "var(--secondary)" }}>
+                        {c.tickets}
+                      </td>
+                      <td className="px-4 py-3 text-xs" style={{ color: "var(--muted)", maxWidth: "220px" }}>
+                        {lastLog ? (
+                          <div className="truncate" title={lastLog.label}>
+                            {lastLog.label}
+                          </div>
+                        ) : (
+                          <span style={{ color: "var(--dim)" }}>No activity</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFreeze(c)}
+                          disabled={actionLoadingId === c.id}
+                          className={`btn text-xs px-3 py-1 ${
+                            c.frozen ? "btn-secondary" : "btn-danger"
+                          }`}
+                          style={{ minHeight: "32px" }}
+                        >
+                          {actionLoadingId === c.id ? "…" : c.frozen ? "Unfreeze" : "Freeze"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Mobile Stacked Card View (<md) */}
+        {!loading && filteredCards.length > 0 && (
+          <div className="md:hidden flex flex-col gap-3">
+            {filteredCards.map((c) => {
+              const lastLog = c.recentLogs?.[0];
+              return (
+                <div
+                  key={c.id}
+                  className="card-elevated p-4 flex flex-col gap-3"
+                  style={{
+                    borderLeft: c.frozen
+                      ? "3px solid var(--err)"
+                      : c.name
+                      ? "3px solid var(--ok)"
+                      : "3px solid var(--dim)",
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-arcade text-base text-white truncate">
+                          {c.name || "Unregistered"}
+                        </span>
+                        {c.frozen && (
+                          <span
+                            className="label-caps px-1.5 py-0.5 rounded shrink-0"
+                            style={{ fontSize: "9px", background: "rgba(255, 77, 109, 0.2)", color: "var(--err)" }}
+                          >
+                            FROZEN
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-xs mt-0.5" style={{ color: "var(--primary)" }}>
+                        #{c.id.slice(0, 8).toUpperCase()}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFreeze(c)}
+                      disabled={actionLoadingId === c.id}
+                      className={`btn text-xs px-3 py-1 shrink-0 ${
+                        c.frozen ? "btn-secondary" : "btn-danger"
+                      }`}
+                      style={{ minHeight: "34px" }}
+                    >
+                      {actionLoadingId === c.id ? "…" : c.frozen ? "Unfreeze" : "Freeze"}
+                    </button>
+                  </div>
+
+                  <div
+                    className="flex items-center justify-between border-t pt-2.5"
+                    style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}
+                  >
+                    <div className="flex gap-4">
+                      <div className="font-mono text-sm font-bold" style={{ color: "var(--coin)" }}>
+                        {c.coins} <span className="text-[10px] font-normal">coins</span>
+                      </div>
+                      <div className="font-mono text-sm font-bold" style={{ color: "var(--secondary)" }}>
+                        {c.tickets} <span className="text-[10px] font-normal">tix</span>
+                      </div>
+                    </div>
+
+                    {lastLog && (
+                      <span className="text-[11px] truncate max-w-[140px]" style={{ color: "var(--muted)" }}>
+                        {lastLog.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Empty State */}
+        {!loading && filteredCards.length === 0 && (
+          <div className="card p-8 text-center flex flex-col items-center gap-2">
+            <p className="font-arcade text-base text-white">No matching cards found</p>
+            <p className="text-xs" style={{ color: "var(--muted)" }}>
+              Try searching for a different name or ID, or generate cards at the Card Generator.
+            </p>
+          </div>
+        )}
+          </>
+        )}
+      </main>
+    </HostLock>
+  );
+}

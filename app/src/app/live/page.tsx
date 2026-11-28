@@ -1,0 +1,1515 @@
+"use client";
+
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
+import {
+  subscribeLeaderboard,
+  subscribeAnalytics,
+  subscribeInventory,
+  subscribeLuckyDraw,
+  subscribeEventBanner,
+  subscribeBoothStatuses,
+  ArcadeCard,
+  ArcadeAnalytics,
+  LuckyDrawState,
+  EventBanner,
+  BoothStatus,
+} from "@/lib/cards";
+import gamesData from "@/data/games.json";
+import rewardsData from "@/data/rewards.json";
+import EventCountdown from "@/components/EventCountdown";
+import LiveBannerStrip from "@/components/LiveBannerStrip";
+import { playCoinSound, playMinorWinSound, playGrandWinSound } from "@/lib/audio";
+
+type MetricFilter = "tickets" | "coins";
+type Tab = "leaderboard" | "games";
+type JumbotronSlide = "leaderboard" | "booths" | "prizes" | "titles";
+
+const BOOTH_STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
+  open: { label: "🟢 Open", color: "var(--ok)", bg: "rgba(57,255,20,0.12)", border: "rgba(57,255,20,0.4)" },
+  busy: { label: "🔥 Busy", color: "var(--coin)", bg: "rgba(255,184,0,0.14)", border: "rgba(255,184,0,0.45)" },
+  break: { label: "⏸ Break", color: "var(--err)", bg: "rgba(255,60,80,0.14)", border: "rgba(255,60,80,0.45)" },
+};
+
+interface TitleAward {
+  id: string;
+  icon: string;
+  title: string;
+  subtitle: string;
+  color: string;
+  winner: string | null;
+  stat: string;
+}
+
+function getCardLogStats(card: ArcadeCard) {
+  const logs = card.recentLogs ?? [];
+  let maxWin = 0;
+  let coinsSpent = 0;
+  let plays = 0;
+  let wins = 0;
+  let losses = 0;
+  let redeems = 0;
+  let recharges = 0;
+  let bestStreak = 0;
+  let curStreak = 0;
+
+  for (const log of logs) {
+    if (log.type === "win") {
+      wins++;
+      if (log.delta > maxWin) maxWin = log.delta;
+      curStreak++;
+      if (curStreak > bestStreak) bestStreak = curStreak;
+    } else if (log.type === "loss") {
+      losses++;
+      curStreak = 0;
+    } else if (log.type === "charge") {
+      plays++;
+      coinsSpent += Math.abs(log.delta);
+    } else if (log.type === "redeem") {
+      redeems++;
+    } else if (log.type === "recharge") {
+      recharges++;
+    }
+  }
+
+  const resolved = wins + losses;
+  const winRate = resolved >= 3 ? Math.round((wins / resolved) * 100) : 0;
+
+  return {
+    maxWin,
+    coinsSpent,
+    plays,
+    wins,
+    losses,
+    redeems,
+    recharges,
+    bestStreak,
+    winRate,
+    boothsCount: (card.playedGames ?? []).length,
+    isMathMaster: (card.passportMilestones ?? []).includes("complete") ? 1 : 0,
+  };
+}
+
+function computePlayerTitles(cards: ArcadeCard[]): TitleAward[] {
+  const enriched = cards.map((c) => ({
+    name: c.name || `#${c.id.slice(0, 6).toUpperCase()}`,
+    tickets: c.tickets || 0,
+    coins: c.coins || 0,
+    ...getCardLogStats(c),
+  }));
+
+  const pickBest = (
+    scoreFn: (p: (typeof enriched)[number]) => number,
+    formatFn: (score: number) => string
+  ) => {
+    let best: (typeof enriched)[number] | null = null;
+    let bestScore = 0;
+    for (const p of enriched) {
+      const s = scoreFn(p);
+      if (s > bestScore) {
+        bestScore = s;
+        best = p;
+      }
+    }
+    return {
+      winner: best ? best.name : null,
+      stat: best ? formatFn(bestScore) : "Unclaimed",
+    };
+  };
+
+  const specs: {
+    id: string;
+    icon: string;
+    title: string;
+    subtitle: string;
+    color: string;
+    score: (p: (typeof enriched)[number]) => number;
+    format: (s: number) => string;
+  }[] = [
+    { id: "tycoon", icon: "🏆", title: "Ticket Tycoon", subtitle: "Most tickets", color: "var(--secondary)", score: (p) => p.tickets, format: (s) => `${s.toLocaleString()} tix` },
+    { id: "whale", icon: "🪙", title: "Coin Whale", subtitle: "Most coins", color: "var(--coin)", score: (p) => p.coins, format: (s) => `${s.toLocaleString()} coins` },
+    { id: "jackpot", icon: "🎟️", title: "Jackpot Winner", subtitle: "Biggest single win", color: "var(--ok)", score: (p) => p.maxWin, format: (s) => `+${s.toLocaleString()} tix` },
+    { id: "spender", icon: "💸", title: "Big Spender", subtitle: "Most coins spent", color: "var(--primary)", score: (p) => p.coinsSpent, format: (s) => `${s.toLocaleString()} spent` },
+    { id: "master", icon: "🎓", title: "Math Master", subtitle: "Full passport", color: "var(--ok)", score: (p) => p.isMathMaster, format: () => "All stamps!" },
+    { id: "hopper", icon: "🧭", title: "Booth Hopper", subtitle: "Most booths tried", color: "var(--primary)", score: (p) => p.boothsCount, format: (s) => `${s} booths` },
+    { id: "regular", icon: "🕹️", title: "Arcade Regular", subtitle: "Most plays", color: "var(--secondary)", score: (p) => p.plays, format: (s) => `${s} plays` },
+    { id: "streak", icon: "🔥", title: "Hot Streak", subtitle: "Consecutive wins", color: "var(--coin)", score: (p) => p.bestStreak, format: (s) => `${s} in a row` },
+    { id: "lucky", icon: "🍀", title: "Lucky Duck", subtitle: "Best win rate (3+)", color: "var(--ok)", score: (p) => p.winRate, format: (s) => `${s}% wins` },
+    { id: "hunter", icon: "🎁", title: "Prize Hunter", subtitle: "Most redemptions", color: "var(--secondary)", score: (p) => p.redeems, format: (s) => `${s} claimed` },
+    { id: "house", icon: "💀", title: "House Favorite", subtitle: "Never gives up", color: "var(--err)", score: (p) => p.losses, format: (s) => `${s} losses` },
+    { id: "patron", icon: "🏦", title: "VIP Patron", subtitle: "Most coin reloads", color: "var(--coin)", score: (p) => p.recharges, format: (s) => `${s} reloads` },
+  ];
+
+  return specs.map(({ id, icon, title, subtitle, color, score, format }) => ({
+    id,
+    icon,
+    title,
+    subtitle,
+    color,
+    ...pickBest(score, format),
+  }));
+}
+
+export default function LeaderboardPage() {
+  const [cards, setCards] = useState<ArcadeCard[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [metric, setMetric] = useState<MetricFilter>("tickets");
+  const [tab, setTab] = useState<Tab>("leaderboard");
+  const [analytics, setAnalytics] = useState<Partial<ArcadeAnalytics>>({});
+  const [inventory, setInventory] = useState<Record<string, number>>({});
+  const [luckyDraw, setLuckyDraw] = useState<LuckyDrawState | null>(null);
+  const [eventBanner, setEventBanner] = useState<EventBanner | null>(null);
+  const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [tvMode, setTvMode] = useState(false);
+  const [autoCycle, setAutoCycle] = useState(true);
+  const [tvSound, setTvSound] = useState(false);
+  const [clock, setClock] = useState("");
+  const lastWinIdRef = useRef<string | null>(null);
+  const lastDrawIsoRef = useRef<string | null>(null);
+  const lastBannerSigRef = useRef<string | null>(null);
+
+  // ── Auto-cycling Jumbotron slides ─────────────────────────────────
+  const [currentSlide, setCurrentSlide] = useState<JumbotronSlide>("leaderboard");
+  const SLIDES: JumbotronSlide[] = ["leaderboard", "booths", "prizes", "titles"];
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tv") === "1") {
+        setTvMode(true);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!tvMode) return;
+    const updateClock = () =>
+      setClock(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    updateClock();
+    const t = setInterval(updateClock, 10000);
+    return () => clearInterval(t);
+  }, [tvMode]);
+
+  useEffect(() => {
+    if (!tvMode || !autoCycle) return;
+    const id = setInterval(() => {
+      setMetric((prev) => (prev === "tickets" ? "coins" : "tickets"));
+    }, 15000);
+    return () => clearInterval(id);
+  }, [tvMode, autoCycle]);
+
+  // ── Jumbotron slide cycling (13 s per slide) ──────────────────────
+  useEffect(() => {
+    if (!tvMode || !autoCycle) return;
+    const id = setInterval(() => {
+      setCurrentSlide((prev) => {
+        const idx = SLIDES.indexOf(prev);
+        return SLIDES[(idx + 1) % SLIDES.length];
+      });
+    }, 13000);
+    return () => clearInterval(id);
+  }, [tvMode, autoCycle]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeLeaderboard((updated) => {
+      setCards(updated);
+      setLoading(false);
+    }, 40);
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeAnalytics(setAnalytics);
+    const unsubInv = subscribeInventory(setInventory);
+    const unsubDraw = subscribeLuckyDraw(setLuckyDraw);
+    const unsubBooths = subscribeBoothStatuses(setBoothStatuses);
+    const unsubBanner = subscribeEventBanner((b: EventBanner | null) => {
+      setEventBanner(b);
+      const sig = b ? `${b.active}-${b.ticketMultiplier ?? 1}-${b.title}` : "";
+      if (lastBannerSigRef.current !== null && sig !== lastBannerSigRef.current && tvSound && b && (b.active || (b.ticketMultiplier ?? 1) > 1)) {
+        playCoinSound();
+      }
+      lastBannerSigRef.current = sig;
+    });
+    return () => {
+      unsub();
+      unsubInv();
+      unsubDraw();
+      unsubBooths();
+      unsubBanner();
+    };
+  }, [tvSound]);
+
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", handler);
+    return () => document.removeEventListener("fullscreenchange", handler);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      await document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const toggleTvMode = useCallback(() => {
+    setTvMode((prev) => {
+      const next = !prev;
+      try {
+        if (next && !document.fullscreenElement) {
+          void document.documentElement.requestFullscreen().catch(() => {});
+        } else if (!next && document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const recentHighlights = useMemo(() => {
+    const items: { id: string; player: string; label: string; delta: number; type: string; ts: string }[] = [];
+    for (const c of cards) {
+      if (!c.recentLogs) continue;
+      for (const log of c.recentLogs) {
+        if (log.type === "win" && log.delta > 0) {
+          items.push({
+            id: `${c.id}-${log.id}`,
+            player: c.name || `#${c.id.slice(0, 6).toUpperCase()}`,
+            label: log.label,
+            delta: log.delta,
+            type: log.type,
+            ts: log.timestamp,
+          });
+        }
+      }
+    }
+    return items.sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 6);
+  }, [cards]);
+
+  const sortedPlayers = [...cards].sort((a, b) => {
+    if (metric === "tickets") {
+      return b.tickets - a.tickets || b.coins - a.coins;
+    }
+    return b.coins - a.coins || b.tickets - a.tickets;
+  });
+
+  const top1 = sortedPlayers[0];
+  const top2 = sortedPlayers[1];
+  const top3 = sortedPlayers[2];
+  const restPlayers = sortedPlayers.slice(3);
+
+  const totalTickets = cards.reduce((acc, c) => acc + (c.tickets || 0), 0);
+  const totalCoins = cards.reduce((acc, c) => acc + (c.coins || 0), 0);
+  const playerTitles = useMemo(() => computePlayerTitles(cards), [cards]);
+
+  const recordToBeat = useMemo(() => {
+    let best: { player: string; delta: number; label: string } | null = null;
+    for (const c of cards) {
+      for (const log of c.recentLogs ?? []) {
+        if (log.type === "win" && log.delta > (best?.delta ?? 0)) {
+          best = {
+            player: c.name || `#${c.id.slice(0, 6).toUpperCase()}`,
+            delta: log.delta,
+            label: log.label,
+          };
+        }
+      }
+    }
+    return best;
+  }, [cards]);
+
+  // Play arcade sound effects on new wins & lucky draws when TV sound is enabled
+  useEffect(() => {
+    const topWin = recentHighlights[0];
+    if (!topWin) return;
+    if (lastWinIdRef.current !== null && topWin.id !== lastWinIdRef.current && tvMode && tvSound) {
+      if (topWin.delta >= 100) {
+        playGrandWinSound();
+      } else {
+        playMinorWinSound();
+      }
+    }
+    lastWinIdRef.current = topWin.id;
+  }, [recentHighlights, tvMode, tvSound]);
+
+  useEffect(() => {
+    if (!luckyDraw?.active) return;
+    if (lastDrawIsoRef.current !== null && luckyDraw.drawnAtIso !== lastDrawIsoRef.current && tvMode && tvSound) {
+      playGrandWinSound();
+    }
+    lastDrawIsoRef.current = luckyDraw.drawnAtIso;
+  }, [luckyDraw, tvMode, tvSound]);
+
+  return (
+    <div className="min-h-dvh flex flex-col">
+      {/* Sticky Glassmorphic Header */}
+      <header
+        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        style={{
+          background: "rgba(10, 11, 16, 0.85)",
+          borderColor: "rgba(255, 255, 255, 0.08)",
+        }}
+      >
+        <div className={`${tvMode ? "max-w-7xl" : "max-w-5xl"} mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2`}>
+          {!isFullscreen && !tvMode ? (
+            <Link
+              href="/"
+              className="btn btn-secondary text-xs px-3.5"
+              style={{ minHeight: "38px" }}
+              id="leaderboard-back"
+            >
+              ← Hub
+            </Link>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="font-arcade text-xs sm:text-sm text-white">
+                Probability <span style={{ color: "var(--primary)" }}>Arcade</span>
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <div
+              className="flex items-center gap-2 label-caps px-3 py-1.5 rounded"
+              style={{
+                background: "rgba(57, 255, 20, 0.1)",
+                color: "var(--ok)",
+                border: "1px solid rgba(57, 255, 20, 0.35)",
+                boxShadow: "0 0 12px rgba(57, 255, 20, 0.2)",
+              }}
+            >
+              <span
+                className="inline-block w-2 h-2 rounded-full animate-pulse"
+                style={{ background: "var(--ok)", boxShadow: "0 0 8px var(--ok)" }}
+              />
+              <span>Live</span>
+            </div>
+
+            {tvMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !tvSound;
+                    setTvSound(next);
+                    if (next) playCoinSound();
+                  }}
+                  className={`btn text-xs px-3 ${tvSound ? "btn-primary" : "btn-secondary"}`}
+                  style={{ minHeight: "38px" }}
+                  title="Toggle arcade sound effects on the Jumbotron"
+                >
+                  {tvSound ? "🔊 Sound ON" : "🔇 Sound OFF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoCycle((v) => !v)}
+                  className="btn btn-secondary text-xs px-3"
+                  style={{ minHeight: "38px" }}
+                  title="Pause or resume automatic view cycling"
+                >
+                  {autoCycle ? "⏸ Auto-Cycle" : "▶ Paused"}
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleTvMode}
+              className={`btn text-xs px-3 ${tvMode ? "btn-primary" : "btn-secondary"}`}
+              style={{ minHeight: "38px" }}
+              title={tvMode ? "Exit TV / Projector Mode" : "TV / Projector Mode (auto-cycles & hides bars)"}
+            >
+              {tvMode ? "✕ Exit TV" : "📺 TV Mode"}
+            </button>
+
+            {!tvMode && (
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="btn btn-secondary text-xs px-3"
+                style={{ minHeight: "38px" }}
+                title={isFullscreen ? "Exit Fullscreen" : "Fullscreen / Kiosk Mode"}
+              >
+                {isFullscreen ? "✕ Exit" : "Fullscreen"}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Dedicated Jumbotron Broadcast View (TV Mode) */}
+      {tvMode ? (
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 py-5 flex flex-col gap-5 animate-panel-in">
+          {/* Broadcast Top Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+            <div className="flex items-center gap-3">
+              <span
+                className="label-caps px-2.5 py-1 rounded"
+                style={{
+                  background: "rgba(255, 0, 127, 0.16)",
+                  color: "var(--secondary)",
+                  border: "1px solid rgba(255, 0, 127, 0.45)",
+                }}
+              >
+                Jumbotron
+              </span>
+              <h1
+                className="font-arcade text-2xl sm:text-3xl md:text-4xl text-white tracking-tight"
+                style={{ textShadow: "0 0 24px rgba(0, 240, 255, 0.35)" }}
+              >
+                Probability Arcade <span style={{ color: "var(--primary)" }}>Live Standings</span>
+              </h1>
+            </div>
+            <div className="flex items-center gap-4">
+              <EventCountdown compact />
+              {clock && (
+                <span className="font-mono text-xl sm:text-2xl font-bold text-white">
+                  {clock}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <LiveBannerStrip />
+
+          {/* Beat the Record Cabinet Header */}
+          {recordToBeat && (
+            <div
+              className="rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
+              style={{
+                background: "rgba(18, 19, 28, 0.9)",
+                border: "1px solid rgba(255, 184, 0, 0.35)",
+              }}
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="label-caps px-2 py-0.5 rounded"
+                  style={{
+                    fontSize: "9px",
+                    background: "rgba(255, 184, 0, 0.16)",
+                    color: "var(--coin)",
+                    border: "1px solid rgba(255, 184, 0, 0.45)",
+                  }}
+                >
+                  👾 Record To Beat
+                </span>
+                <span className="font-arcade text-sm text-white">
+                  Biggest Single Win: <span style={{ color: "var(--coin)" }}>{recordToBeat.delta.toLocaleString()} tix</span>
+                </span>
+              </div>
+              <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                Held by <strong className="text-white">{recordToBeat.player}</strong> · {recordToBeat.label}
+              </span>
+            </div>
+          )}
+
+          {/* Community Goal Thermometer */}
+          {(() => {
+            const goalTarget = eventBanner?.communityGoalTarget ?? 500;
+            if (goalTarget <= 0) return null;
+            const totalPlays = analytics.totalPlays ?? 0;
+            const pct = Math.min(100, Math.round((totalPlays / goalTarget) * 100));
+            const reached = totalPlays >= goalTarget;
+            const rewardLabel = eventBanner?.communityGoalReward || "Arcade Milestone!";
+            return (
+              <div
+                className="rounded-xl px-4 py-3 flex flex-col gap-2"
+                style={{
+                  background: reached ? "rgba(57, 255, 20, 0.1)" : "rgba(18, 19, 28, 0.9)",
+                  border: `1px solid ${reached ? "rgba(57, 255, 20, 0.5)" : "rgba(0, 240, 255, 0.3)"}`,
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="label-caps" style={{ color: reached ? "var(--ok)" : "var(--primary)" }}>
+                      {reached ? "🎉 Community Goal Reached!" : "🔥 Community Goal"}
+                    </span>
+                    <span className="font-semibold text-white">{rewardLabel}</span>
+                  </div>
+                  <span className="font-mono font-bold" style={{ color: reached ? "var(--ok)" : "var(--primary)" }}>
+                    {totalPlays.toLocaleString()} / {goalTarget.toLocaleString()} plays ({pct}%)
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                  <div
+                    className="h-full rounded-full transition-all duration-700"
+                    style={{
+                      width: `${pct}%`,
+                      background: reached ? "var(--ok)" : "linear-gradient(90deg, var(--primary), var(--secondary))",
+                      boxShadow: reached ? "0 0 12px rgba(57,255,20,0.6)" : "0 0 12px rgba(0,240,255,0.5)",
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
+          {luckyDraw?.active && (
+            <div
+              className="rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 animate-panel-in"
+              style={{
+                background: "linear-gradient(135deg, rgba(255, 184, 0, 0.2), rgba(255, 0, 127, 0.16))",
+                border: "2px solid var(--coin)",
+                boxShadow: "0 0 36px -6px rgba(255, 184, 0, 0.55)",
+              }}
+            >
+              <div className="flex items-center gap-4">
+                <span className="text-4xl" aria-hidden>🎲</span>
+                <div>
+                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                    Lucky Draw Winner!
+                  </span>
+                  <p className="font-arcade text-2xl sm:text-4xl text-white">
+                    {luckyDraw.winnerName}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                  Reward
+                </span>
+                <p className="font-arcade text-lg sm:text-xl text-white">
+                  {luckyDraw.prizeNote}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 2-Column Broadcast Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
+            {/* Left (7 cols): Cycling Jumbotron Slides */}
+            <section className="lg:col-span-7 flex flex-col gap-4">
+              {/* Slide indicator dots */}
+              <div className="flex items-center justify-between">
+                <span className="label-caps text-xs" style={{ color: currentSlide === "leaderboard" ? (metric === "tickets" ? "var(--secondary)" : "var(--coin)") : currentSlide === "booths" ? "var(--primary)" : currentSlide === "titles" ? "var(--coin)" : "var(--secondary)" }}>
+                  {currentSlide === "leaderboard"
+                    ? (metric === "tickets" ? "🏆 Top Ticket High Rollers" : "🪙 Top Coin Holders")
+                    : currentSlide === "booths"
+                    ? "🎮 Most Played Booths"
+                    : currentSlide === "prizes"
+                    ? "🎁 Prize Counter — Live Stock"
+                    : "👑 Hall of Titles — Player Superlatives"}
+                </span>
+                <div className="flex items-center gap-2">
+                  {SLIDES.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setCurrentSlide(s)}
+                      className="w-2 h-2 rounded-full transition-all cursor-pointer"
+                      style={{
+                        background: currentSlide === s ? "var(--primary)" : "rgba(255,255,255,0.18)",
+                        boxShadow: currentSlide === s ? "0 0 8px rgba(0,240,255,0.7)" : "none",
+                        transform: currentSlide === s ? "scale(1.4)" : "scale(1)",
+                      }}
+                      title={s}
+                    />
+                  ))}
+                  {/* Metric toggles only on leaderboard slide */}
+                  {currentSlide === "leaderboard" && (
+                    <div className="flex gap-1 ml-2">
+                      <button
+                        type="button"
+                        onClick={() => setMetric("tickets")}
+                        className="label-caps px-2.5 py-1 rounded cursor-pointer"
+                        style={{
+                          fontSize: "9px",
+                          background: metric === "tickets" ? "rgba(255,0,127,0.18)" : "rgba(255,255,255,0.04)",
+                          color: metric === "tickets" ? "var(--secondary)" : "var(--muted)",
+                          border: `1px solid ${metric === "tickets" ? "rgba(255,0,127,0.5)" : "rgba(255,255,255,0.08)"}`,
+                        }}
+                      >
+                        Tickets
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMetric("coins")}
+                        className="label-caps px-2.5 py-1 rounded cursor-pointer"
+                        style={{
+                          fontSize: "9px",
+                          background: metric === "coins" ? "rgba(255,184,0,0.18)" : "rgba(255,255,255,0.04)",
+                          color: metric === "coins" ? "var(--coin)" : "var(--muted)",
+                          border: `1px solid ${metric === "coins" ? "rgba(255,184,0,0.5)" : "rgba(255,255,255,0.08)"}`,
+                        }}
+                      >
+                        Coins
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* ── Slide 1: Leaderboard ── */}
+              {currentSlide === "leaderboard" && (
+                <>
+                  {/* Podium */}
+                  <div className="grid grid-cols-3 gap-3 items-end">
+                    {[
+                      { player: top2, rank: "#2", color: "var(--primary)", border: "rgba(0,240,255,0.45)", bg: "rgba(0,240,255,0.08)", size: "py-4" },
+                      { player: top1, rank: "#1", color: "var(--coin)", border: "rgba(255,184,0,0.6)", bg: "rgba(255,184,0,0.12)", size: "py-6" },
+                      { player: top3, rank: "#3", color: "var(--secondary)", border: "rgba(255,0,127,0.45)", bg: "rgba(255,0,127,0.08)", size: "py-3" },
+                    ].map(({ player, rank, color, border, bg, size }) => (
+                      <div
+                        key={rank}
+                        className={`rounded-xl px-4 ${size} flex flex-col items-center text-center gap-1.5`}
+                        style={{ background: bg, border: `1px solid ${border}` }}
+                      >
+                        <span className="font-arcade text-lg sm:text-xl" style={{ color }}>
+                          {rank}
+                        </span>
+                        <span className="font-arcade text-base sm:text-lg text-white truncate max-w-full">
+                          {player ? player.name || "Player" : "—"}
+                        </span>
+                        <span className="font-mono font-bold text-2xl sm:text-3xl" style={{ color }}>
+                          {player ? (metric === "tickets" ? player.tickets : player.coins).toLocaleString() : "0"}
+                        </span>
+                        <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                          {metric === "tickets" ? "Tickets" : "Coins"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Ranks #4 - #10 */}
+                  {restPlayers.length > 0 && (
+                    <div className="card overflow-hidden">
+                      <ul>
+                        {restPlayers.slice(0, 7).map((p, i) => (
+                          <li
+                            key={p.id}
+                            className="px-5 py-3 flex items-center justify-between gap-4"
+                            style={{
+                              background: i % 2 === 0 ? "#12131c" : "#161824",
+                              borderBottom: "1px solid rgba(255,255,255,0.04)",
+                            }}
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <span className="font-mono font-bold text-base w-8" style={{ color: "var(--dim)" }}>
+                                #{i + 4}
+                              </span>
+                              <span className="font-semibold text-base sm:text-lg text-white truncate">
+                                {p.name || "Player"}
+                              </span>
+                            </div>
+                            <span
+                              className="font-mono font-bold text-lg sm:text-xl shrink-0"
+                              style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                            >
+                              {(metric === "tickets" ? p.tickets : p.coins).toLocaleString()}{" "}
+                              <span className="text-xs font-normal" style={{ color: "var(--muted)" }}>
+                                {metric === "tickets" ? "tix" : "coins"}
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ── Slide 2: Booths ── */}
+              {currentSlide === "booths" && (() => {
+                const games = analytics.games ?? {};
+                const gameList = gamesData as { id: string; name: string }[];
+                const rows = gameList
+                  .map((g) => {
+                    const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
+                    const idKey = g.id.replace(/[.#$/[\]]/g, "_");
+                    const st = games[nameKey] ?? games[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
+                    return { ...g, ...st };
+                  })
+                  .sort((a, b) => b.plays - a.plays);
+                const maxP = Math.max(...rows.map((r) => r.plays), 1);
+
+                return (
+                  <div className="card overflow-hidden flex-1">
+                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      {rows.map((g, idx) => (
+                        <li key={g.id} className="px-5 py-4 flex flex-col gap-2"
+                          style={{ background: idx % 2 === 0 ? "#12131c" : "#161824" }}>
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="font-mono text-sm w-6 shrink-0" style={{ color: "var(--dim)" }}>#{idx + 1}</span>
+                              <span className="font-semibold text-base sm:text-lg text-white truncate">{g.name}</span>
+                              {(() => {
+                                const st = BOOTH_STATUS_META[boothStatuses[g.id] ?? "open"];
+                                return (
+                                  <span
+                                    className="label-caps px-2 py-0.5 rounded shrink-0"
+                                    style={{ fontSize: "9px", background: st.bg, color: st.color, border: `1px solid ${st.border}` }}
+                                  >
+                                    {st.label}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                            <div className="flex gap-4 shrink-0 font-mono text-sm">
+                              <span style={{ color: "var(--primary)" }}>{g.plays}<span className="text-xs ml-0.5" style={{ color: "var(--dim)" }}>plays</span></span>
+                              <span style={{ color: "var(--coin)" }}>{g.coinsSpent}<span className="text-xs ml-0.5" style={{ color: "var(--dim)" }}>c</span></span>
+                              <span style={{ color: "var(--secondary)" }}>{g.ticketsAwarded}<span className="text-xs ml-0.5" style={{ color: "var(--dim)" }}>tix</span></span>
+                            </div>
+                          </div>
+                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                            <div
+                              className="h-full rounded-full transition-all duration-700"
+                              style={{
+                                width: `${(g.plays / maxP) * 100}%`,
+                                background: "var(--primary)",
+                                boxShadow: "0 0 10px rgba(0,240,255,0.5)",
+                              }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+
+              {/* ── Slide 3: Prizes ── */}
+              {currentSlide === "prizes" && (() => {
+                const prizeRows = (rewardsData as { id: string; name: string; icon: string; cost: number; stock?: number }[])
+                  .map((p) => ({ ...p, remaining: inventory[p.id] ?? p.stock ?? 0 }))
+                  .sort((a, b) => a.remaining - b.remaining);
+
+                return (
+                  <div className="card overflow-hidden flex-1">
+                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      {prizeRows.map((p, idx) => {
+                        const isSoldOut = p.remaining === 0;
+                        const isLow = !isSoldOut && p.remaining <= 3;
+                        const statusColor = isSoldOut ? "var(--err)" : isLow ? "var(--coin)" : "var(--ok)";
+                        return (
+                          <li key={p.id} className="px-5 py-4 flex items-center justify-between gap-4"
+                            style={{ background: idx % 2 === 0 ? "#12131c" : "#161824" }}>
+                            <div className="flex items-center gap-4 min-w-0">
+                              <span className="text-3xl shrink-0" aria-hidden>{p.icon}</span>
+                              <div className="flex flex-col min-w-0">
+                                <span className="font-semibold text-base sm:text-lg text-white truncate">{p.name}</span>
+                                <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                                  🎟 {p.cost.toLocaleString()} tickets
+                                </span>
+                              </div>
+                            </div>
+                            <span
+                              className="font-mono font-bold text-lg sm:text-2xl shrink-0"
+                              style={{ color: statusColor }}
+                            >
+                              {isSoldOut ? "SOLD OUT" : isLow ? `🔥 ${p.remaining} left` : `${p.remaining} left`}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })()}
+
+              {/* ── Slide 4: Player Titles & Superlatives ── */}
+              {currentSlide === "titles" && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 flex-1">
+                  {playerTitles.map((t) => (
+                    <div
+                      key={t.id}
+                      className="rounded-xl p-3.5 flex flex-col justify-between gap-2"
+                      style={{
+                        background: t.winner ? "rgba(18, 19, 28, 0.92)" : "rgba(10, 11, 16, 0.7)",
+                        border: `1px solid ${t.winner ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)"}`,
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-arcade text-xs sm:text-sm truncate" style={{ color: t.color }}>
+                            {t.icon} {t.title}
+                          </p>
+                          <p className="text-[11px] truncate" style={{ color: "var(--dim)" }}>
+                            {t.subtitle}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-baseline justify-between gap-2 pt-1 border-t" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                        <span className="font-semibold text-sm sm:text-base text-white truncate">
+                          {t.winner ?? "—"}
+                        </span>
+                        <span className="font-mono text-xs font-bold shrink-0" style={{ color: t.winner ? t.color : "var(--dim)" }}>
+                          {t.stat}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Right (5 cols): Telemetry + Booths + Wins + QR Scanner */}
+            <aside className="lg:col-span-5 flex flex-col gap-5">
+              {/* Telemetry Strip */}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { label: "Active Players", value: sortedPlayers.length.toLocaleString(), color: "var(--text)" },
+                  { label: "Total Plays", value: (analytics.totalPlays ?? 0).toLocaleString(), color: "var(--primary)" },
+                  { label: "Total Tickets", value: totalTickets.toLocaleString(), color: "var(--secondary)" },
+                  { label: "Total Coins", value: totalCoins.toLocaleString(), color: "var(--coin)" },
+                ].map((s) => (
+                  <div
+                    key={s.label}
+                    className="p-3.5 rounded-xl flex flex-col gap-0.5"
+                    style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}
+                  >
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      {s.label}
+                    </span>
+                    <span className="font-mono font-bold text-2xl" style={{ color: s.color }}>
+                      {s.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Top Booths */}
+              {(() => {
+                const games = analytics.games ?? {};
+                const gameList = gamesData as { id: string; name: string }[];
+                const rows = gameList
+                  .map((g) => {
+                    const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
+                    const idKey = g.id.replace(/[.#$/[\]]/g, "_");
+                    const st = games[nameKey] ?? games[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
+                    return { ...g, ...st };
+                  })
+                  .sort((a, b) => b.plays - a.plays)
+                  .slice(0, 6);
+                const maxP = Math.max(...rows.map((r) => r.plays), 1);
+
+                return (
+                  <div className="card overflow-hidden">
+                    <div className="px-4 py-2.5 border-b" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                      <span className="label-caps" style={{ color: "var(--primary)" }}>
+                        Most Popular Booths
+                      </span>
+                    </div>
+                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      {rows.map((g) => {
+                        const st = BOOTH_STATUS_META[boothStatuses[g.id] ?? "open"];
+                        return (
+                        <li key={g.id} className="px-4 py-2.5 flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-semibold text-white truncate">{g.name}</span>
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
+                                style={{ background: st.bg, color: st.color, border: `1px solid ${st.border}` }}
+                              >
+                                {st.label}
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold shrink-0" style={{ color: "var(--primary)" }}>
+                              {g.plays} plays
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                            <div
+                              className="h-full rounded-full transition-all duration-700"
+                              style={{
+                                width: `${(g.plays / maxP) * 100}%`,
+                                background: "var(--primary)",
+                                boxShadow: "0 0 8px rgba(0, 240, 255, 0.5)",
+                              }}
+                            />
+                          </div>
+                        </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })()}
+
+              {/* Recent Wins Feed */}
+              {recentHighlights.length > 0 && (
+                <div className="card overflow-hidden">
+                  <div className="px-4 py-2.5 border-b" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                    <span className="label-caps" style={{ color: "var(--ok)" }}>
+                      Live Wins Feed
+                    </span>
+                  </div>
+                  <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                    {recentHighlights.slice(0, 5).map((h) => (
+                      <li key={h.id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-bold text-white">{h.player}</span>
+                          <span className="ml-2" style={{ color: "var(--dim)" }}>{h.label}</span>
+                        </div>
+                        <span className="font-mono font-bold shrink-0" style={{ color: "var(--ok)" }}>
+                          +{h.delta} tix
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Live Prize Stock Ticker */}
+              {(() => {
+                const stockRows = (rewardsData as { id: string; name: string; icon: string; cost: number; stock?: number }[])
+                  .map((p) => ({
+                    ...p,
+                    remaining: inventory[p.id] ?? p.stock ?? 0,
+                  }))
+                  .sort((a, b) => a.remaining - b.remaining)
+                  .slice(0, 4);
+                return (
+                  <div className="card overflow-hidden">
+                    <div className="px-4 py-2.5 border-b flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                      <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                        Prize Counter Stock
+                      </span>
+                      <span className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                        Live
+                      </span>
+                    </div>
+                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      {stockRows.map((p) => (
+                        <li key={p.id} className="px-4 py-2 flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate text-white font-semibold">
+                            <span className="mr-1.5">{p.icon}</span>
+                            {p.name}
+                          </span>
+                          <span
+                            className="font-mono font-bold shrink-0"
+                            style={{
+                              color: p.remaining === 0 ? "var(--err)" : p.remaining <= 3 ? "var(--coin)" : "var(--ok)",
+                            }}
+                          >
+                            {p.remaining === 0 ? "SOLD OUT" : p.remaining <= 3 ? `🔥 ${p.remaining} left` : `${p.remaining} left`}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+            </aside>
+          </div>
+
+          {/* Scrolling Arcade News Ticker */}
+          {(() => {
+            const items: string[] = [];
+            if (eventBanner?.tickerText) items.push(`📣 ${eventBanner.tickerText}`);
+            if (top1) items.push(`🏆 Current Leader: ${top1.name || "Player"} (${top1.tickets.toLocaleString()} tix)`);
+            if (recordToBeat) items.push(`👾 Record to Beat: ${recordToBeat.delta.toLocaleString()} tix by ${recordToBeat.player}`);
+            items.push("🎓 Math Passport: Play all booths to unlock +150 bonus tickets!");
+            if ((eventBanner?.ticketMultiplier ?? 1) > 1) {
+              items.push(`⚡ HAPPY HOUR: ${eventBanner?.ticketMultiplier}× Ticket Payouts Active Now!`);
+            }
+            const tickerLine = items.join("   ✦   ") + "   ✦   ";
+            return (
+              <div
+                className="rounded-xl overflow-hidden py-2.5 border"
+                style={{
+                  background: "rgba(10, 11, 16, 0.92)",
+                  borderColor: "rgba(0, 240, 255, 0.25)",
+                }}
+              >
+                <div className="animate-marquee font-mono text-xs sm:text-sm font-semibold" style={{ color: "var(--primary)" }}>
+                  <span>{tickerLine}</span>
+                  <span aria-hidden>{tickerLine}</span>
+                </div>
+              </div>
+            );
+          })()}
+        </main>
+      ) : (
+      <main className="flex-1 flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-5xl w-full mx-auto gap-6 animate-panel-in">
+        <LiveBannerStrip />
+        {luckyDraw?.active && (
+          <div
+            className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 animate-panel-in"
+            style={{
+              background: "linear-gradient(135deg, rgba(255, 184, 0, 0.2), rgba(255, 0, 127, 0.16))",
+              border: "2px solid var(--coin)",
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <span className="text-3xl" aria-hidden>🎲</span>
+              <div>
+                <span className="label-caps" style={{ color: "var(--coin)", fontSize: "9px" }}>
+                  Lucky Draw Winner!
+                </span>
+                <p className="font-arcade text-xl text-white">{luckyDraw.winnerName}</p>
+              </div>
+            </div>
+            <span className="font-arcade text-sm" style={{ color: "var(--secondary)" }}>
+              {luckyDraw.prizeNote}
+            </span>
+          </div>
+        )}
+        {/* Recent Big Wins Ticker (visible when wins exist) */}
+        {recentHighlights.length > 0 && (
+          <div
+            className="rounded-lg px-3.5 py-2 flex items-center gap-3 overflow-x-auto"
+            style={{
+              background: "rgba(18, 19, 28, 0.85)",
+              border: "1px solid rgba(255, 0, 127, 0.3)",
+            }}
+          >
+            <span
+              className="label-caps px-2 py-0.5 rounded shrink-0"
+              style={{
+                fontSize: "9px",
+                background: "rgba(255, 0, 127, 0.16)",
+                color: "var(--secondary)",
+                border: "1px solid rgba(255, 0, 127, 0.45)",
+              }}
+            >
+              Recent Wins
+            </span>
+            <div className="flex items-center gap-4 text-xs whitespace-nowrap">
+              {recentHighlights.map((h) => (
+                <span key={h.id} className="flex items-center gap-1.5 font-mono">
+                  <span className="font-bold text-white">{h.player}</span>
+                  <span style={{ color: "var(--ok)" }}>+{h.delta} tix</span>
+                  <span style={{ color: "var(--dim)" }}>({h.label})</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {/* Hero */}
+        <section className="flex flex-col items-center text-center gap-2">
+          <span className="label-caps" style={{ color: "var(--primary)" }}>
+            Real-Time Telemetry
+          </span>
+          <h1
+            className="font-arcade tracking-tight text-white"
+            style={{
+              fontSize: "clamp(26px, 5vw, 42px)",
+              textShadow: "0 0 24px rgba(0, 240, 255, 0.3)",
+            }}
+          >
+            Arcade <span style={{ color: "var(--primary)" }}>Hall of Fame</span>
+          </h1>
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            Live rankings across all booths and stations
+          </p>
+          <div className="pt-1">
+            <EventCountdown compact />
+          </div>
+        </section>
+
+        {/* Tab Selector */}
+        <div
+          className="grid grid-cols-2 gap-1 p-1 rounded-lg max-w-xs mx-auto w-full"
+          style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+        >
+          {(["leaderboard", "games"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className="py-2 px-3 text-xs font-semibold rounded transition-all cursor-pointer"
+              style={{
+                background: tab === t ? "rgba(0, 240, 255, 0.14)" : "transparent",
+                color: tab === t ? "var(--primary)" : "var(--muted)",
+                border: tab === t ? "1px solid rgba(0, 240, 255, 0.45)" : "1px solid transparent",
+              }}
+            >
+              {t === "leaderboard" ? "Leaderboard" : "Game Stats"}
+            </button>
+          ))}
+        </div>
+
+        {/* ── Leaderboard Tab ── */}
+        {tab === "leaderboard" && (
+          <>
+            {/* Metric Selector */}
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-lg max-w-md mx-auto w-full"
+              style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+            >
+              <button
+                type="button"
+                id="leaderboard-metric-tickets"
+                onClick={() => setMetric("tickets")}
+                className="py-2 px-3 text-xs font-semibold rounded transition-all flex items-center justify-center gap-2 cursor-pointer"
+                style={{
+                  background: metric === "tickets" ? "rgba(255, 0, 127, 0.15)" : "transparent",
+                  color: metric === "tickets" ? "var(--secondary)" : "var(--muted)",
+                  border: metric === "tickets" ? "1px solid rgba(255, 0, 127, 0.5)" : "1px solid transparent",
+                }}
+              >
+                <span>Tickets (High Rollers)</span>
+              </button>
+              <button
+                type="button"
+                id="leaderboard-metric-coins"
+                onClick={() => setMetric("coins")}
+                className="py-2 px-3 text-xs font-semibold rounded transition-all flex items-center justify-center gap-2 cursor-pointer"
+                style={{
+                  background: metric === "coins" ? "rgba(255, 184, 0, 0.15)" : "transparent",
+                  color: metric === "coins" ? "var(--coin)" : "var(--muted)",
+                  border: metric === "coins" ? "1px solid rgba(255, 184, 0, 0.5)" : "1px solid transparent",
+                }}
+              >
+                <span>Coins Balance</span>
+              </button>
+            </div>
+
+            {loading && (
+              <div className="py-16 flex flex-col items-center justify-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-full border-2 border-t-transparent animate-spin"
+                  style={{ borderColor: "var(--primary)", borderTopColor: "transparent" }}
+                />
+                <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  Syncing High Scores…
+                </span>
+              </div>
+            )}
+
+            {!loading && sortedPlayers.length === 0 && (
+              <section className="card-elevated p-8 text-center flex flex-col items-center gap-4 my-4 max-w-md mx-auto">
+                <div className="flex flex-col gap-1.5">
+                  <h2 className="font-arcade text-lg text-white">No Scores Recorded Yet</h2>
+                  <p className="text-sm" style={{ color: "var(--muted)" }}>
+                    Scan a card at Cashier, load coins, and win tickets at the booths.
+                  </p>
+                </div>
+                <Link href="/cashier" className="btn btn-primary text-xs font-bold px-6">
+                  Visit Cashier to Play →
+                </Link>
+              </section>
+            )}
+
+            {/* Top 3 Podium */}
+            {!loading && sortedPlayers.length > 0 && (
+              <section aria-label="Top 3 High Rollers" className="flex flex-col gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-4 items-end pt-2 pb-2">
+                  {/* Rank 2 — Silver */}
+                  {top2 ? (
+                    <div
+                      className="card-elevated p-3 sm:p-4 flex flex-col items-center text-center gap-1.5 order-1 min-w-0"
+                      style={{
+                        borderColor: "rgba(226, 232, 240, 0.45)",
+                        boxShadow: "0 0 20px -4px rgba(226, 232, 240, 0.2)",
+                        minHeight: "172px",
+                      }}
+                    >
+                      <span
+                        className="label-caps px-2 py-0.5 rounded"
+                        style={{
+                          fontSize: "9px",
+                          background: "rgba(226, 232, 240, 0.15)",
+                          color: "#e2e8f0",
+                          border: "1px solid rgba(226, 232, 240, 0.4)",
+                        }}
+                      >
+                        #02 Silver
+                      </span>
+                      <p className="font-arcade text-xs sm:text-base text-white w-full truncate mt-2">
+                        {top2.name}
+                      </p>
+                      <p className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                        #{top2.id.slice(0, 6).toUpperCase()}
+                      </p>
+                      <div className="mt-auto flex flex-col items-center">
+                        <span
+                          className="font-mono font-bold text-lg sm:text-2xl"
+                          style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                        >
+                          {(metric === "tickets" ? top2.tickets : top2.coins).toLocaleString()}
+                        </span>
+                        <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                          {metric === "tickets" ? "tickets" : "coins"}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="order-1" />
+                  )}
+
+                  {/* Rank 1 — Gold Champion */}
+                  {top1 && (
+                    <div
+                      className="card-elevated p-3 sm:p-5 flex flex-col items-center text-center gap-1.5 order-2 -translate-y-2 min-w-0"
+                      style={{
+                        background: "linear-gradient(180deg, rgba(255, 184, 0, 0.14) 0%, rgba(26, 28, 41, 0.95) 100%)",
+                        borderColor: "rgba(255, 184, 0, 0.65)",
+                        boxShadow: "0 0 32px -4px rgba(255, 184, 0, 0.4)",
+                        minHeight: "204px",
+                      }}
+                    >
+                      <span
+                        className="label-caps px-2.5 py-0.5 rounded"
+                        style={{
+                          fontSize: "9px",
+                          background: "var(--coin)",
+                          color: "#0a0b10",
+                          boxShadow: "0 0 12px rgba(255, 184, 0, 0.55)",
+                        }}
+                      >
+                        #01 Champion
+                      </span>
+                      <p className="font-arcade text-sm sm:text-lg text-white w-full truncate mt-2">
+                        {top1.name}
+                      </p>
+                      <p className="font-mono text-[10px]" style={{ color: "var(--muted)" }}>
+                        #{top1.id.slice(0, 6).toUpperCase()}
+                      </p>
+                      <div className="mt-auto flex flex-col items-center">
+                        <span
+                          className="font-mono font-bold text-2xl sm:text-4xl glow-coin"
+                          style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                        >
+                          {(metric === "tickets" ? top1.tickets : top1.coins).toLocaleString()}
+                        </span>
+                        <span
+                          className="label-caps"
+                          style={{ fontSize: "9px", color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                        >
+                          {metric === "tickets" ? "tickets" : "coins"}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Rank 3 — Bronze */}
+                  {top3 ? (
+                    <div
+                      className="card-elevated p-3 sm:p-4 flex flex-col items-center text-center gap-1.5 order-3 min-w-0"
+                      style={{
+                        borderColor: "rgba(205, 127, 50, 0.5)",
+                        boxShadow: "0 0 20px -4px rgba(205, 127, 50, 0.25)",
+                        minHeight: "160px",
+                      }}
+                    >
+                      <span
+                        className="label-caps px-2 py-0.5 rounded"
+                        style={{
+                          fontSize: "9px",
+                          background: "rgba(205, 127, 50, 0.16)",
+                          color: "#e69c55",
+                          border: "1px solid rgba(205, 127, 50, 0.45)",
+                        }}
+                      >
+                        #03 Bronze
+                      </span>
+                      <p className="font-arcade text-xs sm:text-base text-white w-full truncate mt-2">
+                        {top3.name}
+                      </p>
+                      <p className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                        #{top3.id.slice(0, 6).toUpperCase()}
+                      </p>
+                      <div className="mt-auto flex flex-col items-center">
+                        <span
+                          className="font-mono font-bold text-lg sm:text-2xl"
+                          style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                        >
+                          {(metric === "tickets" ? top3.tickets : top3.coins).toLocaleString()}
+                        </span>
+                        <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                          {metric === "tickets" ? "tickets" : "coins"}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="order-3" />
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* Ranks 4+ */}
+            {!loading && restPlayers.length > 0 && (
+              <section aria-label="Leaderboard Ranks 4 and Below" className="card overflow-hidden">
+                <div
+                  className="px-4 py-3 border-b flex items-center justify-between"
+                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                >
+                  <span className="label-caps" style={{ color: "var(--muted)" }}>
+                    Rankings (4 – {sortedPlayers.length})
+                  </span>
+                  <span className="label-caps" style={{ color: "var(--muted)" }}>
+                    Score
+                  </span>
+                </div>
+
+                <ul>
+                  {restPlayers.map((player, idx) => {
+                    const rank = idx + 4;
+                    const lastAction = player.recentLogs?.[0];
+                    const score = metric === "tickets" ? player.tickets : player.coins;
+
+                    return (
+                      <li
+                        key={player.id}
+                        className="px-4 py-3 flex items-center justify-between gap-3 transition-colors hover:bg-[#25283d]/40"
+                        style={{
+                          background: idx % 2 === 0 ? "#12131c" : "#161824",
+                          borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                        }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="font-mono font-bold text-sm w-8 shrink-0 text-center"
+                            style={{ color: "var(--muted)" }}
+                          >
+                            #{rank < 10 ? `0${rank}` : rank}
+                          </span>
+
+                          <div className="flex flex-col min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-sm text-white truncate">
+                                {player.name}
+                              </span>
+                              <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim)" }}>
+                                #{player.id.slice(0, 6).toUpperCase()}
+                              </span>
+                            </div>
+
+                            {lastAction && (
+                              <span className="text-[11px] truncate" style={{ color: "var(--muted)" }}>
+                                {lastAction.label}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 flex flex-col items-end">
+                          <span
+                            className="font-mono font-bold text-base sm:text-lg"
+                            style={{ color: "var(--primary)" }}
+                          >
+                            {score.toLocaleString()}
+                          </span>
+                          <span className="label-caps" style={{ fontSize: "9px", color: "var(--dim)" }}>
+                            {metric === "tickets" ? "tickets" : "coins"}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {/* Arcade Summary Stats */}
+            {!loading && sortedPlayers.length > 0 && (
+              <footer className="grid grid-cols-3 gap-2.5 sm:gap-4 mt-1">
+                <div
+                  className="p-3.5 rounded-lg text-center flex flex-col gap-1"
+                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                >
+                  <span className="font-mono font-bold text-lg sm:text-2xl text-white">
+                    {sortedPlayers.length}
+                  </span>
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Players
+                  </span>
+                </div>
+                <div
+                  className="p-3.5 rounded-lg text-center flex flex-col gap-1"
+                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 0, 127, 0.3)" }}
+                >
+                  <span className="font-mono font-bold text-lg sm:text-2xl" style={{ color: "var(--secondary)" }}>
+                    {totalTickets.toLocaleString()}
+                  </span>
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Tickets
+                  </span>
+                </div>
+                <div
+                  className="p-3.5 rounded-lg text-center flex flex-col gap-1"
+                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 184, 0, 0.3)" }}
+                >
+                  <span className="font-mono font-bold text-lg sm:text-2xl" style={{ color: "var(--coin)" }}>
+                    {totalCoins.toLocaleString()}
+                  </span>
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Coins
+                  </span>
+                </div>
+              </footer>
+            )}
+          </>
+        )}
+
+        {/* ── Game Stats Tab ── */}
+        {tab === "games" &&
+          (() => {
+            const games = analytics.games ?? {};
+            const gameList = gamesData as { id: string; name: string }[];
+            const rows = gameList
+              .map((g) => {
+                const nameKey = g.name.replace(/[.#$/[\]]/g, "_");
+                const idKey = g.id.replace(/[.#$/[\]]/g, "_");
+                const stats = games[nameKey] ?? games[idKey] ?? { plays: 0, coinsSpent: 0, ticketsAwarded: 0 };
+                return { ...g, ...stats };
+              })
+              .sort((a, b) => b.plays - a.plays);
+
+            const maxPlays = Math.max(...rows.map((r) => r.plays), 1);
+
+            return (
+              <section className="card overflow-hidden">
+                <div
+                  className="px-4 py-3 border-b"
+                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                >
+                  <span className="label-caps" style={{ color: "var(--muted)" }}>
+                    Game Popularity (Most Played First)
+                  </span>
+                </div>
+                <ul>
+                  {rows.map((game, i) => (
+                    <li
+                      key={game.id}
+                      className="px-4 py-3.5 flex flex-col gap-2"
+                      style={{
+                        background: i % 2 === 0 ? "#12131c" : "#161824",
+                        borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="font-mono text-xs w-6 shrink-0" style={{ color: "var(--dim)" }}>
+                            #{i + 1}
+                          </span>
+                          <span className="font-semibold text-sm text-white truncate">{game.name}</span>
+                        </div>
+                        <div className="flex gap-3 shrink-0 text-xs font-mono">
+                          <span style={{ color: "var(--primary)" }}>{game.plays}×</span>
+                          <span style={{ color: "var(--coin)" }}>{game.coinsSpent}c</span>
+                          <span style={{ color: "var(--secondary)" }}>{game.ticketsAwarded}t</span>
+                        </div>
+                      </div>
+                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                        <div
+                          className="h-full rounded-full transition-all duration-700"
+                          style={{
+                            width: `${(game.plays / maxPlays) * 100}%`,
+                            background: "var(--primary)",
+                            boxShadow: "0 0 8px rgba(0, 240, 255, 0.6)",
+                          }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
+
+        <p className="label-caps text-center pb-4" style={{ color: "var(--dim)" }}>
+          Probability Arcade · Auto-Sync Active
+        </p>
+      </main>
+      )}
+    </div>
+  );
+}

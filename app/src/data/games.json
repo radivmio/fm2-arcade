@@ -1,0 +1,280 @@
+[
+  {
+    "id": "bmk",
+    "name": "Buksan Mo ‘Ko, ‘Te?!",
+    "slug": "buksan-mo-ko-te",
+    "mathConcept": "Permutation",
+    "description": "A numeric lock holds a secret 3-digit key. Five hint clues describe how the digits of certain number sets relate to the real code. You have 3 minutes and only 1 guess. Crack the permutation and earn tickets!",
+    "cost": 75,
+    "rewards": {
+      "grand": 200,
+      "minor": 60,
+      "loss": 0
+    },
+    "color": "#7CFF4F"
+  },
+  {
+    "id": "pmp",
+    "name": "Pick Me, Please!",
+    "slug": "pick-me-please",
+    "mathConcept": "Combination",
+    "description": "A blind box holds 20 colored balls (5 colors, 4 each). Reach in and draw 5 without looking. Match 3 or more of the same color to win tickets!",
+    "cost": 50,
+    "rewards": {
+      "grand": 100,
+      "minor": 30,
+      "loss": 0
+    },
+    "color": "#22E4FF"
+  },
+  {
+    "id": "hm",
+    "name": "Hit Me Baby One More Time",
+    "slug": "hit-me-baby-one-more-time",
+    "mathConcept": "Mutually Exclusive and Non-Mutually Exclusive",
+    "description": "A solo throwing game with 10 stacked numbered bottles across 3 rounds. Draw a challenge card (Mutually Exclusive or Non-Mutually Exclusive) and use your 6 balls to knock down all required bottles.",
+    "cost": 75,
+    "rewards": {
+      "grand": 150,
+      "minor": 50,
+      "loss": 0
+    },
+    "color": "#FFD21F"
+  },
+  {
+    "id": "spin",
+    "name": "Spin and Spin and Dips!",
+    "slug": "spin-and-spin-and-dips",
+    "mathConcept": "Independent Probability",
+    "description": "A solo wheel game with 3 spins. Slices alternate between Tickets and Physical Activities. Independent odds on every spin — collect tickets and complete quick challenge moves!",
+    "cost": 60,
+    "rewards": {
+      "grand": 150,
+      "minor": 45,
+      "loss": 0
+    },
+    "color": "#FF8A1F"
+  },
+  {
+    "id": "iay",
+    "name": "I Am You and You Are Me",
+    "slug": "i-am-you-and-you-are-me",
+    "mathConcept": "Dependent Probability",
+    "description": "A 2-player guessing game. Each player secretly picks one of 16 faces. Take turns asking yes/no questions to narrow down the opponent's mystery person without replacement. First correct guess wins!",
+    "cost": 75,
+    "rewards": {
+      "grand": 150,
+      "minor": 40,
+      "loss": 0
+    },
+    "color": "#FF3EA5"
+  },
+  {
+    "id": "gkn",
+    "name": "Get Ko Na ‘Yan!",
+    "slug": "get-ko-na-yan",
+    "mathConcept": "Conditional Probability",
+    "description": "Solo game based on Deal or No Deal. Pick 1 of 10 sealed envelopes, then open envelopes round by round. Gauge conditional probabilities to accept the Banker's deal or hold out for what's in your envelope.",
+    "cost": 120,
+    "rewards": {
+      "grand": 250,
+      "minor": 75,
+      "loss": 0
+    },
+    "color": "#A855F7"
+  },
+  {
+    "id": "koin",
+    "name": "Koin With a K or Coin With a Ney?",
+    "slug": "koin-with-a-k-or-coin-with-a-ney",
+    "mathConcept": "Bayes' Theorem",
+    "description": "Solo betting game with 4 mystery coins (2 real, 1 double-heads, 1 double-tails) across 10 rounds. The dealer secretly draws a coin and flips it twice — use Bayes' Theorem to deduce if the coin is real (K) or fake (Ney) and place your bet!",
+    "cost": 75,
+    "rewards": {
+      "grand": 180,
+      "minor": 75,
+      "loss": 0
+    },
+    "color": "#FFE600"
+  },
+  {
+    "id": "sashay",
+    "name": "Sashay Away or Shantay You Stay? [Blackjack]",
+    "slug": "sashay-away-or-shantay-you-stay",
+    "mathConcept": "Conditional and Dependent Probability",
+    "description": "Minor game: Solo Blackjack against the dealer using a standard 52-card deck. Hit or stand to get as close to 21 without busting. Beat the dealer's hand to multiply your tickets!",
+    "cost": 60,
+    "multipliers": [
+      0,
+      1,
+      1.5,
+      2
+    ],
+    "rewards": {
+      "grand": 120,
+      "minor": 60,
+      "loss": 0
+    },
+    "color": "#FF4D4D"
+  },
+  {
+    "id": "lrl",
+    "name": "Lerouleroulette",
+    "slug": "lerouleroulette",
+    "description": "Roulette-style game with multiple bet multipliers: place your coins and watch the spin to multiply your payout.",
+    "cost": 78,
+    "multipliers": [
+      0,
+      0.5,
+      1,
+      1.5,
+      2,
+      3,
+      4,
+      5
+    ],
+    "rewards": {
+      "grand": 390,
+      "minor": 117,
+      "loss": 0
+    },
+    "color": "#E11D48"
+  },
+  {
+    "id": "rainbow",
+    "name": "Rainbow Game",
+    "slug": "rainbow-game",
+    "description": "Color betting game: pick your colors and roll the dice to earn 1x, 2x, or 3x tickets based on color matches.",
+    "cost": 50,
+    "multipliers": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "rewards": {
+      "grand": 150,
+      "minor": 50,
+      "loss": 0
+    },
+    "color": "#FB923C"
+  },
+  {
+    "id": "bba",
+    "name": "Bet Bet Aw",
+    "slug": "bet-bet-aw",
+    "description": "Human slot machine group game: first player to hit 3-of-a-kind earns 3x wager, second earns 2x, third earns 1x.",
+    "cost": 120,
+    "multipliers": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "rewards": {
+      "grand": 360,
+      "minor": 120,
+      "loss": 0
+    },
+    "color": "#FACC15"
+  },
+  {
+    "id": "plinko",
+    "name": "Pyramid Run",
+    "slug": "pyramid-run",
+    "description": "Plinko-style pyramid peg drop: drop your puck through the pegs to land in slots with 0.4x up to 10.0x ticket multipliers.",
+    "cost": 80,
+    "multipliers": [
+      0.4,
+      0.7,
+      1,
+      3,
+      10
+    ],
+    "rewards": {
+      "grand": 800,
+      "minor": 80,
+      "loss": 32
+    },
+    "color": "#00FFD1"
+  },
+  {
+    "id": "mindtupad",
+    "name": "MindTupad",
+    "slug": "mindtupad",
+    "description": "Minesweeper grid challenge: uncover safe tiles to rack up escalating ticket multipliers from 1.28x all the way up to 13.31x.",
+    "cost": 60,
+    "multipliers": [
+      1.28,
+      1.7,
+      2.3,
+      3.17,
+      4.25,
+      6,
+      8.87,
+      13.31
+    ],
+    "rewards": {
+      "grand": 799,
+      "minor": 102,
+      "loss": 0
+    },
+    "color": "#B388FF"
+  },
+  {
+    "id": "lucky-snow",
+    "name": "Lucky Snow",
+    "slug": "lucky-snow",
+    "description": "Baccarat table game: wager on Player Pair (Blue), Banker Pair (Red), or Tie to win a 2x payout when your side's total is closest to 9.",
+    "cost": 98,
+    "multipliers": [
+      0,
+      2
+    ],
+    "rewards": {
+      "grand": 196,
+      "minor": 98,
+      "loss": 0
+    },
+    "color": "#4D8BFF"
+  },
+  {
+    "id": "pinnocube",
+    "name": "Pinnocube",
+    "slug": "pinnocube",
+    "description": "Liar's Dice multiplayer survival: out-bluff opponents until you're the last standing for 2.0x 1st place or 0.25x 2nd place consolation.",
+    "cost": 85,
+    "multipliers": [
+      0,
+      0.25,
+      2
+    ],
+    "rewards": {
+      "grand": 170,
+      "minor": 21,
+      "loss": 0
+    },
+    "color": "#FF6B9A"
+  },
+  {
+    "id": "plinko-once",
+    "name": "Plinko",
+    "slug": "plinko",
+    "description": "Special one-time-per-card Plinko challenge: drop your puck through the pegs for a single shot at ticket multipliers.",
+    "oncePerCard": true,
+    "cost": 80,
+    "multipliers": [
+      0.4,
+      0.7,
+      1,
+      3,
+      10
+    ],
+    "rewards": {
+      "grand": 800,
+      "minor": 80,
+      "loss": 32
+    },
+    "color": "#00E5FF"
+  }
+]

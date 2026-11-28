@@ -1,0 +1,74 @@
+[
+  {
+    "id": "pic-photo",
+    "name": "Picture with Robert (or Jaen)",
+    "cost": 50,
+    "icon": "📸",
+    "description": "Exclusive commemorative souvenir photo op with Robert or Jaen.",
+    "category": "Novelty",
+    "stock": 50
+  },
+  {
+    "id": "ballpen",
+    "name": "Arcade Gel Ballpen",
+    "cost": 80,
+    "icon": "🖊️",
+    "description": "Smooth gel pen. Ordered by Clinton, sponsored by Angel.",
+    "category": "Small",
+    "stock": 155
+  },
+  {
+    "id": "pins",
+    "name": "Collectible Pin",
+    "cost": 120,
+    "icon": "🔘",
+    "description": "Arcade badge pin for bags, lanyards, and jackets.",
+    "category": "Small",
+    "stock": 40
+  },
+  {
+    "id": "keychain",
+    "name": "Arcade Keychain",
+    "cost": 200,
+    "icon": "🔑",
+    "description": "Neon acrylic arcade keychain with strap.",
+    "category": "Medium",
+    "stock": 30
+  },
+  {
+    "id": "squishy",
+    "name": "Slow-Rising Squishy",
+    "cost": 250,
+    "icon": "🧸",
+    "description": "Cute slow-rising foam stress squishy toy.",
+    "category": "Medium",
+    "stock": 25
+  },
+  {
+    "id": "shuttlecock",
+    "name": "Feather Shuttlecock (1 pc)",
+    "cost": 300,
+    "icon": "🏸",
+    "description": "Tournament-grade feather shuttlecock (24 pieces available).",
+    "category": "Sports",
+    "stock": 24
+  },
+  {
+    "id": "portrait-jaen",
+    "name": "Figure Drawing by Jaen",
+    "cost": 700,
+    "icon": "🎨",
+    "description": "Custom personalized live hand-drawn portraiture sketch by Jaen.",
+    "category": "Special",
+    "stock": 6
+  },
+  {
+    "id": "starlight-card",
+    "name": "MLBB Starlight Card",
+    "cost": 1500,
+    "icon": "⭐",
+    "description": "Mobile Legends: Bang Bang Starlight Card (₱300 cash value). Sponsored by RL.",
+    "category": "Grand",
+    "stock": 3
+  }
+]
