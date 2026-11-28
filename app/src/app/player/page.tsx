@@ -225,12 +225,12 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {/* Sticky Glassmorphic Header */}
+      {/* Header */}
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="sticky top-0 z-30 border-b"
         style={{
-          background: "rgba(10, 11, 16, 0.85)",
-          borderColor: "rgba(255, 255, 255, 0.08)",
+          background: "var(--bg)",
+          borderColor: "var(--border)",
         }}
       >
         <div className={`${kioskMode ? "max-w-none px-6 sm:px-10" : "max-w-5xl px-4 sm:px-6"} mx-auto py-3 flex items-center justify-between gap-3`}>
@@ -238,13 +238,13 @@ export default function PlayerPage() {
             <Link
               href="/"
               className="btn btn-secondary text-xs px-3.5"
-              style={{ minHeight: "38px" }}
+              style={{ minHeight: "36px" }}
               id="player-back"
             >
               ← Hub
             </Link>
           ) : (
-            <span className="label-caps px-2.5 py-1 rounded" style={{ background: "rgba(0,240,255,0.14)", color: "var(--primary)", border: "1px solid rgba(0,240,255,0.4)" }}>
+            <span className="label-caps px-2.5 py-1 rounded border" style={{ background: "var(--surface)", color: "var(--primary)", borderColor: "var(--border)" }}>
               Self-Check Kiosk
             </span>
           )}
@@ -255,10 +255,10 @@ export default function PlayerPage() {
             type="button"
             onClick={toggleKioskMode}
             className={`btn text-xs px-3 ${kioskMode ? "btn-primary" : "btn-secondary"}`}
-            style={{ minHeight: "38px" }}
+            style={{ minHeight: "36px" }}
             title="Toggle always-on Player Stats Kiosk TV Mode (auto-clears after 5s)"
           >
-            {kioskMode ? "✕ Exit Kiosk" : "📺 Kiosk TV"}
+            {kioskMode ? "Exit Kiosk" : "Kiosk TV"}
           </button>
         </div>
       </header>
@@ -289,8 +289,7 @@ export default function PlayerPage() {
                 key={card.id}
                 className="card-elevated p-6 sm:p-8 flex flex-col gap-5 animate-panel-in"
                 style={{
-                  borderColor: "rgba(0, 240, 255, 0.5)",
-                  boxShadow: "0 0 40px -10px rgba(0, 240, 255, 0.35)",
+                  borderColor: "var(--primary)",
                 }}
               >
                 {/* Header: Name + View Tabs */}
@@ -641,21 +640,20 @@ export default function PlayerPage() {
                   </span>
                 </div>
 
-                {/* Segmented Mechanical Displays */}
-                <div className="grid grid-cols-2 gap-3 pt-2 border-t" style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}>
+                {/* Segmented Balance Capsules */}
+                <div className="grid grid-cols-2 gap-3 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
                   <div
-                    className="p-3.5 rounded-lg flex flex-col gap-1"
+                    className="p-3.5 rounded-lg flex flex-col gap-1 border"
                     style={{
-                      background: "#0a0b10",
-                      border: "1px solid rgba(255, 184, 0, 0.35)",
-                      boxShadow: "0 0 16px -4px rgba(255, 184, 0, 0.25)",
+                      background: "var(--bg)",
+                      borderColor: "var(--border)",
                     }}
                   >
                     <span className="label-caps" style={{ color: "var(--muted)" }}>
                       Coins
                     </span>
                     <span
-                      className="font-mono font-bold text-3xl glow-coin leading-none"
+                      className="font-mono font-bold text-3xl leading-none"
                       style={{ color: "var(--coin)" }}
                     >
                       {card.coins}
@@ -663,18 +661,17 @@ export default function PlayerPage() {
                   </div>
 
                   <div
-                    className="p-3.5 rounded-lg flex flex-col gap-1"
+                    className="p-3.5 rounded-lg flex flex-col gap-1 border"
                     style={{
-                      background: "#0a0b10",
-                      border: "1px solid rgba(255, 0, 127, 0.35)",
-                      boxShadow: "0 0 16px -4px rgba(255, 0, 127, 0.25)",
+                      background: "var(--bg)",
+                      borderColor: "var(--border)",
                     }}
                   >
                     <span className="label-caps" style={{ color: "var(--muted)" }}>
                       Tickets
                     </span>
                     <span
-                      className="font-mono font-bold text-3xl glow-ticket leading-none"
+                      className="font-mono font-bold text-3xl leading-none"
                       style={{ color: "var(--secondary)" }}
                     >
                       {card.tickets}

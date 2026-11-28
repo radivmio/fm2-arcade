@@ -10,115 +10,99 @@ export const metadata: Metadata = {
 export default function GameCatalogPage() {
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Sticky Glassmorphic Header */}
+      {/* Header */}
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="sticky top-0 z-30 border-b"
         style={{
-          background: "rgba(10, 11, 16, 0.85)",
-          borderColor: "rgba(255, 255, 255, 0.08)",
+          background: "var(--bg)",
+          borderColor: "var(--border)",
         }}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
           <Link
             href="/"
             className="btn btn-secondary text-xs px-3.5"
-            style={{ minHeight: "38px" }}
+            style={{ minHeight: "36px" }}
             id="catalog-back"
           >
             ← Hub
           </Link>
           <span
-            className="label-caps px-3 py-1.5 rounded"
+            className="label-caps px-3 py-1 rounded border"
             style={{
-              background: "rgba(0, 240, 255, 0.1)",
-              border: "1px solid rgba(0, 240, 255, 0.35)",
+              background: "var(--surface)",
+              borderColor: "var(--border)",
               color: "var(--primary)",
             }}
           >
-            {gamesData.length} Active Cabinets
+            {gamesData.length} Active Booths
           </span>
         </div>
       </header>
 
       <main className="flex-1 flex flex-col px-4 sm:px-6 md:px-8 py-6 sm:py-8 max-w-5xl w-full mx-auto gap-6 animate-panel-in">
         {/* Hero */}
-        <section className="flex flex-col items-center text-center gap-2 pt-1">
+        <section className="flex flex-col gap-2 border-b pb-5" style={{ borderColor: "var(--border)" }}>
           <span className="label-caps" style={{ color: "var(--primary)" }}>
             Arcade Floor Directory
           </span>
           <h1
             className="font-arcade tracking-tight text-white"
-            style={{
-              fontSize: "clamp(28px, 5vw, 42px)",
-              textShadow: "0 0 24px rgba(0, 240, 255, 0.3)",
-            }}
+            style={{ fontSize: "clamp(26px, 4.5vw, 38px)" }}
           >
-            Game <span style={{ color: "var(--primary)" }}>Catalog</span>
+            Game Catalog
           </h1>
-          <p style={{ color: "var(--muted)", fontSize: "0.9375rem" }} className="max-w-md">
-            Explore all carnival cabinets, probability concepts, and coin prices. Beat the odds, know the math.
+          <p style={{ color: "var(--muted)", fontSize: "0.9375rem" }} className="max-w-xl">
+            Explore all probability booths, underlying math concepts, entry costs, and grand ticket payouts.
           </p>
         </section>
 
-        {/* Game Cabinet Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+        {/* Game Booth Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {gamesData.map((game) => {
             const mathConcept = (game as { mathConcept?: string }).mathConcept;
             const oncePerCard = (game as { oncePerCard?: boolean }).oncePerCard;
             return (
               <article
                 key={game.id}
-                className="card-elevated overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:border-[#00f0ff]/60 group"
+                className="card overflow-hidden flex flex-col justify-between transition-colors hover:border-[#3a4154]"
               >
-                {/* Top CRT Scanline Accent Strip */}
-                <div
-                  className="h-2 w-full crt-scanlines"
-                  style={{
-                    backgroundColor: game.color,
-                    boxShadow: `0 0 16px ${game.color}88`,
-                  }}
-                />
+                <div className="h-1 w-full" style={{ backgroundColor: game.color }} />
 
                 <div className="p-5 flex flex-col gap-3 flex-1">
-                  {/* Title & Coin Capsule */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{
-                          background: "var(--ok)",
-                          boxShadow: "0 0 8px var(--ok)",
-                        }}
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ background: game.color }}
                       />
-                      <h2 className="font-arcade text-lg sm:text-xl text-white truncate group-hover:text-[#00f0ff] transition-colors">
+                      <h2 className="font-arcade text-lg text-white truncate">
                         {game.name}
                       </h2>
                     </div>
 
                     <span
-                      className="font-mono font-bold text-xs px-2.5 py-1 rounded shrink-0"
+                      className="font-mono font-bold text-xs px-2.5 py-1 rounded border shrink-0"
                       style={{
-                        background: "#0a0b10",
+                        background: "var(--bg)",
                         color: "var(--coin)",
-                        border: "1px solid rgba(255, 184, 0, 0.45)",
-                        boxShadow: "0 0 12px -2px rgba(255, 184, 0, 0.25)",
+                        borderColor: "var(--border)",
                       }}
                     >
                       {game.cost} COINS
                     </span>
                   </div>
 
-                  {/* Tags */}
                   {(mathConcept || oncePerCard) && (
                     <div className="flex items-center gap-2 flex-wrap">
                       {mathConcept && (
                         <span
-                          className="label-caps px-2 py-0.5 rounded"
+                          className="label-caps px-2 py-0.5 rounded border"
                           style={{
                             fontSize: "10px",
-                            background: `${game.color}18`,
+                            background: "var(--bg)",
                             color: game.color,
-                            border: `1px solid ${game.color}55`,
+                            borderColor: "var(--border)",
                           }}
                         >
                           {mathConcept}
@@ -126,12 +110,12 @@ export default function GameCatalogPage() {
                       )}
                       {oncePerCard && (
                         <span
-                          className="label-caps px-2 py-0.5 rounded"
+                          className="label-caps px-2 py-0.5 rounded border"
                           style={{
                             fontSize: "10px",
-                            background: "rgba(255, 0, 127, 0.14)",
+                            background: "var(--bg)",
                             color: "var(--secondary)",
-                            border: "1px solid rgba(255, 0, 127, 0.45)",
+                            borderColor: "var(--border)",
                           }}
                         >
                           1× Per Card
@@ -147,12 +131,11 @@ export default function GameCatalogPage() {
                   </p>
                 </div>
 
-                {/* Footer */}
                 <div
                   className="px-5 py-3 border-t flex items-center justify-between text-xs"
                   style={{
-                    borderColor: "rgba(255, 255, 255, 0.08)",
-                    background: "rgba(10, 11, 16, 0.45)",
+                    borderColor: "var(--border)",
+                    background: "var(--bg)",
                   }}
                 >
                   <div className="flex items-center gap-2">

@@ -218,12 +218,12 @@ export default function CardsPage() {
         </div>
       )}
 
-      {/* Sticky Glassmorphic Header */}
+      {/* Header */}
       <header
-        className="sticky top-[41px] z-30 border-b backdrop-blur-md"
+        className="sticky top-[45px] z-30 border-b"
         style={{
-          background: "rgba(10, 11, 16, 0.85)",
-          borderColor: "rgba(255, 255, 255, 0.08)",
+          background: "var(--bg)",
+          borderColor: "var(--border)",
         }}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">

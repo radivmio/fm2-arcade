@@ -26,9 +26,9 @@ type Tab = "leaderboard" | "games";
 type JumbotronSlide = "leaderboard" | "booths" | "prizes" | "titles";
 
 const BOOTH_STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
-  open: { label: "🟢 Open", color: "var(--ok)", bg: "rgba(57,255,20,0.12)", border: "rgba(57,255,20,0.4)" },
-  busy: { label: "🔥 Busy", color: "var(--coin)", bg: "rgba(255,184,0,0.14)", border: "rgba(255,184,0,0.45)" },
-  break: { label: "⏸ Break", color: "var(--err)", bg: "rgba(255,60,80,0.14)", border: "rgba(255,60,80,0.45)" },
+  open: { label: "Open", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.1)", border: "rgba(34, 197, 94, 0.35)" },
+  busy: { label: "Busy", color: "var(--coin)", bg: "rgba(245, 158, 11, 0.1)", border: "rgba(245, 158, 11, 0.35)" },
+  break: { label: "Break", color: "var(--err)", bg: "rgba(239, 68, 68, 0.1)", border: "rgba(239, 68, 68, 0.35)" },
 };
 
 interface TitleAward {
@@ -345,12 +345,12 @@ export default function LeaderboardPage() {
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Sticky Glassmorphic Header */}
+      {/* Header */}
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="sticky top-0 z-30 border-b"
         style={{
-          background: "rgba(10, 11, 16, 0.85)",
-          borderColor: "rgba(255, 255, 255, 0.08)",
+          background: "var(--bg)",
+          borderColor: "var(--border)",
         }}
       >
         <div className={`${tvMode ? "max-w-7xl" : "max-w-5xl"} mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2`}>
@@ -358,7 +358,7 @@ export default function LeaderboardPage() {
             <Link
               href="/"
               className="btn btn-secondary text-xs px-3.5"
-              style={{ minHeight: "38px" }}
+              style={{ minHeight: "36px" }}
               id="leaderboard-back"
             >
               ← Hub
@@ -373,17 +373,16 @@ export default function LeaderboardPage() {
 
           <div className="flex items-center gap-2">
             <div
-              className="flex items-center gap-2 label-caps px-3 py-1.5 rounded"
+              className="flex items-center gap-2 label-caps px-3 py-1.5 rounded border"
               style={{
-                background: "rgba(57, 255, 20, 0.1)",
+                background: "var(--surface)",
                 color: "var(--ok)",
-                border: "1px solid rgba(57, 255, 20, 0.35)",
-                boxShadow: "0 0 12px rgba(57, 255, 20, 0.2)",
+                borderColor: "var(--border)",
               }}
             >
               <span
                 className="inline-block w-2 h-2 rounded-full animate-pulse"
-                style={{ background: "var(--ok)", boxShadow: "0 0 8px var(--ok)" }}
+                style={{ background: "var(--ok)" }}
               />
               <span>Live</span>
             </div>
@@ -444,22 +443,19 @@ export default function LeaderboardPage() {
       {tvMode ? (
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 py-5 flex flex-col gap-5 animate-panel-in">
           {/* Broadcast Top Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4" style={{ borderColor: "var(--border)" }}>
             <div className="flex items-center gap-3">
               <span
-                className="label-caps px-2.5 py-1 rounded"
+                className="label-caps px-2.5 py-1 rounded border"
                 style={{
-                  background: "rgba(255, 0, 127, 0.16)",
+                  background: "var(--surface)",
                   color: "var(--secondary)",
-                  border: "1px solid rgba(255, 0, 127, 0.45)",
+                  borderColor: "var(--border)",
                 }}
               >
                 Jumbotron
               </span>
-              <h1
-                className="font-arcade text-2xl sm:text-3xl md:text-4xl text-white tracking-tight"
-                style={{ textShadow: "0 0 24px rgba(0, 240, 255, 0.35)" }}
-              >
+              <h1 className="font-arcade text-2xl sm:text-3xl md:text-4xl text-white tracking-tight">
                 Probability Arcade <span style={{ color: "var(--primary)" }}>Live Standings</span>
               </h1>
             </div>
@@ -533,13 +529,12 @@ export default function LeaderboardPage() {
                     {totalPlays.toLocaleString()} / {goalTarget.toLocaleString()} plays ({pct}%)
                   </span>
                 </div>
-                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--bg)" }}>
                   <div
                     className="h-full rounded-full transition-all duration-700"
                     style={{
                       width: `${pct}%`,
-                      background: reached ? "var(--ok)" : "linear-gradient(90deg, var(--primary), var(--secondary))",
-                      boxShadow: reached ? "0 0 12px rgba(57,255,20,0.6)" : "0 0 12px rgba(0,240,255,0.5)",
+                      background: reached ? "var(--ok)" : "var(--primary)",
                     }}
                   />
                 </div>
@@ -1087,10 +1082,7 @@ export default function LeaderboardPage() {
           </span>
           <h1
             className="font-arcade tracking-tight text-white"
-            style={{
-              fontSize: "clamp(26px, 5vw, 42px)",
-              textShadow: "0 0 24px rgba(0, 240, 255, 0.3)",
-            }}
+            style={{ fontSize: "clamp(26px, 5vw, 40px)" }}
           >
             Arcade <span style={{ color: "var(--primary)" }}>Hall of Fame</span>
           </h1>
@@ -1104,19 +1096,18 @@ export default function LeaderboardPage() {
 
         {/* Tab Selector */}
         <div
-          className="grid grid-cols-2 gap-1 p-1 rounded-lg max-w-xs mx-auto w-full"
-          style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+          className="grid grid-cols-2 gap-1 p-1 rounded-lg max-w-xs mx-auto w-full border"
+          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
         >
           {(["leaderboard", "games"] as Tab[]).map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className="py-2 px-3 text-xs font-semibold rounded transition-all cursor-pointer"
+              className="py-2 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer"
               style={{
-                background: tab === t ? "rgba(0, 240, 255, 0.14)" : "transparent",
-                color: tab === t ? "var(--primary)" : "var(--muted)",
-                border: tab === t ? "1px solid rgba(0, 240, 255, 0.45)" : "1px solid transparent",
+                background: tab === t ? "var(--raised)" : "transparent",
+                color: tab === t ? "var(--text)" : "var(--muted)",
               }}
             >
               {t === "leaderboard" ? "Leaderboard" : "Game Stats"}
@@ -1195,18 +1186,17 @@ export default function LeaderboardPage() {
                     <div
                       className="card-elevated p-3 sm:p-4 flex flex-col items-center text-center gap-1.5 order-1 min-w-0"
                       style={{
-                        borderColor: "rgba(226, 232, 240, 0.45)",
-                        boxShadow: "0 0 20px -4px rgba(226, 232, 240, 0.2)",
+                        borderColor: "var(--border)",
                         minHeight: "172px",
                       }}
                     >
                       <span
-                        className="label-caps px-2 py-0.5 rounded"
+                        className="label-caps px-2 py-0.5 rounded border"
                         style={{
                           fontSize: "9px",
-                          background: "rgba(226, 232, 240, 0.15)",
+                          background: "var(--bg)",
                           color: "#e2e8f0",
-                          border: "1px solid rgba(226, 232, 240, 0.4)",
+                          borderColor: "var(--border)",
                         }}
                       >
                         #02 Silver
@@ -1238,9 +1228,7 @@ export default function LeaderboardPage() {
                     <div
                       className="card-elevated p-3 sm:p-5 flex flex-col items-center text-center gap-1.5 order-2 -translate-y-2 min-w-0"
                       style={{
-                        background: "linear-gradient(180deg, rgba(255, 184, 0, 0.14) 0%, rgba(26, 28, 41, 0.95) 100%)",
-                        borderColor: "rgba(255, 184, 0, 0.65)",
-                        boxShadow: "0 0 32px -4px rgba(255, 184, 0, 0.4)",
+                        borderColor: "var(--coin)",
                         minHeight: "204px",
                       }}
                     >

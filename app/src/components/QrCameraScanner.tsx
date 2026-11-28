@@ -331,50 +331,45 @@ export default function QrCameraScanner({
 
   const scannerCard = (
       <div
-        className={`w-full ${inline ? "" : "max-w-sm"} rounded-2xl overflow-hidden flex flex-col shadow-2xl relative`}
+        className={`w-full ${inline ? "" : "max-w-sm"} rounded-xl overflow-hidden flex flex-col shadow-2xl relative border`}
         style={{
           background: "var(--surface)",
-          border: `1.5px solid ${paused ? "var(--coin)" : "var(--primary)"}`,
-          boxShadow: scanResult
-            ? "0 0 32px rgba(57,255,20,0.45)"
-            : paused
-            ? "0 0 20px rgba(255,184,0,0.2)"
-            : "0 0 28px rgba(0,240,255,0.22)",
+          borderColor: scanResult ? "var(--ok)" : paused ? "var(--coin)" : "var(--border)",
         }}
       >
         {/* Header */}
         <div
           className="flex items-center justify-between px-4 py-3 border-b"
-          style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}
+          style={{ borderColor: "var(--border)", background: "var(--bg)" }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+              className={`w-2 h-2 rounded-full shrink-0 ${
                 scanResult
-                  ? "bg-green-400"
+                  ? "bg-emerald-400"
                   : paused
                   ? "bg-amber-400"
                   : starting
-                  ? "bg-yellow-400 animate-pulse"
-                  : "bg-cyan-400 animate-pulse"
+                  ? "bg-amber-400 animate-pulse"
+                  : "bg-sky-400 animate-pulse"
               }`}
             />
             <span
-              className="font-arcade text-xs tracking-wide truncate"
-              style={{ color: scanResult ? "var(--ok)" : paused ? "var(--coin)" : "var(--primary)" }}
+              className="label-caps truncate"
+              style={{ color: scanResult ? "var(--ok)" : paused ? "var(--coin)" : "var(--text)" }}
             >
-              {scanResult ? "TARGET LOCKED" : paused ? "SCANNER PAUSED" : title}
+              {scanResult ? "CARD SCANNED" : paused ? "SCANNER PAUSED" : title}
             </span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all active:scale-90 cursor-pointer shrink-0"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-xs font-bold transition-colors hover:bg-[var(--raised)] cursor-pointer shrink-0"
             style={{
-              background: "var(--raised)",
-              color: "var(--text)",
-              border: "1px solid rgba(255,255,255,0.12)",
+              background: "var(--surface-2)",
+              color: "var(--muted)",
+              border: "1px solid var(--border)",
             }}
             aria-label="Close scanner"
           >
@@ -411,42 +406,22 @@ export default function QrCameraScanner({
                   boxShadow: "0 0 0 9999px rgba(10, 11, 16, 0.72)",
                 }}
               >
-                {/* 4 Glowing Corner Brackets */}
+                {/* 4 Crisp Corner Brackets */}
                 <div
-                  className="absolute -top-1 -left-1 w-7 h-7 border-t-[3px] border-l-[3px] rounded-tl"
-                  style={{
-                    borderColor: scanResult ? "var(--ok)" : "var(--primary)",
-                    filter: scanResult
-                      ? "drop-shadow(0 0 8px #39ff14)"
-                      : "drop-shadow(0 0 8px #00f0ff)",
-                  }}
+                  className="absolute -top-1 -left-1 w-7 h-7 border-t-2 border-l-2 rounded-tl"
+                  style={{ borderColor: scanResult ? "var(--ok)" : "var(--primary)" }}
                 />
                 <div
-                  className="absolute -top-1 -right-1 w-7 h-7 border-t-[3px] border-r-[3px] rounded-tr"
-                  style={{
-                    borderColor: scanResult ? "var(--ok)" : "var(--primary)",
-                    filter: scanResult
-                      ? "drop-shadow(0 0 8px #39ff14)"
-                      : "drop-shadow(0 0 8px #00f0ff)",
-                  }}
+                  className="absolute -top-1 -right-1 w-7 h-7 border-t-2 border-r-2 rounded-tr"
+                  style={{ borderColor: scanResult ? "var(--ok)" : "var(--primary)" }}
                 />
                 <div
-                  className="absolute -bottom-1 -left-1 w-7 h-7 border-b-[3px] border-l-[3px] rounded-bl"
-                  style={{
-                    borderColor: scanResult ? "var(--ok)" : "var(--primary)",
-                    filter: scanResult
-                      ? "drop-shadow(0 0 8px #39ff14)"
-                      : "drop-shadow(0 0 8px #00f0ff)",
-                  }}
+                  className="absolute -bottom-1 -left-1 w-7 h-7 border-b-2 border-l-2 rounded-bl"
+                  style={{ borderColor: scanResult ? "var(--ok)" : "var(--primary)" }}
                 />
                 <div
-                  className="absolute -bottom-1 -right-1 w-7 h-7 border-b-[3px] border-r-[3px] rounded-br"
-                  style={{
-                    borderColor: scanResult ? "var(--ok)" : "var(--primary)",
-                    filter: scanResult
-                      ? "drop-shadow(0 0 8px #39ff14)"
-                      : "drop-shadow(0 0 8px #00f0ff)",
-                  }}
+                  className="absolute -bottom-1 -right-1 w-7 h-7 border-b-2 border-r-2 rounded-br"
+                  style={{ borderColor: scanResult ? "var(--ok)" : "var(--primary)" }}
                 />
 
                 {/* Center Crosshair Tick Marks */}
@@ -459,35 +434,32 @@ export default function QrCameraScanner({
                   style={{ background: scanResult ? "var(--ok)" : "var(--primary)" }}
                 />
 
-                {/* Laser Sweep Line (Active scanning) */}
+                {/* Scan Sweep Line */}
                 {!scanResult && (
                   <div
-                    className="absolute left-2 right-2 h-1 animate-laser rounded-full"
+                    className="absolute left-3 right-3 h-0.5 animate-laser rounded-full"
                     style={{
-                      background:
-                        "linear-gradient(90deg, rgba(0,240,255,0) 0%, #00f0ff 50%, rgba(0,240,255,0) 100%)",
-                      boxShadow: "0 0 14px 2px #00f0ff, 0 0 24px #00f0ff",
+                      background: "linear-gradient(90deg, transparent 0%, var(--primary) 50%, transparent 100%)",
                     }}
                   />
                 )}
 
                 {/* Success Card Identified Pop */}
                 {scanResult && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 backdrop-blur-xs rounded-lg animate-success-pop z-20">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 rounded-lg animate-success-pop z-20">
                     <div
-                      className="w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold shadow-lg"
+                      className="w-14 h-14 rounded-full flex items-center justify-center text-2xl font-bold"
                       style={{
                         background: "var(--ok)",
                         color: "var(--bg)",
-                        boxShadow: "0 0 25px rgba(61,255,138,0.8)",
                       }}
                     >
                       ✓
                     </div>
                     <span
-                      className="font-arcade text-xs font-bold mt-3 px-3 py-1 rounded"
+                      className="label-caps mt-3 px-3 py-1 rounded"
                       style={{
-                        background: "rgba(61,255,138,0.2)",
+                        background: "rgba(34, 197, 94, 0.16)",
                         color: "var(--ok)",
                         border: "1px solid var(--ok)",
                       }}

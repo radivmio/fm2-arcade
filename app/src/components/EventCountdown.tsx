@@ -87,11 +87,10 @@ export default function EventCountdown({ compact = false }: { compact?: boolean 
 
   return (
     <div
-      className={`inline-flex items-center gap-2.5 rounded-lg ${compact ? "px-3 py-1.5" : "px-4 py-2"}`}
+      className={`inline-flex items-center gap-2.5 rounded-lg border ${compact ? "px-3 py-1.5" : "px-3.5 py-2"}`}
       style={{
-        background: "#0a0b10",
-        border: `1px solid ${state.accent}`,
-        boxShadow: state.isLive ? `0 0 18px -6px ${state.accent}` : undefined,
+        background: "var(--bg)",
+        borderColor: state.isLive ? state.accent : "var(--border)",
       }}
     >
       <span
@@ -99,10 +98,10 @@ export default function EventCountdown({ compact = false }: { compact?: boolean 
         style={{ background: state.accent }}
         aria-hidden
       />
-      <span className="label-caps" style={{ fontSize: compact ? "9px" : "10px", color: state.accent }}>
+      <span className="label-caps" style={{ fontSize: compact ? "10px" : "11px", color: "var(--muted)" }}>
         {state.phaseLabel}
       </span>
-      <span className={`font-mono font-bold text-white ${compact ? "text-xs sm:text-sm" : "text-sm sm:text-base"}`}>
+      <span className={`font-mono font-semibold text-white ${compact ? "text-xs sm:text-sm" : "text-sm sm:text-base"}`}>
         {state.timeText}
       </span>
     </div>

@@ -557,12 +557,12 @@ export default function BoothPage() {
           </div>
         )}
 
-        {/* Sticky Glassmorphic Header */}
+        {/* Header */}
         <header
-          className="sticky top-[41px] z-30 border-b backdrop-blur-md"
+          className="sticky top-[45px] z-30 border-b"
           style={{
-            background: "rgba(10, 11, 16, 0.85)",
-            borderColor: "rgba(255, 255, 255, 0.08)",
+            background: "var(--bg)",
+            borderColor: "var(--border)",
           }}
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
@@ -621,8 +621,8 @@ export default function BoothPage() {
             {/* Booth header */}
             <header className="card-elevated overflow-hidden">
               <div
-                className="h-2 w-full crt-scanlines"
-                style={{ backgroundColor: game.color, boxShadow: `0 0 14px ${game.color}88` }}
+                className="h-1 w-full"
+                style={{ backgroundColor: game.color }}
                 aria-hidden
               />
               <div className="p-4 sm:p-5 flex flex-col gap-3">

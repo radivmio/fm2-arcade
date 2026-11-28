@@ -5,14 +5,14 @@ import { AuthProvider } from "@/context/AuthContext";
 export const metadata: Metadata = {
   title: "Probability Arcade",
   description:
-    "A neon-night arcade experience for teaching probability concepts. Cashier, booth, and prize-counter screens for hosts.",
+    "Interactive math fair arcade system — player passes, probability booths, prize counter, and live telemetry.",
   keywords: ["arcade", "probability", "math", "education", "game"],
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0a0b10",
+  themeColor: "#090a0d",
 };
 
 export default function RootLayout({
