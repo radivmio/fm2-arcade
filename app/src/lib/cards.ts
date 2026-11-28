@@ -949,6 +949,11 @@ export interface EventBanner {
   communityGoalTarget?: number; // e.g., 500 total plays
   communityGoalReward?: string; // e.g., "Unlocks 2× Tickets!"
   tickerText?: string; // Custom scrolling shoutout on Jumbotron
+  triviaQuestion?: string; // Live Trivia / Challenge of the Hour on Jumbotron
+  triviaHint?: string; // Reward / promo hint for Trivia
+  flashLabel?: string; // Timed Flash Event title
+  flashEndsAtIso?: string; // ISO timestamp when Flash Event ends
+  awardsMode?: boolean; // Closing Ceremony Awards Mode on Jumbotron
 }
 
 export type BoothStatus = "open" | "busy" | "break";

@@ -23,7 +23,46 @@ import { playCoinSound, playMinorWinSound, playGrandWinSound } from "@/lib/audio
 
 type MetricFilter = "tickets" | "coins";
 type Tab = "leaderboard" | "games";
-type JumbotronSlide = "leaderboard" | "booths" | "prizes" | "titles";
+type JumbotronSlide = "leaderboard" | "booths" | "prizes" | "titles" | "facts";
+
+const PROBABILITY_FACTS = [
+  {
+    title: "Monty Hall Paradox",
+    stat: "66.7%",
+    fact: "Switching doors after a host reveals a goat doubles your win probability from 1/3 to 2/3.",
+    color: "var(--primary)",
+  },
+  {
+    title: "Two-Dice Most Common Sum",
+    stat: "7 (16.7%)",
+    fact: "There are 6 ways to roll a 7 out of 36 outcomes — making 7 the single most likely roll.",
+    color: "var(--coin)",
+  },
+  {
+    title: "Plinko & Pascal's Triangle",
+    stat: "Binomial",
+    fact: "Every peg bounce is a 50/50 trial. Center slots collect the most paths, forming a bell curve.",
+    color: "var(--secondary)",
+  },
+  {
+    title: "Gambler's Fallacy",
+    stat: "Independent",
+    fact: "Five heads in a row does NOT make tails 'due' next — a fair coin has no memory.",
+    color: "var(--ok)",
+  },
+  {
+    title: "Law of Large Numbers",
+    stat: "n → ∞",
+    fact: "Short streaks can swing wildly, but over hundreds of plays, outcomes converge to expected value.",
+    color: "var(--primary)",
+  },
+  {
+    title: "Birthday Paradox",
+    stat: "23 People",
+    fact: "In a group of just 23 students, there is already a >50% chance two share a birthday.",
+    color: "var(--coin)",
+  },
+];
 
 const BOOTH_STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
   open: { label: "Open", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.1)", border: "rgba(34, 197, 94, 0.35)" },
@@ -165,13 +204,16 @@ export default function LeaderboardPage() {
   const [autoCycle, setAutoCycle] = useState(true);
   const [tvSound, setTvSound] = useState(false);
   const [clock, setClock] = useState("");
+  const [jackpotAlert, setJackpotAlert] = useState<{ player: string; delta: number; label: string } | null>(null);
+  const [flashRemainingSec, setFlashRemainingSec] = useState(0);
   const lastWinIdRef = useRef<string | null>(null);
   const lastDrawIsoRef = useRef<string | null>(null);
   const lastBannerSigRef = useRef<string | null>(null);
+  const jackpotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Auto-cycling Jumbotron slides ─────────────────────────────────
   const [currentSlide, setCurrentSlide] = useState<JumbotronSlide>("leaderboard");
-  const SLIDES: JumbotronSlide[] = ["leaderboard", "booths", "prizes", "titles"];
+  const SLIDES: JumbotronSlide[] = ["leaderboard", "booths", "prizes", "titles", "facts"];
 
   useEffect(() => {
     try {
@@ -321,19 +363,43 @@ export default function LeaderboardPage() {
     return best;
   }, [cards]);
 
-  // Play arcade sound effects on new wins & lucky draws when TV sound is enabled
+  // Play arcade sound effects & trigger Jackpot Alert on new wins
   useEffect(() => {
     const topWin = recentHighlights[0];
     if (!topWin) return;
-    if (lastWinIdRef.current !== null && topWin.id !== lastWinIdRef.current && tvMode && tvSound) {
+    if (lastWinIdRef.current !== null && topWin.id !== lastWinIdRef.current && tvMode) {
       if (topWin.delta >= 100) {
-        playGrandWinSound();
-      } else {
+        setJackpotAlert({ player: topWin.player, delta: topWin.delta, label: topWin.label });
+        if (jackpotTimerRef.current) clearTimeout(jackpotTimerRef.current);
+        jackpotTimerRef.current = setTimeout(() => setJackpotAlert(null), 5000);
+        if (tvSound) playGrandWinSound();
+      } else if (tvSound) {
         playMinorWinSound();
       }
     }
     lastWinIdRef.current = topWin.id;
   }, [recentHighlights, tvMode, tvSound]);
+
+  // Flash Event live countdown timer
+  useEffect(() => {
+    const endsAtIso = eventBanner?.flashEndsAtIso;
+    if (!endsAtIso) {
+      setFlashRemainingSec(0);
+      return;
+    }
+    const targetMs = new Date(endsAtIso).getTime();
+    if (isNaN(targetMs)) {
+      setFlashRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+      setFlashRemainingSec(rem);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [eventBanner?.flashEndsAtIso]);
 
   useEffect(() => {
     if (!luckyDraw?.active) return;
@@ -442,6 +508,70 @@ export default function LeaderboardPage() {
       {/* Dedicated Jumbotron Broadcast View (TV Mode) */}
       {tvMode ? (
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 py-5 flex flex-col gap-5 animate-panel-in">
+
+          {/* ── AWARDS MODE — overrides all other Jumbotron content ── */}
+          {eventBanner?.awardsMode ? (
+            <div className="flex flex-col gap-8 flex-1 animate-panel-in">
+              <div className="text-center">
+                <span className="label-caps" style={{ color: "var(--coin)" }}>🏆 Closing Ceremony</span>
+                <h2 className="font-arcade text-4xl sm:text-6xl text-white mt-1 tracking-tight">
+                  Awards <span style={{ color: "var(--coin)" }}>Presentation</span>
+                </h2>
+              </div>
+
+              {/* Top 3 Podium — big */}
+              <div className="grid grid-cols-3 gap-4 items-end">
+                {[
+                  { player: top2, rank: "#2", color: "var(--primary)", border: "rgba(0,240,255,0.5)", bg: "rgba(0,240,255,0.1)", py: "py-6" },
+                  { player: top1, rank: "#1", color: "var(--coin)", border: "rgba(255,184,0,0.65)", bg: "rgba(255,184,0,0.14)", py: "py-10" },
+                  { player: top3, rank: "#3", color: "var(--secondary)", border: "rgba(255,0,127,0.5)", bg: "rgba(255,0,127,0.1)", py: "py-5" },
+                ].map(({ player, rank, color, border, bg, py }) => (
+                  <div
+                    key={rank}
+                    className={`rounded-2xl px-6 ${py} flex flex-col items-center text-center gap-3`}
+                    style={{ background: bg, border: `2px solid ${border}` }}
+                  >
+                    <span className="font-arcade text-3xl sm:text-5xl" style={{ color }}>{rank}</span>
+                    <span className="font-arcade text-xl sm:text-2xl text-white truncate max-w-full">
+                      {player ? player.name || "Player" : "—"}
+                    </span>
+                    <span className="font-mono font-bold text-4xl sm:text-5xl" style={{ color }}>
+                      {player ? (metric === "tickets" ? player.tickets : player.coins).toLocaleString() : "0"}
+                    </span>
+                    <span className="label-caps" style={{ fontSize: "10px", color: "var(--muted)" }}>
+                      {metric === "tickets" ? "Tickets" : "Coins"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Hall of Titles — All superlatives */}
+              <div>
+                <p className="label-caps mb-3" style={{ color: "var(--primary)" }}>👑 Hall of Titles</p>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                  {playerTitles.map((t) => (
+                    <div
+                      key={t.id}
+                      className="rounded-xl p-3.5 flex flex-col gap-2"
+                      style={{
+                        background: t.winner ? "rgba(18,19,28,0.92)" : "rgba(10,11,16,0.7)",
+                        border: `1px solid ${t.winner ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.05)"}`,
+                      }}
+                    >
+                      <p className="font-arcade text-xs sm:text-sm truncate" style={{ color: t.color }}>
+                        {t.icon} {t.title}
+                      </p>
+                      <p className="text-[11px] truncate" style={{ color: "var(--dim)" }}>{t.subtitle}</p>
+                      <div className="pt-1 border-t flex items-baseline justify-between gap-2" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                        <span className="font-semibold text-sm text-white truncate">{t.winner ?? "—"}</span>
+                        <span className="font-mono text-xs font-bold shrink-0" style={{ color: t.winner ? t.color : "var(--dim)" }}>{t.stat}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (<>
           {/* Broadcast Top Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4" style={{ borderColor: "var(--border)" }}>
             <div className="flex items-center gap-3">
@@ -470,6 +600,57 @@ export default function LeaderboardPage() {
           </div>
 
           <LiveBannerStrip />
+
+          {/* ── Jackpot Alert Overlay ── */}
+          {jackpotAlert && (
+            <div className="fixed inset-x-0 top-20 z-50 flex justify-center animate-panel-in pointer-events-none">
+              <div
+                className="rounded-2xl px-8 py-5 flex flex-col items-center gap-2 text-center shadow-2xl"
+                style={{
+                  background: "linear-gradient(135deg, rgba(255,184,0,0.3), rgba(57,255,20,0.2))",
+                  border: "2px solid var(--coin)",
+                }}
+              >
+                <span className="label-caps" style={{ color: "var(--coin)" }}>🎉 JACKPOT!</span>
+                <p className="font-arcade text-3xl text-white">{jackpotAlert.player}</p>
+                <p className="font-mono text-lg" style={{ color: "var(--ok)" }}>+{jackpotAlert.delta} TICKETS</p>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>{jackpotAlert.label}</p>
+              </div>
+            </div>
+          )}
+
+          {/* ── Flash Event Countdown Bar ── */}
+          {flashRemainingSec > 0 && eventBanner?.flashLabel && (
+            <div
+              className="rounded-xl px-4 py-3 flex items-center justify-between gap-4 border animate-panel-in"
+              style={{ background: "rgba(255,0,127,0.1)", borderColor: "var(--secondary)" }}
+            >
+              <div>
+                <span className="label-caps" style={{ color: "var(--secondary)" }}>⚡ Flash Event</span>
+                <p className="font-arcade text-lg text-white">{eventBanner.flashLabel}</p>
+              </div>
+              <div
+                className="font-mono font-bold text-3xl"
+                style={{ color: flashRemainingSec <= 60 ? "var(--err)" : "var(--secondary)" }}
+              >
+                {Math.floor(flashRemainingSec / 60)}:{String(flashRemainingSec % 60).padStart(2, "0")}
+              </div>
+            </div>
+          )}
+
+          {/* ── Trivia / Challenge of the Hour ── */}
+          {eventBanner?.triviaQuestion && (
+            <div
+              className="rounded-xl p-5 flex flex-col gap-3 border animate-panel-in"
+              style={{ background: "rgba(56,189,248,0.08)", borderColor: "var(--primary)" }}
+            >
+              <span className="label-caps" style={{ color: "var(--primary)" }}>🧠 Challenge of the Hour</span>
+              <p className="font-arcade text-xl text-white">{eventBanner.triviaQuestion}</p>
+              {eventBanner.triviaHint && (
+                <p className="font-mono text-sm" style={{ color: "var(--coin)" }}>{eventBanner.triviaHint}</p>
+              )}
+            </div>
+          )}
 
           {/* Beat the Record Cabinet Header */}
           {recordToBeat && (
@@ -579,14 +760,16 @@ export default function LeaderboardPage() {
             <section className="lg:col-span-7 flex flex-col gap-4">
               {/* Slide indicator dots */}
               <div className="flex items-center justify-between">
-                <span className="label-caps text-xs" style={{ color: currentSlide === "leaderboard" ? (metric === "tickets" ? "var(--secondary)" : "var(--coin)") : currentSlide === "booths" ? "var(--primary)" : currentSlide === "titles" ? "var(--coin)" : "var(--secondary)" }}>
+                <span className="label-caps text-xs" style={{ color: currentSlide === "leaderboard" ? (metric === "tickets" ? "var(--secondary)" : "var(--coin)") : currentSlide === "booths" ? "var(--primary)" : currentSlide === "titles" ? "var(--coin)" : currentSlide === "facts" ? "var(--primary)" : "var(--secondary)" }}>
                   {currentSlide === "leaderboard"
                     ? (metric === "tickets" ? "🏆 Top Ticket High Rollers" : "🪙 Top Coin Holders")
                     : currentSlide === "booths"
                     ? "🎮 Most Played Booths"
                     : currentSlide === "prizes"
                     ? "🎁 Prize Counter — Live Stock"
-                    : "👑 Hall of Titles — Player Superlatives"}
+                    : currentSlide === "titles"
+                    ? "👑 Hall of Titles — Player Superlatives"
+                    : "🎓 Probability Fun Facts"}
                 </span>
                 <div className="flex items-center gap-2">
                   {SLIDES.map((s) => (
@@ -839,6 +1022,24 @@ export default function LeaderboardPage() {
                   ))}
                 </div>
               )}
+              {/* ── Slide 5: Probability Fun Facts ── */}
+              {currentSlide === "facts" && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 flex-1">
+                  {PROBABILITY_FACTS.map((f) => (
+                    <div
+                      key={f.title}
+                      className="rounded-xl p-3.5 flex flex-col gap-2"
+                      style={{ background: "rgba(18,19,28,0.92)", border: "1px solid rgba(255,255,255,0.1)" }}
+                    >
+                      <div>
+                        <p className="font-arcade text-sm" style={{ color: f.color }}>{f.title}</p>
+                        <p className="font-mono font-bold text-lg" style={{ color: f.color }}>{f.stat}</p>
+                      </div>
+                      <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>{f.fact}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             {/* Right (5 cols): Telemetry + Booths + Wins + QR Scanner */}
@@ -1018,6 +1219,7 @@ export default function LeaderboardPage() {
               </div>
             );
           })()}
+          </>)}
         </main>
       ) : (
       <main className="flex-1 flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-5xl w-full mx-auto gap-6 animate-panel-in">

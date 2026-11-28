@@ -82,6 +82,10 @@ export default function AdminPage() {
   const [goalTarget, setGoalTarget] = useState("500");
   const [goalReward, setGoalReward] = useState("Unlocks 2× Tickets Happy Hour!");
   const [tickerText, setTickerText] = useState("");
+  const [triviaQuestion, setTriviaQuestion] = useState("");
+  const [triviaHint, setTriviaHint] = useState("");
+  const [flashLabel, setFlashLabel] = useState("⚡ Flash Double Tickets Sprint!");
+  const [flashMinutes, setFlashMinutes] = useState("10");
 
   const [luckyDrawState, setLuckyDrawState] = useState<LuckyDrawState | null>(null);
   const [drawPrizeNote, setDrawPrizeNote] = useState("Free Mystery Prize!");
@@ -113,6 +117,9 @@ export default function AdminPage() {
       if (b?.communityGoalTarget !== undefined) setGoalTarget(String(b.communityGoalTarget));
       if (b?.communityGoalReward !== undefined) setGoalReward(b.communityGoalReward);
       if (b?.tickerText !== undefined) setTickerText(b.tickerText);
+      if (b?.triviaQuestion !== undefined) setTriviaQuestion(b.triviaQuestion);
+      if (b?.triviaHint !== undefined) setTriviaHint(b.triviaHint);
+      if (b?.flashLabel !== undefined && b.flashLabel) setFlashLabel(b.flashLabel);
     });
     const unsubDraw = subscribeLuckyDraw(setLuckyDrawState);
     return () => {
@@ -204,54 +211,7 @@ export default function AdminPage() {
     }
   }
 
-  async function handleSaveBanner(active: boolean) {
-    setBannerSaving(true);
-    try {
-      await setEventBanner({
-        active,
-        title: bannerTitle.trim() || "⚡ Arcade Live Bonus!",
-        subtitle: bannerSubtitle.trim(),
-        accent: bannerAccent,
-        ticketMultiplier: eventBannerState?.ticketMultiplier ?? 1,
-        communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
-        communityGoalReward: goalReward.trim(),
-        tickerText: tickerText.trim(),
-      });
-      showToast(active ? "📣 Live Event Banner is now ON!" : "Event Banner paused.", true);
-    } catch (e: unknown) {
-      showToast(e instanceof Error ? e.message : "Failed to update banner", false);
-    } finally {
-      setBannerSaving(false);
-    }
-  }
-
-  async function handleSetMultiplier(mult: number) {
-    setBannerSaving(true);
-    try {
-      await setEventBanner({
-        active: eventBannerState?.active ?? false,
-        title: eventBannerState?.title ?? (bannerTitle.trim() || "⚡ Happy Hour Active!"),
-        subtitle: eventBannerState?.subtitle ?? bannerSubtitle.trim(),
-        accent: eventBannerState?.accent ?? bannerAccent,
-        ticketMultiplier: mult,
-        communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
-        communityGoalReward: goalReward.trim(),
-        tickerText: tickerText.trim(),
-      });
-      showToast(
-        mult > 1
-          ? `⚡ Happy Hour ${mult}× Tickets is now LIVE across all booths!`
-          : "Ticket multiplier reset to 1× normal.",
-        true
-      );
-    } catch (e: unknown) {
-      showToast(e instanceof Error ? e.message : "Failed to update multiplier", false);
-    } finally {
-      setBannerSaving(false);
-    }
-  }
-
-  async function handleSaveJumbotronExtras() {
+  async function saveBannerPatch(patch: Partial<EventBanner>, successMsg: string) {
     setBannerSaving(true);
     try {
       await setEventBanner({
@@ -263,13 +223,93 @@ export default function AdminPage() {
         communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
         communityGoalReward: goalReward.trim(),
         tickerText: tickerText.trim(),
+        triviaQuestion: eventBannerState?.triviaQuestion ?? "",
+        triviaHint: eventBannerState?.triviaHint ?? "",
+        flashLabel: eventBannerState?.flashLabel ?? "",
+        flashEndsAtIso: eventBannerState?.flashEndsAtIso ?? "",
+        awardsMode: eventBannerState?.awardsMode ?? false,
+        ...patch,
       });
-      showToast("📺 Jumbotron Community Goal & Ticker updated!", true);
+      showToast(successMsg, true);
     } catch (e: unknown) {
-      showToast(e instanceof Error ? e.message : "Failed to save Jumbotron settings", false);
+      showToast(e instanceof Error ? e.message : "Failed to update event settings", false);
     } finally {
       setBannerSaving(false);
     }
+  }
+
+  async function handleSaveBanner(active: boolean) {
+    await saveBannerPatch(
+      {
+        active,
+        title: bannerTitle.trim() || "⚡ Arcade Live Bonus!",
+        subtitle: bannerSubtitle.trim(),
+        accent: bannerAccent,
+      },
+      active ? "Live Event Banner is now ON!" : "Event Banner paused."
+    );
+  }
+
+  async function handleSetMultiplier(mult: number) {
+    await saveBannerPatch(
+      { ticketMultiplier: mult },
+      mult > 1
+        ? `Happy Hour ${mult}× Tickets is now LIVE across all booths!`
+        : "Ticket multiplier reset to 1× normal."
+    );
+  }
+
+  async function handleSaveJumbotronExtras() {
+    await saveBannerPatch(
+      {
+        communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
+        communityGoalReward: goalReward.trim(),
+        tickerText: tickerText.trim(),
+      },
+      "Jumbotron Community Goal & Ticker updated!"
+    );
+  }
+
+  async function handleStartFlashEvent(minutes: number) {
+    const mins = Math.max(1, Math.min(120, minutes));
+    const endsAt = new Date(Date.now() + mins * 60 * 1000).toISOString();
+    await saveBannerPatch(
+      {
+        flashLabel: flashLabel.trim() || "Flash Event Active!",
+        flashEndsAtIso: endsAt,
+      },
+      `Flash Event started for ${mins} minutes!`
+    );
+  }
+
+  async function handleClearFlashEvent() {
+    await saveBannerPatch({ flashLabel: "", flashEndsAtIso: "" }, "Flash Event timer cleared.");
+  }
+
+  async function handleSaveTrivia(clear = false) {
+    if (!clear && !triviaQuestion.trim()) {
+      showToast("Enter a trivia question first.", false);
+      return;
+    }
+    if (clear) {
+      setTriviaQuestion("");
+      setTriviaHint("");
+    }
+    await saveBannerPatch(
+      {
+        triviaQuestion: clear ? "" : triviaQuestion.trim(),
+        triviaHint: clear ? "" : triviaHint.trim(),
+      },
+      clear ? "Trivia question cleared from Jumbotron." : "Trivia Challenge posted to Jumbotron!"
+    );
+  }
+
+  async function handleToggleAwardsMode() {
+    const next = !(eventBannerState?.awardsMode ?? false);
+    await saveBannerPatch(
+      { awardsMode: next },
+      next ? "Closing Ceremony Awards Mode is LIVE on Jumbotron!" : "Returned Jumbotron to normal rotation."
+    );
   }
 
   async function handleSpinLuckyDraw() {
@@ -1153,8 +1193,8 @@ export default function AdminPage() {
 
               {luckyDrawState?.active && (
                 <div
-                  className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3"
-                  style={{ background: "rgba(255,184,0,0.12)", border: "1px solid var(--coin)" }}
+                  className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3 border"
+                  style={{ background: "var(--bg)", borderColor: "var(--coin)" }}
                 >
                   <div>
                     <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
@@ -1167,6 +1207,161 @@ export default function AdminPage() {
                   </div>
                 </div>
               )}
+            </section>
+
+            {/* 3. Timed Flash Event Countdown */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                    Timed Flash Event
+                  </span>
+                  <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                    Launch a live countdown timer on the Jumbotron TV (/live?tv=1) for timed sprints or bonus rounds.
+                  </p>
+                </div>
+                {eventBannerState?.flashEndsAtIso && (
+                  <button
+                    type="button"
+                    disabled={bannerSaving}
+                    onClick={handleClearFlashEvent}
+                    className="btn btn-danger text-xs px-3"
+                    style={{ minHeight: "34px" }}
+                  >
+                    Clear Timer
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div className="sm:col-span-2 flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Flash Event Title
+                  </label>
+                  <input
+                    type="text"
+                    value={flashLabel}
+                    onChange={(e) => setFlashLabel(e.target.value)}
+                    placeholder="e.g. Flash Double Tickets Sprint!"
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  {[5, 10, 15].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      disabled={bannerSaving}
+                      onClick={() => handleStartFlashEvent(mins)}
+                      className="btn btn-secondary flex-1 text-xs px-2"
+                      style={{ minHeight: "36px" }}
+                    >
+                      {mins}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={flashMinutes}
+                  onChange={(e) => setFlashMinutes(e.target.value)}
+                  className="w-20 px-3 py-2 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={bannerSaving}
+                  onClick={() => handleStartFlashEvent(Number(flashMinutes) || 10)}
+                  className="btn btn-primary text-xs px-4"
+                  style={{ minHeight: "36px" }}
+                >
+                  Start Custom Timer (mins)
+                </button>
+              </div>
+            </section>
+
+            {/* 4. Trivia / Challenge of the Hour */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                    Trivia / Challenge of the Hour
+                  </span>
+                  <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                    Display a live probability question &amp; promo code hint on the Jumbotron TV.
+                  </p>
+                </div>
+                {eventBannerState?.triviaQuestion && (
+                  <button
+                    type="button"
+                    disabled={bannerSaving}
+                    onClick={() => handleSaveTrivia(true)}
+                    className="btn btn-danger text-xs px-3"
+                    style={{ minHeight: "34px" }}
+                  >
+                    Clear Trivia
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Question / Prompt
+                  </label>
+                  <input
+                    type="text"
+                    value={triviaQuestion}
+                    onChange={(e) => setTriviaQuestion(e.target.value)}
+                    placeholder="e.g. What is the probability of rolling a sum of 7 on two dice?"
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Reward / Claim Instruction
+                  </label>
+                  <input
+                    type="text"
+                    value={triviaHint}
+                    onChange={(e) => setTriviaHint(e.target.value)}
+                    placeholder="e.g. Tell Cashier the answer for +50 coins (Code: TRIVIA50)"
+                    className="px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={bannerSaving || !triviaQuestion.trim()}
+                  onClick={() => handleSaveTrivia(false)}
+                  className="btn btn-primary text-xs px-5"
+                  style={{ minHeight: "38px" }}
+                >
+                  Post Trivia to Jumbotron
+                </button>
+              </div>
+            </section>
+
+            {/* 5. Closing Ceremony Awards Mode */}
+            <section className="card-elevated p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  Closing Ceremony — Awards Mode
+                </span>
+                <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                  Switch the Jumbotron TV (/live?tv=1) into a 5:00 PM Awards Presentation showcasing Top 3 Champions &amp; all Hall of Titles winners.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={bannerSaving}
+                onClick={handleToggleAwardsMode}
+                className={`btn text-xs px-5 shrink-0 ${eventBannerState?.awardsMode ? "btn-danger" : "btn-coin"}`}
+                style={{ minHeight: "42px" }}
+              >
+                {eventBannerState?.awardsMode ? "Exit Awards Mode on TV" : "Launch Awards Mode on TV"}
+              </button>
             </section>
           </div>
         )}

@@ -153,7 +153,9 @@ export default function BoothPage() {
     if (!card || game.oncePerCard) return;
     const cost = chargedBet && chargedBet > 0 ? chargedBet : parseInt(bet, 10) || game.cost;
     if (card.coins < cost) {
-      showToast(`Not enough coins for repeat (${cost} needed, ${card.coins} available).`, false);
+      const deficit = cost - card.coins;
+      const pesosNeeded = Math.ceil(deficit / 50);
+      showToast(`Short ${deficit} coins for repeat (₱${pesosNeeded} at Cashier).`, false);
       return;
     }
     setLoading(true);
@@ -404,8 +406,14 @@ export default function BoothPage() {
     // Check if anyone has insufficient coins
     const brokePlayers = groupPlayers.filter((p) => p.card.coins < cost);
     if (brokePlayers.length > 0) {
-      const names = brokePlayers.map((p) => p.card.name || p.card.id.slice(0, 6)).join(", ");
-      showToast(`Not enough coins for: ${names}. Needs ${cost} coins each. Send to Cashier.`, false);
+      const details = brokePlayers
+        .map((p) => {
+          const deficit = cost - p.card.coins;
+          const pesos = Math.ceil(deficit / 50);
+          return `${p.card.name || p.card.id.slice(0, 6)} (-${deficit}c / ₱${pesos})`;
+        })
+        .join(", ");
+      showToast(`Short on coins: ${details}. Send to Cashier.`, false);
       return;
     }
 
@@ -1097,11 +1105,15 @@ export default function BoothPage() {
               </p>
             )}
 
-            {bet && parseInt(bet, 10) > 0 && card.coins < parseInt(bet || "0", 10) && (
-              <p className="text-xs font-semibold" style={{ color: "var(--err)" }}>
-                ⚠ Not enough coins. Needs {bet}, has {card.coins}. Send to Cashier.
-              </p>
-            )}
+            {bet && parseInt(bet, 10) > 0 && card.coins < parseInt(bet || "0", 10) && (() => {
+              const deficit = parseInt(bet, 10) - card.coins;
+              const pesosNeeded = Math.ceil(deficit / 50);
+              return (
+                <p className="text-xs font-semibold" style={{ color: "var(--err)" }}>
+                  ⚠ Short {deficit} coins (needs {bet}, has {card.coins}) — top up ₱{pesosNeeded} at Cashier.
+                </p>
+              );
+            })()}
 
             {/* Free play bypass option */}
             <div className="pt-2 border-t flex justify-end" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
