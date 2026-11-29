@@ -199,7 +199,7 @@ function computePlayerTitles(cards: ArcadeCard[]): TitleAward[] {
 function AutoScrollBox({
   children,
   className = "",
-  speedPxPerSec = 26,
+  speedPxPerSec = 34,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -213,25 +213,31 @@ function AutoScrollBox({
 
     let rafId = 0;
     let lastTs = performance.now();
-    let pauseUntil = performance.now() + 2000;
+    let pauseUntil = performance.now() + 1500;
     let direction: 1 | -1 = 1;
+    let pos = el.scrollTop;
 
     const step = (now: number) => {
-      const dt = (now - lastTs) / 1000;
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
       lastTs = now;
 
       const maxScroll = el.scrollHeight - el.clientHeight;
-      if (maxScroll > 2 && now >= pauseUntil) {
-        el.scrollTop += direction * speedPxPerSec * dt;
-        if (direction === 1 && el.scrollTop >= maxScroll - 1) {
-          el.scrollTop = maxScroll;
-          direction = -1;
-          pauseUntil = now + 2200;
-        } else if (direction === -1 && el.scrollTop <= 1) {
-          el.scrollTop = 0;
-          direction = 1;
-          pauseUntil = now + 2200;
+      if (maxScroll > 2) {
+        if (now >= pauseUntil) {
+          pos += direction * speedPxPerSec * dt;
+          if (direction === 1 && pos >= maxScroll) {
+            pos = maxScroll;
+            direction = -1;
+            pauseUntil = now + 1800;
+          } else if (direction === -1 && pos <= 0) {
+            pos = 0;
+            direction = 1;
+            pauseUntil = now + 1800;
+          }
+          el.scrollTop = pos;
         }
+      } else {
+        pos = 0;
       }
       rafId = requestAnimationFrame(step);
     };
