@@ -196,6 +196,60 @@ function computePlayerTitles(cards: ArcadeCard[]): TitleAward[] {
   }));
 }
 
+function AutoScrollBox({
+  children,
+  className = "",
+  speedPxPerSec = 26,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  speedPxPerSec?: number;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    let pauseUntil = performance.now() + 2000;
+    let direction: 1 | -1 = 1;
+
+    const step = (now: number) => {
+      const dt = (now - lastTs) / 1000;
+      lastTs = now;
+
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      if (maxScroll > 2 && now >= pauseUntil) {
+        el.scrollTop += direction * speedPxPerSec * dt;
+        if (direction === 1 && el.scrollTop >= maxScroll - 1) {
+          el.scrollTop = maxScroll;
+          direction = -1;
+          pauseUntil = now + 2200;
+        } else if (direction === -1 && el.scrollTop <= 1) {
+          el.scrollTop = 0;
+          direction = 1;
+          pauseUntil = now + 2200;
+        }
+      }
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [speedPxPerSec]);
+
+  return (
+    <div
+      ref={ref}
+      className={`overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function LeaderboardPage() {
   const [cards, setCards] = useState<ArcadeCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -269,7 +323,7 @@ export default function LeaderboardPage() {
     const unsubscribe = subscribeLeaderboard((updated) => {
       setCards(updated);
       setLoading(false);
-    }, 40);
+    }, 100);
     return () => unsubscribe();
   }, []);
 
@@ -1024,56 +1078,58 @@ export default function LeaderboardPage() {
                     ))}
                   </div>
 
-                  {/* Ranks #4 - #8 */}
+                  {/* Ranks #4+ (Auto-Scrolling) */}
                   {restPlayers.length > 0 && (
-                    <div className="card overflow-hidden min-h-0">
-                      <ul>
-                        {restPlayers.slice(0, 5).map((p, i) => (
-                          <li
-                            key={p.id}
-                            className="px-4 py-1.5 flex items-center justify-between gap-3"
-                            style={{
-                              background: i % 2 === 0 ? "#12131c" : "#161824",
-                              borderBottom: "1px solid rgba(255,255,255,0.04)",
-                            }}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <span className="font-mono font-bold text-sm w-7" style={{ color: "var(--dim)" }}>
-                                #{i + 4}
-                              </span>
-                              <span className="font-semibold text-sm sm:text-base text-white truncate">
-                                {p.name || "Player"}
-                              </span>
-                            </div>
-                            <span
-                              className="font-mono font-bold text-base sm:text-lg shrink-0"
-                              style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                    <div className="card overflow-hidden flex-1 min-h-0 flex flex-col">
+                      <AutoScrollBox className="flex-1 min-h-0">
+                        <ul>
+                          {restPlayers.map((p, i) => (
+                            <li
+                              key={p.id}
+                              className="px-4 py-1.5 flex items-center justify-between gap-3"
+                              style={{
+                                background: i % 2 === 0 ? "#12131c" : "#161824",
+                                borderBottom: "1px solid rgba(255,255,255,0.04)",
+                              }}
                             >
-                              {(metric === "tickets" ? p.tickets : p.coins).toLocaleString()}{" "}
-                              <span className="text-[11px] font-normal" style={{ color: "var(--muted)" }}>
-                                {metric === "tickets" ? "tix" : "coins"}
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="font-mono font-bold text-sm w-8" style={{ color: "var(--dim)" }}>
+                                  #{i + 4}
+                                </span>
+                                <span className="font-semibold text-sm sm:text-base text-white truncate">
+                                  {p.name || "Player"}
+                                </span>
+                              </div>
+                              <span
+                                className="font-mono font-bold text-base sm:text-lg shrink-0"
+                                style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                              >
+                                {(metric === "tickets" ? p.tickets : p.coins).toLocaleString()}{" "}
+                                <span className="text-[11px] font-normal" style={{ color: "var(--muted)" }}>
+                                  {metric === "tickets" ? "tix" : "coins"}
+                                </span>
                               </span>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                            </li>
+                          ))}
+                        </ul>
+                      </AutoScrollBox>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* ── Slide 2: Booths ── */}
+              {/* ── Slide 2: Booths (All Booths, Auto-Scrolling) ── */}
               {currentSlide === "booths" && (() => {
                 const gameList = gamesData as { id: string; name: string }[];
                 const rows = gameList
                   .map((g) => ({ ...g, ...getGameAnalytics(analytics, g) }))
-                  .sort((a, b) => b.plays - a.plays)
-                  .slice(0, 6);
+                  .sort((a, b) => b.plays - a.plays);
                 const maxP = Math.max(...rows.map((r) => r.plays), 1);
 
                 return (
-                  <div className="card overflow-hidden flex-1 min-h-0">
-                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                  <div className="card overflow-hidden flex-1 min-h-0 flex flex-col">
+                    <AutoScrollBox className="flex-1 min-h-0">
+                      <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
                       {rows.map((g, idx) => (
                         <li key={g.id} className="px-4 py-2 flex flex-col gap-1"
                           style={{ background: idx % 2 === 0 ? "#12131c" : "#161824" }}>
@@ -1111,47 +1167,55 @@ export default function LeaderboardPage() {
                           </div>
                         </li>
                       ))}
-                    </ul>
+                      </ul>
+                    </AutoScrollBox>
                   </div>
                 );
               })()}
 
-              {/* ── Slide 3: Prizes ── */}
+              {/* ── Slide 3: Prizes (All Prizes, 2-Col Grid + Auto-Scrolling) ── */}
               {currentSlide === "prizes" && (() => {
                 const prizeRows = (rewardsData as { id: string; name: string; icon: string; cost: number; stock?: number }[])
                   .map((p) => ({ ...p, remaining: inventory[p.id] ?? p.stock ?? 0 }))
-                  .sort((a, b) => a.remaining - b.remaining)
-                  .slice(0, 6);
+                  .sort((a, b) => a.remaining - b.remaining);
 
                 return (
-                  <div className="card overflow-hidden flex-1 min-h-0">
-                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
-                      {prizeRows.map((p, idx) => {
-                        const isSoldOut = p.remaining === 0;
-                        const isLow = !isSoldOut && p.remaining <= 3;
-                        const statusColor = isSoldOut ? "var(--err)" : isLow ? "var(--coin)" : "var(--ok)";
-                        return (
-                          <li key={p.id} className="px-4 py-2 flex items-center justify-between gap-3"
-                            style={{ background: idx % 2 === 0 ? "#12131c" : "#161824" }}>
-                            <div className="flex items-center gap-4 min-w-0">
-                              <span className="text-3xl shrink-0" aria-hidden>{p.icon}</span>
-                              <div className="flex flex-col min-w-0">
-                                <span className="font-semibold text-base sm:text-lg text-white truncate">{p.name}</span>
-                                <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
-                                  🎟 {p.cost.toLocaleString()} tickets
-                                </span>
-                              </div>
-                            </div>
-                            <span
-                              className="font-mono font-bold text-lg sm:text-2xl shrink-0"
-                              style={{ color: statusColor }}
+                  <div className="card overflow-hidden flex-1 min-h-0 flex flex-col p-2.5">
+                    <AutoScrollBox className="flex-1 min-h-0">
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {prizeRows.map((p, idx) => {
+                          const isSoldOut = p.remaining === 0;
+                          const isLow = !isSoldOut && p.remaining <= 3;
+                          const statusColor = isSoldOut ? "var(--err)" : isLow ? "var(--coin)" : "var(--ok)";
+                          return (
+                            <li
+                              key={p.id}
+                              className="px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-3 border"
+                              style={{
+                                background: idx % 2 === 0 ? "#12131c" : "#161824",
+                                borderColor: "rgba(255,255,255,0.06)",
+                              }}
                             >
-                              {isSoldOut ? "SOLD OUT" : isLow ? `🔥 ${p.remaining} left` : `${p.remaining} left`}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="text-2xl shrink-0" aria-hidden>{p.icon}</span>
+                                <div className="flex flex-col min-w-0">
+                                  <span className="font-semibold text-sm sm:text-base text-white truncate">{p.name}</span>
+                                  <span className="font-mono text-[11px]" style={{ color: "var(--muted)" }}>
+                                    🎟 {p.cost.toLocaleString()} tix
+                                  </span>
+                                </div>
+                              </div>
+                              <span
+                                className="font-mono font-bold text-sm sm:text-base shrink-0"
+                                style={{ color: statusColor }}
+                              >
+                                {isSoldOut ? "SOLD OUT" : isLow ? `🔥 ${p.remaining} left` : `${p.remaining} left`}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </AutoScrollBox>
                   </div>
                 );
               })()}
@@ -1238,8 +1302,8 @@ export default function LeaderboardPage() {
 
               {/* Section Cup Leaderboard */}
               {sectionLeaderboard.length > 0 && (
-                <div className="card overflow-hidden shrink-0">
-                  <div className="px-3 py-1.5 border-b flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                <div className="card overflow-hidden shrink-0 flex flex-col">
+                  <div className="px-3 py-1.5 border-b flex items-center justify-between shrink-0" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
                     <span className="label-caps" style={{ color: "var(--coin)", fontSize: "9px" }}>
                       🏫 Section Cup
                     </span>
@@ -1247,44 +1311,46 @@ export default function LeaderboardPage() {
                       Total Tickets
                     </span>
                   </div>
-                  <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
-                    {sectionLeaderboard.slice(0, 4).map((s, idx) => (
-                      <li key={s.section} className="px-3 py-1 flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono font-bold w-5 shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--muted)" }}>
-                            #{idx + 1}
+                  <AutoScrollBox className="max-h-[115px]">
+                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      {sectionLeaderboard.map((s, idx) => (
+                        <li key={s.section} className="px-3 py-1 flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono font-bold w-5 shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--muted)" }}>
+                              #{idx + 1}
+                            </span>
+                            <p className="font-bold text-white truncate">{s.section}</p>
+                            <span className="text-[10px] truncate hidden sm:inline" style={{ color: "var(--dim)" }}>
+                              ({s.players})
+                            </span>
+                          </div>
+                          <span className="font-mono font-bold shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--secondary)" }}>
+                            {s.tickets.toLocaleString()} tix
                           </span>
-                          <p className="font-bold text-white truncate">{s.section}</p>
-                          <span className="text-[10px] truncate hidden sm:inline" style={{ color: "var(--dim)" }}>
-                            ({s.players})
-                          </span>
-                        </div>
-                        <span className="font-mono font-bold shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--secondary)" }}>
-                          {s.tickets.toLocaleString()} tix
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  </AutoScrollBox>
                 </div>
               )}
 
-              {/* Top Booths */}
+              {/* Top Booths (All Booths, Auto-Scrolling) */}
               {(() => {
                 const gameList = gamesData as { id: string; name: string }[];
                 const rows = gameList
                   .map((g) => ({ ...g, ...getGameAnalytics(analytics, g) }))
-                  .sort((a, b) => b.plays - a.plays)
-                  .slice(0, 4);
+                  .sort((a, b) => b.plays - a.plays);
                 const maxP = Math.max(...rows.map((r) => r.plays), 1);
 
                 return (
-                  <div className="card overflow-hidden shrink-0">
-                    <div className="px-3 py-1.5 border-b" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                  <div className="card overflow-hidden flex-1 min-h-0 flex flex-col">
+                    <div className="px-3 py-1.5 border-b shrink-0" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
                       <span className="label-caps" style={{ color: "var(--primary)", fontSize: "9px" }}>
-                        Most Popular Booths
+                        All Booths ({rows.length})
                       </span>
                     </div>
-                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                    <AutoScrollBox className="flex-1 min-h-0">
+                      <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
                       {rows.map((g) => {
                         const st = BOOTH_STATUS_META[boothStatuses[g.id] ?? "open"];
                         const q = boothQueues[g.id] ?? "empty";
@@ -1326,7 +1392,8 @@ export default function LeaderboardPage() {
                         </li>
                         );
                       })}
-                    </ul>
+                      </ul>
+                    </AutoScrollBox>
                   </div>
                 );
               })()}
