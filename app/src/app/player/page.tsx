@@ -2,7 +2,14 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { getCard, redeemPromoCode, computePlayerBadges, ArcadeCard } from "@/lib/cards";
+import {
+  getCard,
+  redeemPromoCode,
+  computePlayerBadges,
+  computePlayerQuests,
+  claimPlayerQuest,
+  ArcadeCard,
+} from "@/lib/cards";
 import { PASSPORT_STAMPS, PASSPORT_MILESTONES, getPassportProgress } from "@/lib/passport";
 import QrCameraScanner from "@/components/QrCameraScanner";
 
@@ -46,6 +53,134 @@ function BadgesPanel({ card }: { card: ArcadeCard }) {
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function QuestsPanel({
+  card,
+  onCardUpdated,
+}: {
+  card: ArcadeCard;
+  onCardUpdated: (updated: ArcadeCard) => void;
+}) {
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [questMsg, setQuestMsg] = useState<string | null>(null);
+  const quests = computePlayerQuests(card);
+  const claimableCount = quests.filter((q) => q.completed && !q.claimed).length;
+  const completedCount = quests.filter((q) => q.completed).length;
+
+  async function handleClaim(questId: string) {
+    setClaimingId(questId);
+    setQuestMsg(null);
+    try {
+      const res = await claimPlayerQuest(card.id, questId);
+      const fresh = await getCard(card.id);
+      if (fresh) onCardUpdated(fresh);
+      setQuestMsg(`🎉 Claimed "${res.title}": +${res.rewardCoins} coins & +${res.rewardTickets} tickets!`);
+    } catch (e: unknown) {
+      setQuestMsg(e instanceof Error ? e.message : "Failed to claim quest");
+    } finally {
+      setClaimingId(null);
+    }
+  }
+
+  return (
+    <div
+      className="p-4 rounded-xl flex flex-col gap-2.5"
+      style={{ background: "#0a0b10", border: "1px solid rgba(0, 240, 255, 0.2)" }}
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="label-caps" style={{ color: "var(--primary)" }}>
+          🎯 Arcade Quests {claimableCount > 0 ? `(${claimableCount} Ready!)` : ""}
+        </span>
+        <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+          {completedCount} / {quests.length} Done
+        </span>
+      </div>
+
+      {questMsg && (
+        <div
+          className="px-3 py-1.5 rounded text-xs font-semibold"
+          style={{
+            background: "rgba(57, 255, 20, 0.12)",
+            border: "1px solid rgba(57, 255, 20, 0.35)",
+            color: "var(--ok)",
+          }}
+        >
+          {questMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {quests.map((q) => {
+          const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
+          const ready = q.completed && !q.claimed;
+          return (
+            <div
+              key={q.id}
+              className="p-2.5 rounded-lg flex flex-col gap-1.5 border"
+              style={{
+                background: ready ? "rgba(57, 255, 20, 0.08)" : "rgba(255,255,255,0.03)",
+                borderColor: ready
+                  ? "rgba(57, 255, 20, 0.5)"
+                  : q.claimed
+                  ? "rgba(255,255,255,0.06)"
+                  : "rgba(255,255,255,0.08)",
+                opacity: q.claimed ? 0.65 : 1,
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-base shrink-0">{q.icon}</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">{q.title}</p>
+                    <p className="text-[10px] truncate" style={{ color: "var(--dim)" }}>
+                      {q.description}
+                    </p>
+                  </div>
+                </div>
+                {ready ? (
+                  <button
+                    type="button"
+                    onClick={() => handleClaim(q.id)}
+                    disabled={claimingId === q.id}
+                    className="px-2 py-1 rounded text-[10px] font-bold shrink-0 cursor-pointer"
+                    style={{
+                      background: "var(--ok)",
+                      color: "#05070b",
+                    }}
+                  >
+                    {claimingId === q.id ? "…" : "Claim!"}
+                  </button>
+                ) : (
+                  <span
+                    className="text-[10px] font-mono shrink-0"
+                    style={{ color: q.claimed ? "var(--ok)" : "var(--muted)" }}
+                  >
+                    {q.claimed ? "✓ Claimed" : `${q.progress}/${q.target}`}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "#05070b" }}>
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${pct}%`,
+                      background: q.completed ? "var(--ok)" : "var(--primary)",
+                    }}
+                  />
+                </div>
+                <span className="text-[10px] font-mono shrink-0" style={{ color: "var(--coin)" }}>
+                  +{q.rewardCoins}c · +{q.rewardTickets}t
+                </span>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -340,9 +475,23 @@ export default function PlayerPage() {
                     <span className="label-caps" style={{ color: "var(--ok)" }}>
                       Pass Verified
                     </span>
-                    <h2 className="font-arcade text-3xl sm:text-5xl text-white truncate mt-1">
-                      {card.name || "Player"}
-                    </h2>
+                    <div className="flex items-center gap-2.5 flex-wrap mt-1">
+                      <h2 className="font-arcade text-3xl sm:text-5xl text-white truncate">
+                        {card.name || "Player"}
+                      </h2>
+                      {card.section && (
+                        <span
+                          className="px-2.5 py-1 rounded text-xs font-bold"
+                          style={{
+                            background: "rgba(0, 240, 255, 0.14)",
+                            border: "1px solid rgba(0, 240, 255, 0.4)",
+                            color: "var(--primary)",
+                          }}
+                        >
+                          🏫 {card.section}
+                        </span>
+                      )}
+                    </div>
                     <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>
                       ID #{card.id.slice(0, 8).toUpperCase()}
                     </p>
@@ -470,6 +619,10 @@ export default function PlayerPage() {
 
                     {/* Achievements & Badges */}
                     <BadgesPanel card={card} />
+              <QuestsPanel card={card} onCardUpdated={setCard} />
+
+                    {/* Arcade Quests */}
+                    <QuestsPanel card={card} onCardUpdated={setCard} />
                   </>
                 ) : kioskTab === "passport" ? (
                   /* Math Passport Stamps Tab */
@@ -666,9 +819,23 @@ export default function PlayerPage() {
                     <span className="label-caps" style={{ color: "var(--muted)" }}>
                       Player Pass
                     </span>
-                    <h1 className="font-arcade text-2xl text-white truncate mt-0.5">
-                      {card.name || "Unregistered Card"}
-                    </h1>
+                    <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                      <h1 className="font-arcade text-2xl text-white truncate">
+                        {card.name || "Unregistered Card"}
+                      </h1>
+                      {card.section && (
+                        <span
+                          className="px-2 py-0.5 rounded text-[11px] font-bold"
+                          style={{
+                            background: "rgba(0, 240, 255, 0.14)",
+                            border: "1px solid rgba(0, 240, 255, 0.4)",
+                            color: "var(--primary)",
+                          }}
+                        >
+                          🏫 {card.section}
+                        </span>
+                      )}
+                    </div>
                     <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>
                       ID #{card.id.slice(0, 8).toUpperCase()}
                     </p>
@@ -757,6 +924,7 @@ export default function PlayerPage() {
           {card && (
             <div className="md:col-span-7 flex flex-col gap-4 animate-panel-in">
               <BadgesPanel card={card} />
+              <QuestsPanel card={card} onCardUpdated={setCard} />
               <div
                 className="inline-flex rounded-xl p-1 gap-1 w-fit"
                 style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}

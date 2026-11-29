@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import gamesData from "@/data/games.json";
-import { subscribeBoothStatuses, BoothStatus } from "@/lib/cards";
+import { subscribeBoothStatuses, BoothStatus, subscribeBoothQueues, BoothQueue } from "@/lib/cards";
 
 const STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
   open: { label: "🟢 Open", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.1)", border: "rgba(34, 197, 94, 0.35)" },
@@ -10,12 +10,23 @@ const STATUS_META: Record<BoothStatus, { label: string; color: string; bg: strin
   break: { label: "⏸ On Break", color: "var(--err)", bg: "rgba(239, 68, 68, 0.1)", border: "rgba(239, 68, 68, 0.35)" },
 };
 
+const QUEUE_META: Record<BoothQueue, { label: string; color: string; bg: string; border: string }> = {
+  empty: { label: "✨ No Line", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.08)", border: "rgba(34, 197, 94, 0.3)" },
+  short: { label: "👥 Short Line", color: "var(--coin)", bg: "rgba(245, 158, 11, 0.08)", border: "rgba(245, 158, 11, 0.3)" },
+  long: { label: "⏳ Long Line", color: "var(--err)", bg: "rgba(239, 68, 68, 0.08)", border: "rgba(239, 68, 68, 0.3)" },
+};
+
 export default function GameCatalogClient() {
   const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
+  const [boothQueues, setBoothQueues] = useState<Record<string, BoothQueue>>({});
 
   useEffect(() => {
     const unsub = subscribeBoothStatuses(setBoothStatuses);
-    return () => unsub();
+    const unsubQ = subscribeBoothQueues(setBoothQueues);
+    return () => {
+      unsub();
+      unsubQ();
+    };
   }, []);
 
   const alerts = gamesData
@@ -56,6 +67,8 @@ export default function GameCatalogClient() {
           const oncePerCard = (game as { oncePerCard?: boolean }).oncePerCard;
           const status = boothStatuses[game.id] ?? "open";
           const meta = STATUS_META[status];
+          const queue = boothQueues[game.id] ?? "empty";
+          const qMeta = QUEUE_META[queue];
           return (
             <article
               key={game.id}
@@ -86,6 +99,14 @@ export default function GameCatalogClient() {
                   >
                     {meta.label}
                   </span>
+                  {status !== "break" && (
+                    <span
+                      className="label-caps px-2 py-0.5 rounded border"
+                      style={{ fontSize: "10px", background: qMeta.bg, color: qMeta.color, borderColor: qMeta.border }}
+                    >
+                      {qMeta.label}
+                    </span>
+                  )}
                   {mathConcept && (
                     <span
                       className="label-caps px-2 py-0.5 rounded border"

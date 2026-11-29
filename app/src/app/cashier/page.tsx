@@ -7,6 +7,8 @@ import {
   registerCard,
   rechargeCard,
   redeemPromoCode,
+  updateCardSection,
+  subscribeSections,
   ArcadeCard,
   subscribeAnalytics,
   subscribeInventory,
@@ -32,6 +34,9 @@ export default function CashierPage() {
   const [card, setCard] = useState<ArcadeCard | null>(null);
   const [step, setStep] = useState<Step>("scan");
   const [name, setName] = useState("");
+  const [section, setSection] = useState("");
+  const [sectionsList, setSectionsList] = useState<string[]>([]);
+  const [sectionSaving, setSectionSaving] = useState(false);
   const [pesos, setPesos] = useState("");
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -78,9 +83,11 @@ export default function CashierPage() {
   useEffect(() => {
     const unsub = subscribeAnalytics(setAnalytics);
     const unsubInv = subscribeInventory(setInventory);
+    const unsubSec = subscribeSections(setSectionsList);
     return () => {
       unsub();
       unsubInv();
+      unsubSec();
     };
   }, []);
 
@@ -97,6 +104,7 @@ export default function CashierPage() {
     setCard(null);
     setStep("scan");
     setName("");
+    setSection("");
     setPesos("");
     setPromoCode("");
     setNewBalance(null);
@@ -115,6 +123,7 @@ export default function CashierPage() {
     setPesos("");
     setPromoCode("");
     setName("");
+    setSection("");
     setLoading(true);
     try {
       const found = await getCard(target);
@@ -128,6 +137,7 @@ export default function CashierPage() {
         return;
       }
       setCard(found);
+      if (found.section) setSection(found.section);
       if (found.name === null) {
         setStep("register");
       } else {
@@ -147,12 +157,15 @@ export default function CashierPage() {
     setLoading(true);
     try {
       const trimmedName = name.trim();
+      const trimmedSection = section.trim();
       const targetId = cardId.trim();
-      await registerCard(targetId, trimmedName);
+      await registerCard(targetId, trimmedName, trimmedSection);
       if (hasTopUp) {
         const { newBalance: bal } = await rechargeCard(targetId, startingPesos);
         const addedCoins = Math.round(startingPesos * 50);
-        setCard((prev) => (prev ? { ...prev, name: trimmedName, coins: bal } : prev));
+        setCard((prev) =>
+          prev ? { ...prev, name: trimmedName, section: trimmedSection || undefined, coins: bal } : prev
+        );
         setNewBalance(bal);
         setRechargeLog((prev) =>
           [
@@ -171,7 +184,9 @@ export default function CashierPage() {
         showToast(`Registered ${trimmedName} & loaded ${addedCoins} coins!`, true);
         setStep("done");
       } else {
-        setCard((prev) => (prev ? { ...prev, name: trimmedName } : prev));
+        setCard((prev) =>
+          prev ? { ...prev, name: trimmedName, section: trimmedSection || undefined } : prev
+        );
         hapticSuccess();
         showToast(`Registered as ${trimmedName}.`, true);
         setStep("recharge");
@@ -180,6 +195,23 @@ export default function CashierPage() {
       showToast(e instanceof Error ? e.message : "Unknown error", false);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleUpdateSection(newSec: string) {
+    if (!card) return;
+    setSectionSaving(true);
+    try {
+      const clean = newSec.trim();
+      await updateCardSection(card.id, clean);
+      setCard((prev) => (prev ? { ...prev, section: clean || undefined } : prev));
+      setSection(clean);
+      hapticSuccess();
+      showToast(clean ? `Section updated to ${clean}` : "Section cleared", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to update section", false);
+    } finally {
+      setSectionSaving(false);
     }
   }
 
@@ -435,6 +467,49 @@ export default function CashierPage() {
                 />
               </div>
 
+              {/* Section / Class (Free-text + Growing List) */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="cashier-section" className="label-caps" style={{ color: "var(--muted)" }}>
+                    Section (Optional)
+                  </label>
+                  {sectionsList.length > 0 && (
+                    <span className="text-[10px]" style={{ color: "var(--dim)" }}>
+                      {sectionsList.length} saved
+                    </span>
+                  )}
+                </div>
+                {sectionsList.length > 0 && (
+                  <select
+                    aria-label="Choose existing section"
+                    value={sectionsList.includes(section) ? section : ""}
+                    onChange={(e) => setSection(e.target.value)}
+                    className="w-full px-3 py-2.5 text-sm rounded"
+                    style={{
+                      background: "#0a0b10",
+                      border: "1px solid var(--border)",
+                      color: "var(--text)",
+                    }}
+                  >
+                    <option value="">— Pick from saved sections (or type below) —</option>
+                    {sectionsList.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  id="cashier-section"
+                  type="text"
+                  value={section}
+                  onChange={(e) => setSection(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleRegister()}
+                  placeholder="Type new section (e.g. 10-Newton) — auto-saved to list"
+                  className="w-full px-4 py-2.5 text-sm"
+                />
+              </div>
+
               <div className="flex flex-col gap-2 pt-1 border-t" style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}>
                 <div className="flex items-center justify-between">
                   <label htmlFor="cashier-reg-pesos" className="label-caps" style={{ color: "var(--muted)" }}>
@@ -500,10 +575,70 @@ export default function CashierPage() {
                   <span className="label-caps" style={{ color: "var(--primary)" }}>
                     Active Player
                   </span>
-                  <p className="font-arcade text-2xl text-white mt-1">{card.name}</p>
+                  <div className="flex items-center gap-2 flex-wrap mt-1">
+                    <p className="font-arcade text-2xl text-white">{card.name}</p>
+                    {card.section && (
+                      <span
+                        className="px-2 py-0.5 rounded text-[11px] font-bold"
+                        style={{
+                          background: "rgba(0, 240, 255, 0.14)",
+                          border: "1px solid rgba(0, 240, 255, 0.4)",
+                          color: "var(--primary)",
+                        }}
+                      >
+                        🏫 {card.section}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs font-mono mt-0.5" style={{ color: "var(--dim)" }}>
                     ID #{cardId.slice(0, 8).toUpperCase()}
                   </p>
+                  <div className="flex gap-1.5 mt-2">
+                    {sectionsList.length > 0 && (
+                      <select
+                        aria-label="Select section"
+                        value={sectionsList.includes(section) ? section : ""}
+                        onChange={(e) => {
+                          if (e.target.value) handleUpdateSection(e.target.value);
+                        }}
+                        disabled={sectionSaving}
+                        className="px-2 py-1 text-[11px] rounded max-w-[140px]"
+                        style={{
+                          background: "#0a0b10",
+                          border: "1px solid var(--border)",
+                          color: "var(--text)",
+                        }}
+                      >
+                        <option value="">Pick section…</option>
+                        {sectionsList.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <input
+                      type="text"
+                      value={section}
+                      onChange={(e) => setSection(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleUpdateSection(section)}
+                      placeholder="Set/change section"
+                      className="flex-1 min-w-0 px-2.5 py-1 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateSection(section)}
+                      disabled={sectionSaving || section.trim() === (card.section || "")}
+                      className="px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                      style={{
+                        background: "rgba(0, 240, 255, 0.15)",
+                        border: "1px solid rgba(0, 240, 255, 0.4)",
+                        color: "var(--primary)",
+                      }}
+                    >
+                      {sectionSaving ? "…" : "Save"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-2">
