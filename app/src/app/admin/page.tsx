@@ -44,6 +44,7 @@ import {
 } from "@/lib/cards";
 import gamesData from "@/data/games.json";
 import rewardsData from "@/data/rewards.json";
+import BoothTelemetryHUD from "@/components/BoothTelemetryHUD";
 
 type SortOption = "name" | "coins" | "tickets" | "status" | "recent";
 type AdminTab = "cards" | "analytics" | "promos" | "drops" | "events" | "export";
@@ -1932,6 +1933,8 @@ export default function AdminPage() {
                 </div>
               ))}
             </section>
+
+            <BoothTelemetryHUD analytics={analytics} cards={cards} inventory={inventory} />
 
             {/* Booth Revenue & Payout Breakdown */}
             <section className="card overflow-hidden">

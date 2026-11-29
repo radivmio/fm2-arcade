@@ -26,6 +26,7 @@ import gamesData from "@/data/games.json";
 import rewardsData from "@/data/rewards.json";
 import EventCountdown from "@/components/EventCountdown";
 import LiveBannerStrip from "@/components/LiveBannerStrip";
+import BoothTelemetryHUD from "@/components/BoothTelemetryHUD";
 import { playCoinSound, playMinorWinSound, playGrandWinSound } from "@/lib/audio";
 
 type MetricFilter = "tickets" | "coins";
@@ -1993,7 +1994,9 @@ export default function LeaderboardPage() {
             const maxPlays = Math.max(...rows.map((r) => r.plays), 1);
 
             return (
-              <section className="card overflow-hidden">
+              <div className="flex flex-col gap-5">
+                <BoothTelemetryHUD analytics={analytics} cards={cards} inventory={inventory} />
+                <section className="card overflow-hidden">
                 <div
                   className="px-4 py-3 border-b"
                   style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
@@ -2039,6 +2042,7 @@ export default function LeaderboardPage() {
                   ))}
                 </ul>
               </section>
+              </div>
             );
           })()}
 
