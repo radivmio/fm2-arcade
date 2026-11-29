@@ -285,6 +285,7 @@ export default function LeaderboardPage() {
 
   // ── Auto-cycling Jumbotron slides ─────────────────────────────────
   const [currentSlide, setCurrentSlide] = useState<JumbotronSlide>("leaderboard");
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
   const SLIDES: JumbotronSlide[] = ["leaderboard", "booths", "prizes", "titles", "facts"];
 
   useEffect(() => {
@@ -313,7 +314,7 @@ export default function LeaderboardPage() {
     return () => clearInterval(id);
   }, [tvMode, autoCycle]);
 
-  // ── Jumbotron slide cycling (13 s per slide) ──────────────────────
+  // ── Jumbotron slide cycling (13 s per slide) & spotlight cycling (6 s) ──
   useEffect(() => {
     if (!tvMode || !autoCycle) return;
     const id = setInterval(() => {
@@ -322,7 +323,13 @@ export default function LeaderboardPage() {
         return SLIDES[(idx + 1) % SLIDES.length];
       });
     }, 13000);
-    return () => clearInterval(id);
+    const spotId = setInterval(() => {
+      setSpotlightIdx((prev) => prev + 1);
+    }, 6000);
+    return () => {
+      clearInterval(id);
+      clearInterval(spotId);
+    };
   }, [tvMode, autoCycle]);
 
   useEffect(() => {
@@ -768,7 +775,7 @@ export default function LeaderboardPage() {
             </div>
           </div>
 
-          <LiveBannerStrip />
+          <LiveBannerStrip grand />
 
           {/* ── Jackpot Alert Overlay ── */}
           {jackpotAlert && (
@@ -788,139 +795,237 @@ export default function LeaderboardPage() {
             </div>
           )}
 
-          {/* ── Compact Active Spotlights Row (only renders active items, side-by-side) ── */}
-          {((flashRemainingSec > 0 && eventBanner?.flashLabel) ||
-            eventBanner?.triviaQuestion ||
-            eventBanner?.triviaWinnerName ||
-            (liveAuction?.active && !liveAuction.settled) ||
-            (flashBounty?.active && flashBounty.remainingClaims > 0 && new Date(flashBounty.endsAtIso).getTime() > nowMs) ||
-            luckyDraw?.active) && (
-            <div className="flex flex-wrap gap-2 shrink-0">
-              {flashRemainingSec > 0 && eventBanner?.flashLabel && (
-                <div
-                  className="rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 border flex-1 min-w-[220px]"
-                  style={{ background: "rgba(255,0,127,0.1)", borderColor: "var(--secondary)" }}
-                >
-                  <div className="min-w-0">
-                    <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "9px" }}>⚡ Flash Event</span>
-                    <p className="font-arcade text-sm text-white truncate">{eventBanner.flashLabel}</p>
-                  </div>
-                  <div
-                    className="font-mono font-bold text-xl shrink-0"
-                    style={{ color: flashRemainingSec <= 60 ? "var(--err)" : "var(--secondary)" }}
-                  >
-                    {Math.floor(flashRemainingSec / 60)}:{String(flashRemainingSec % 60).padStart(2, "0")}
-                  </div>
-                </div>
-              )}
+          {/* ── Grand Event Spotlight (full-width hero; cycles every 6s if 2+ active) ── */}
+          {(() => {
+            type SpotKind = "luckyDraw" | "auction" | "flashEvent" | "flashBounty" | "trivia";
+            const activeSpots: SpotKind[] = [];
+            if (luckyDraw?.active) activeSpots.push("luckyDraw");
+            if (liveAuction?.active && !liveAuction.settled) activeSpots.push("auction");
+            if (flashRemainingSec > 0 && eventBanner?.flashLabel) activeSpots.push("flashEvent");
+            if (
+              flashBounty?.active &&
+              flashBounty.remainingClaims > 0 &&
+              new Date(flashBounty.endsAtIso).getTime() > nowMs
+            ) {
+              activeSpots.push("flashBounty");
+            }
+            if (eventBanner?.triviaQuestion || eventBanner?.triviaWinnerName) {
+              activeSpots.push("trivia");
+            }
 
-              {liveAuction?.active && !liveAuction.settled && (
-                <div
-                  className="rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 flex-1 min-w-[260px]"
-                  style={{
-                    background: "linear-gradient(135deg, rgba(255, 184, 0, 0.16), rgba(168, 85, 247, 0.14))",
-                    border: "1px solid var(--coin)",
-                  }}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xl shrink-0">{liveAuction.itemIcon}</span>
-                    <div className="min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--coin)", fontSize: "9px" }}>
-                        🔨 Auction · {liveAuction.bidCount} bids
-                      </span>
-                      <p className="font-arcade text-sm text-white truncate">{liveAuction.itemName}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="text-right">
-                      <span className="block text-[9px] font-mono" style={{ color: "var(--muted)" }}>
-                        {liveAuction.highestBidderId ? liveAuction.highestBidderName : "Start"}
-                      </span>
-                      <span className="font-mono font-bold text-base" style={{ color: "var(--coin)" }}>
-                        {liveAuction.currentBid.toLocaleString()} tix
-                      </span>
-                    </div>
-                    <span
-                      className="font-mono font-bold text-sm px-2 py-0.5 rounded"
-                      style={{
-                        background: "#0a0b10",
-                        color:
-                          Math.max(0, Math.floor((new Date(liveAuction.endsAtIso).getTime() - nowMs) / 1000)) <= 15
-                            ? "var(--err)"
-                            : "var(--primary)",
-                      }}
-                    >
-                      {Math.max(0, Math.floor((new Date(liveAuction.endsAtIso).getTime() - nowMs) / 1000))}s
-                    </span>
-                  </div>
-                </div>
-              )}
+            if (activeSpots.length === 0) return null;
+            const current = activeSpots[spotlightIdx % activeSpots.length];
 
-              {flashBounty?.active &&
-                flashBounty.remainingClaims > 0 &&
-                new Date(flashBounty.endsAtIso).getTime() > nowMs && (
-                  <div
-                    className="rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 flex-1 min-w-[240px]"
+            const dots = activeSpots.length > 1 && (
+              <div className="flex items-center gap-1.5 ml-3 pl-3 border-l" style={{ borderColor: "rgba(255,255,255,0.14)" }}>
+                {activeSpots.map((k, idx) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSpotlightIdx(idx)}
+                    className="w-2 h-2 rounded-full transition-all cursor-pointer"
                     style={{
-                      background: "rgba(0, 240, 255, 0.1)",
-                      border: "1px solid rgba(0, 240, 255, 0.45)",
+                      background: k === current ? "#ffffff" : "rgba(255,255,255,0.28)",
+                      transform: k === current ? "scale(1.3)" : "scale(1)",
                     }}
-                  >
-                    <div className="min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "9px" }}>
-                        ⚡ Flash Bounty ({flashBounty.remainingClaims} left)
-                      </span>
-                      <p className="text-xs font-bold text-white truncate">
-                        {flashBounty.gameName}: +{flashBounty.bonusTickets} tix &amp; +{flashBounty.bonusCoins}c
-                      </p>
-                    </div>
-                    <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--primary)" }}>
-                      {Math.max(0, Math.floor((new Date(flashBounty.endsAtIso).getTime() - nowMs) / 1000))}s
-                    </span>
-                  </div>
-                )}
+                    title={k}
+                  />
+                ))}
+              </div>
+            );
 
-              {(eventBanner?.triviaQuestion || eventBanner?.triviaWinnerName) && (
+            if (current === "luckyDraw" && luckyDraw) {
+              return (
                 <div
-                  className="rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 border flex-1 min-w-[240px]"
-                  style={{ background: "rgba(56,189,248,0.08)", borderColor: "var(--primary)" }}
-                >
-                  <div className="min-w-0">
-                    <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "9px" }}>🧠 Challenge</span>
-                    <p className="font-arcade text-sm text-white truncate">{eventBanner.triviaQuestion || "Trivia"}</p>
-                  </div>
-                  {eventBanner.triviaWinnerName && (
-                    <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--ok)" }}>
-                      🎉 {eventBanner.triviaWinnerName}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {luckyDraw?.active && (
-                <div
-                  className="rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 flex-1 min-w-[240px]"
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(255, 184, 0, 0.2), rgba(255, 0, 127, 0.16))",
-                    border: "1px solid var(--coin)",
+                    background: "linear-gradient(135deg, rgba(255, 184, 0, 0.22), rgba(255, 0, 127, 0.18))",
+                    borderColor: "var(--coin)",
+                    boxShadow: "0 0 36px -6px rgba(255, 184, 0, 0.55)",
                   }}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xl shrink-0" aria-hidden>{drawSpinName ? "🎰" : "🎲"}</span>
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className="text-4xl shrink-0" aria-hidden>{drawSpinName ? "🎰" : "🎲"}</span>
                     <div className="min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--coin)", fontSize: "9px" }}>
-                        {drawSpinName ? "Drawing…" : "Lucky Draw Winner!"}
-                      </span>
-                      <p className="font-arcade text-base text-white truncate">
+                      <div className="flex items-center gap-2">
+                        <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                          {drawSpinName ? "Drawing Lucky Winner…" : "🎉 Lucky Draw Winner!"}
+                        </span>
+                        {luckyDraw.filterLabel && !drawSpinName && (
+                          <span
+                            className="label-caps px-2 py-0.5 rounded"
+                            style={{ fontSize: "9px", background: "rgba(0,240,255,0.16)", color: "var(--primary)", border: "1px solid rgba(0,240,255,0.4)" }}
+                          >
+                            {luckyDraw.filterLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-arcade text-2xl sm:text-3xl text-white truncate">
                         {drawSpinName ?? luckyDraw.winnerName}
                       </p>
                     </div>
                   </div>
-                  <span className="font-arcade text-xs text-white shrink-0">{luckyDraw.prizeNote}</span>
+                  <div className="flex items-center shrink-0">
+                    <div className="text-right">
+                      <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "9px" }}>Reward</span>
+                      <p className="font-arcade text-lg sm:text-xl text-white">{luckyDraw.prizeNote}</p>
+                    </div>
+                    {dots}
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+              );
+            }
+
+            if (current === "auction" && liveAuction) {
+              const secsLeft = Math.max(0, Math.floor((new Date(liveAuction.endsAtIso).getTime() - nowMs) / 1000));
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(255, 184, 0, 0.2), rgba(168, 85, 247, 0.16))",
+                    borderColor: "var(--coin)",
+                    boxShadow: "0 0 32px -6px rgba(255, 184, 0, 0.5)",
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="text-4xl shrink-0">{liveAuction.itemIcon}</span>
+                    <div className="min-w-0">
+                      <span className="label-caps block" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                        🔨 LIVE TICKET AUCTION · {liveAuction.bidCount} BIDS
+                      </span>
+                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">{liveAuction.itemName}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right">
+                      <span className="label-caps block" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                        {liveAuction.highestBidderId
+                          ? `Lead: ${liveAuction.highestBidderName}${liveAuction.highestBidderSection ? ` (${liveAuction.highestBidderSection})` : ""}`
+                          : "Starting Bid"}
+                      </span>
+                      <span className="font-mono font-bold text-2xl sm:text-3xl leading-none" style={{ color: "var(--coin)" }}>
+                        {liveAuction.currentBid.toLocaleString()} tix
+                      </span>
+                    </div>
+                    <span
+                      className="font-mono font-bold text-xl px-3 py-1.5 rounded-lg"
+                      style={{
+                        background: "#0a0b10",
+                        color: secsLeft <= 15 ? "var(--err)" : "var(--primary)",
+                        border: "1px solid rgba(255,255,255,0.16)",
+                      }}
+                    >
+                      {secsLeft}s
+                    </span>
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            if (current === "flashEvent" && eventBanner?.flashLabel) {
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(255, 0, 127, 0.16), rgba(255, 184, 0, 0.1))",
+                    borderColor: "var(--secondary)",
+                    boxShadow: "0 0 30px -8px rgba(255, 0, 127, 0.55)",
+                  }}
+                >
+                  <div className="min-w-0">
+                    <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "10px" }}>
+                      ⚡ Flash Event Active
+                    </span>
+                    <p className="font-arcade text-xl sm:text-2xl text-white truncate">{eventBanner.flashLabel}</p>
+                  </div>
+                  <div className="flex items-center shrink-0">
+                    <div
+                      className="font-mono font-bold text-3xl sm:text-4xl leading-none"
+                      style={{ color: flashRemainingSec <= 60 ? "var(--err)" : "var(--secondary)" }}
+                    >
+                      {Math.floor(flashRemainingSec / 60)}:{String(flashRemainingSec % 60).padStart(2, "0")}
+                    </div>
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            if (current === "flashBounty" && flashBounty) {
+              const secsLeft = Math.max(0, Math.floor((new Date(flashBounty.endsAtIso).getTime() - nowMs) / 1000));
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(57, 255, 20, 0.08))",
+                    borderColor: "var(--primary)",
+                    boxShadow: "0 0 28px -8px rgba(0, 240, 255, 0.5)",
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="text-3xl shrink-0">⚡</span>
+                    <div className="min-w-0">
+                      <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "10px" }}>
+                        FLASH BOUNTY · {flashBounty.remainingClaims} CLAIM{flashBounty.remainingClaims === 1 ? "" : "S"} LEFT
+                      </span>
+                      <p className="font-arcade text-lg sm:text-xl text-white truncate">
+                        Win at <span style={{ color: "var(--primary)" }}>{flashBounty.gameName}</span> for{" "}
+                        <span style={{ color: "var(--coin)" }}>
+                          +{flashBounty.bonusTickets} tix &amp; +{flashBounty.bonusCoins} coins
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center shrink-0">
+                    <span className="font-mono font-bold text-xl" style={{ color: "var(--primary)" }}>
+                      {secsLeft}s
+                    </span>
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                style={{
+                  background: "linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(0, 240, 255, 0.06))",
+                  borderColor: "var(--primary)",
+                  boxShadow: "0 0 28px -8px rgba(0, 240, 255, 0.45)",
+                }}
+              >
+                <div className="min-w-0">
+                  <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "10px" }}>
+                    🧠 Challenge of the Hour
+                  </span>
+                  {eventBanner?.triviaQuestion && (
+                    <p className="font-arcade text-lg sm:text-xl text-white truncate">{eventBanner.triviaQuestion}</p>
+                  )}
+                  {eventBanner?.triviaHint && (
+                    <p className="font-mono text-xs truncate" style={{ color: "var(--coin)" }}>{eventBanner.triviaHint}</p>
+                  )}
+                </div>
+                <div className="flex items-center shrink-0">
+                  {eventBanner?.triviaWinnerName && (
+                    <div
+                      className="rounded-lg px-3 py-1.5 border flex items-center gap-2 shrink-0"
+                      style={{ background: "rgba(57,255,20,0.14)", borderColor: "var(--ok)" }}
+                    >
+                      <span className="font-arcade text-sm text-white">🎉 {eventBanner.triviaWinnerName}</span>
+                      {eventBanner.triviaWinnerReward && (
+                        <span className="font-mono text-xs font-bold" style={{ color: "var(--coin)" }}>
+                          {eventBanner.triviaWinnerReward}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {dots}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* ── Compact Meta Strip: Community Goal + Record To Beat + Rivalry ── */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 shrink-0">

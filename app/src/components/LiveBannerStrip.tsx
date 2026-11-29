@@ -10,7 +10,7 @@ const ACCENT_MAP: Record<BannerAccent, { color: string; bg: string; border: stri
   ok: { color: "var(--ok)", bg: "rgba(34, 197, 94, 0.08)", border: "rgba(34, 197, 94, 0.35)" },
 };
 
-export default function LiveBannerStrip() {
+export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) {
   const [banner, setBanner] = useState<EventBanner | null>(null);
 
   useEffect(() => {
@@ -28,37 +28,38 @@ export default function LiveBannerStrip() {
 
   return (
     <div
-      className="rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2 border animate-panel-in"
+      className={`${grand ? "rounded-xl px-5 py-2.5 border-2" : "rounded-lg px-4 py-3 border"} flex flex-wrap items-center justify-between gap-2 animate-panel-in shrink-0`}
       style={{
         background: theme.bg,
         borderColor: theme.border,
+        ...(grand ? { boxShadow: `0 0 28px -8px ${theme.color}` } : {}),
       }}
       role="status"
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-3 min-w-0">
         <span
-          className="w-2 h-2 rounded-full animate-pulse shrink-0"
+          className={`${grand ? "w-2.5 h-2.5" : "w-2 h-2"} rounded-full animate-pulse shrink-0`}
           style={{ background: theme.color }}
           aria-hidden
         />
         {hasMultiplier && (
           <span
-            className="label-caps px-2 py-0.5 rounded shrink-0"
+            className={`label-caps px-2.5 py-0.5 rounded shrink-0 ${grand ? "text-xs" : ""}`}
             style={{
-              background: "rgba(251, 113, 133, 0.16)",
+              background: "rgba(251, 113, 133, 0.18)",
               color: "var(--secondary)",
-              border: "1px solid rgba(251, 113, 133, 0.4)",
+              border: "1px solid rgba(251, 113, 133, 0.5)",
             }}
           >
-            {mult}× TICKETS
+            ⚡ {mult}× TICKETS
           </span>
         )}
-        <span className="font-arcade text-sm sm:text-base text-white truncate">
+        <span className={`font-arcade text-white truncate ${grand ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}>
           {hasBanner ? banner.title : `HAPPY HOUR: ${mult}× Tickets on All Booths`}
         </span>
       </div>
       {(hasBanner ? banner.subtitle : "Boosted ticket payouts active") && (
-        <span className="font-mono text-xs font-medium" style={{ color: theme.color }}>
+        <span className={`font-mono font-semibold ${grand ? "text-xs sm:text-sm" : "text-xs"}`} style={{ color: theme.color }}>
           {hasBanner ? banner.subtitle : "Boosted ticket payouts active"}
         </span>
       )}
