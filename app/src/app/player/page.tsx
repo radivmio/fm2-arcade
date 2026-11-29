@@ -123,7 +123,7 @@ function QuestsPanel({
           return (
             <div
               key={q.id}
-              className={`${compact ? "p-2 gap-1" : "p-2.5 gap-1.5"} rounded-lg flex flex-col border`}
+              className={`${compact ? "p-2 gap-1" : "p-2.5 gap-1.5"} rounded-lg flex flex-col border min-w-0`}
               style={{
                 background: ready ? "rgba(57, 255, 20, 0.08)" : "rgba(255,255,255,0.03)",
                 borderColor: ready
@@ -207,7 +207,7 @@ export default function PlayerPage() {
   const kioskListRef = useRef<HTMLUListElement | null>(null);
 
   useEffect(() => {
-    const unsub = subscribeLeaderboard(setAllCards, 200);
+    const unsub = subscribeLeaderboard(setAllCards, 2000);
     return () => unsub();
   }, []);
 
@@ -443,24 +443,24 @@ export default function PlayerPage() {
           {!kioskMode ? (
             <Link
               href="/"
-              className="btn btn-secondary text-xs px-3.5"
+              className="btn btn-secondary text-xs px-3.5 shrink-0"
               style={{ minHeight: "36px" }}
               id="player-back"
             >
               ← Hub
             </Link>
           ) : (
-            <span className="label-caps px-2.5 py-1 rounded border" style={{ background: "var(--surface)", color: "var(--primary)", borderColor: "var(--border)" }}>
+            <span className="label-caps px-2.5 py-1 rounded border shrink-0" style={{ background: "var(--surface)", color: "var(--primary)", borderColor: "var(--border)" }}>
               Self-Check Kiosk
             </span>
           )}
-          <span className="font-arcade text-sm sm:text-base text-white">
+          <span className="font-arcade text-sm sm:text-base text-white min-w-0 truncate">
             Player <span style={{ color: "var(--primary)" }}>{kioskMode ? "Stats TV" : "Profile"}</span>
           </span>
           <button
             type="button"
             onClick={toggleKioskMode}
-            className={`btn text-xs px-3 ${kioskMode ? "btn-primary" : "btn-secondary"}`}
+            className={`btn text-xs px-3 shrink-0 ${kioskMode ? "btn-primary" : "btn-secondary"}`}
             style={{ minHeight: "36px" }}
             title="Toggle always-on Player Stats Kiosk TV Mode (auto-clears after 5s)"
           >
@@ -470,9 +470,9 @@ export default function PlayerPage() {
       </header>
 
       {kioskMode ? (
-        <main className="flex-1 min-h-0 flex flex-row items-center justify-center gap-5 lg:gap-10 px-4 sm:px-8 lg:px-12 py-3 w-full overflow-hidden animate-panel-in">
+        <main className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-4 md:gap-5 lg:gap-10 px-4 sm:px-8 lg:px-12 py-3 w-full overflow-hidden animate-panel-in">
           {/* LEFT: Always-On Square Camera Station */}
-          <div className="w-[38%] max-w-[400px] flex flex-col items-center justify-center shrink-0 gap-2">
+          <div className="w-full max-w-[260px] md:w-[38%] md:max-w-[400px] flex flex-col items-center justify-center shrink-0 gap-2">
             <QrCameraScanner
               isOpen={true}
               inline={true}
@@ -510,7 +510,7 @@ export default function PlayerPage() {
                       </h2>
                       {card.section && (
                         <span
-                          className="px-2 py-0.5 rounded text-[11px] font-bold"
+                          className="px-2 py-0.5 rounded text-[11px] font-bold max-w-full truncate"
                           style={{
                             background: "rgba(0, 240, 255, 0.14)",
                             border: "1px solid rgba(0, 240, 255, 0.4)",
@@ -562,25 +562,25 @@ export default function PlayerPage() {
                     {/* Big Coins & Tickets */}
                     <div className="grid grid-cols-2 gap-3">
                       <div
-                        className="p-3 sm:p-4 rounded-xl flex flex-col gap-0.5"
+                        className="p-3 sm:p-4 rounded-xl flex flex-col gap-0.5 min-w-0 overflow-hidden"
                         style={{ background: "#0a0b10", border: "1px solid rgba(255, 184, 0, 0.45)" }}
                       >
                         <span className="label-caps" style={{ color: "var(--muted)", fontSize: "9px" }}>
                           Coins
                         </span>
-                        <span className="font-mono font-bold text-3xl sm:text-4xl glow-coin leading-none" style={{ color: "var(--coin)" }}>
-                          {card.coins}
+                        <span className="font-mono font-bold text-2xl sm:text-3xl lg:text-4xl glow-coin leading-none truncate" style={{ color: "var(--coin)" }}>
+                          {card.coins.toLocaleString()}
                         </span>
                       </div>
                       <div
-                        className="p-3 sm:p-4 rounded-xl flex flex-col gap-0.5"
+                        className="p-3 sm:p-4 rounded-xl flex flex-col gap-0.5 min-w-0 overflow-hidden"
                         style={{ background: "#0a0b10", border: "1px solid rgba(255, 0, 127, 0.45)" }}
                       >
                         <span className="label-caps" style={{ color: "var(--muted)", fontSize: "9px" }}>
                           Tickets
                         </span>
-                        <span className="font-mono font-bold text-3xl sm:text-4xl glow-ticket leading-none" style={{ color: "var(--secondary)" }}>
-                          {card.tickets}
+                        <span className="font-mono font-bold text-2xl sm:text-3xl lg:text-4xl glow-ticket leading-none truncate" style={{ color: "var(--secondary)" }}>
+                          {card.tickets.toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -695,7 +695,7 @@ export default function PlayerPage() {
                     })()}
                   </div>
                 ) : kioskTab === "quests" ? (
-                  <div className="min-h-0 overflow-hidden">
+                  <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                     <QuestsPanel card={card} onCardUpdated={setCard} compact />
                   </div>
                 ) : kioskTab === "passport" ? (
@@ -705,10 +705,10 @@ export default function PlayerPage() {
                     const collectedSet = new Set(passport.collectedIds);
                     return (
                       <div
-                        className="p-3 rounded-xl flex flex-col gap-2 min-h-0 overflow-hidden"
+                        className="p-3 rounded-xl flex flex-col gap-2 min-h-0 flex-1 overflow-hidden"
                         style={{ background: "#0a0b10", border: "1px solid rgba(0, 240, 255, 0.25)" }}
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between shrink-0">
                           <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
                             🎓 Math Passport Stamps
                           </span>
@@ -716,13 +716,13 @@ export default function PlayerPage() {
                             {passport.collectedCount} / {passport.totalCount} Collected
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-1.5 overflow-y-auto min-h-0 pr-1">
                           {PASSPORT_STAMPS.map((stamp) => {
                             const has = collectedSet.has(stamp.id);
                             return (
                               <div
                                 key={stamp.id}
-                                className="p-2 rounded-lg flex items-center gap-2"
+                                className="p-2 rounded-lg flex items-center gap-2 min-w-0"
                                 style={{
                                   background: has ? "rgba(57, 255, 20, 0.08)" : "rgba(255, 255, 255, 0.02)",
                                   border: `1px solid ${has ? "rgba(57, 255, 20, 0.4)" : "rgba(255, 255, 255, 0.06)"}`,
@@ -746,10 +746,10 @@ export default function PlayerPage() {
                 ) : (
                   /* Recent Activity Tab */
                   <div
-                    className="p-3.5 rounded-xl flex flex-col gap-2 min-h-0 overflow-hidden"
+                    className="p-3.5 rounded-xl flex flex-col gap-2 min-h-0 flex-1 overflow-hidden"
                     style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between shrink-0">
                       <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
                         Recent Activity
                       </span>
@@ -762,8 +762,8 @@ export default function PlayerPage() {
                         No activity recorded yet.
                       </p>
                     ) : (
-                      <ul ref={kioskListRef} className="flex flex-col gap-1.5">
-                        {(card.recentLogs ?? []).slice(0, 8).map((log) => (
+                      <ul ref={kioskListRef} className="flex flex-col gap-1.5 overflow-y-auto min-h-0 pr-1">
+                        {(card.recentLogs ?? []).slice(0, 12).map((log) => (
                           <li key={log.id} className="flex items-center justify-between text-xs border-b pb-1" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
                             <span className="text-white font-medium truncate">{log.label}</span>
                             <span
@@ -948,7 +948,7 @@ export default function PlayerPage() {
                 {/* Segmented Balance Capsules */}
                 <div className="grid grid-cols-2 gap-3 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
                   <div
-                    className="p-3.5 rounded-lg flex flex-col gap-1 border"
+                    className="p-3.5 rounded-lg flex flex-col gap-1 border min-w-0 overflow-hidden"
                     style={{
                       background: "var(--bg)",
                       borderColor: "var(--border)",
@@ -958,15 +958,15 @@ export default function PlayerPage() {
                       Coins
                     </span>
                     <span
-                      className="font-mono font-bold text-3xl leading-none"
+                      className="font-mono font-bold text-2xl sm:text-3xl leading-none truncate"
                       style={{ color: "var(--coin)" }}
                     >
-                      {card.coins}
+                      {card.coins.toLocaleString()}
                     </span>
                   </div>
 
                   <div
-                    className="p-3.5 rounded-lg flex flex-col gap-1 border"
+                    className="p-3.5 rounded-lg flex flex-col gap-1 border min-w-0 overflow-hidden"
                     style={{
                       background: "var(--bg)",
                       borderColor: "var(--border)",
@@ -976,10 +976,10 @@ export default function PlayerPage() {
                       Tickets
                     </span>
                     <span
-                      className="font-mono font-bold text-3xl leading-none"
+                      className="font-mono font-bold text-2xl sm:text-3xl leading-none truncate"
                       style={{ color: "var(--secondary)" }}
                     >
-                      {card.tickets}
+                      {card.tickets.toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -1019,7 +1019,7 @@ export default function PlayerPage() {
               <BadgesPanel card={card} />
               <QuestsPanel card={card} onCardUpdated={setCard} />
               <div
-                className="inline-flex rounded-xl p-1 gap-1 w-fit"
+                className="inline-flex rounded-xl p-1 gap-1 w-fit max-w-full overflow-x-auto"
                 style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
               >
                 <button

@@ -28,7 +28,7 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
 
   return (
     <div
-      className={`${grand ? "rounded-xl px-5 py-2.5 border-2" : "rounded-lg px-4 py-3 border"} flex flex-wrap items-center justify-between gap-2 animate-panel-in shrink-0`}
+      className={`${grand ? "rounded-xl px-5 py-2.5 border-2 flex-nowrap" : "rounded-lg px-4 py-3 border flex-wrap"} flex items-center justify-between gap-2 animate-panel-in shrink-0 min-w-0`}
       style={{
         background: theme.bg,
         borderColor: theme.border,
@@ -36,7 +36,7 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
       }}
       role="status"
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
         <span
           className={`${grand ? "w-2.5 h-2.5" : "w-2 h-2"} rounded-full animate-pulse shrink-0`}
           style={{ background: theme.color }}
@@ -54,12 +54,12 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
             ⚡ {mult}× TICKETS
           </span>
         )}
-        <span className={`font-arcade text-white truncate ${grand ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}>
+        <span className={`font-arcade text-white truncate min-w-0 ${grand ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}>
           {hasBanner ? banner.title : `HAPPY HOUR: ${mult}× Tickets on All Booths`}
         </span>
       </div>
       {(hasBanner ? banner.subtitle : "Boosted ticket payouts active") && (
-        <span className={`font-mono font-semibold ${grand ? "text-xs sm:text-sm" : "text-xs"}`} style={{ color: theme.color }}>
+        <span className={`font-mono font-semibold truncate max-w-[40%] shrink-0 ${grand ? "text-xs sm:text-sm" : "text-xs"}`} style={{ color: theme.color }}>
           {hasBanner ? banner.subtitle : "Boosted ticket payouts active"}
         </span>
       )}

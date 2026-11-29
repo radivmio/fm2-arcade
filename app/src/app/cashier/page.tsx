@@ -285,7 +285,7 @@ export default function CashierPage() {
             >
               ← Hub
             </Link>
-            <span className="font-arcade text-sm sm:text-base text-white">
+            <span className="font-arcade text-sm sm:text-base text-white min-w-0 truncate">
               Cashier <span style={{ color: "var(--coin)" }}>Terminal</span>
             </span>
             {step !== "scan" ? (
@@ -607,11 +607,11 @@ export default function CashierPage() {
                       ✕ Clear Card
                     </button>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap mt-1">
-                    <p className="font-arcade text-2xl text-white">{card.name}</p>
+                  <div className="flex items-center gap-2 flex-wrap mt-1 min-w-0">
+                    <p className="font-arcade text-2xl text-white min-w-0 break-words max-w-full">{card.name}</p>
                     {card.section && (
                       <span
-                        className="px-2 py-0.5 rounded text-[11px] font-bold"
+                        className="px-2 py-0.5 rounded text-[11px] font-bold max-w-full truncate"
                         style={{
                           background: "rgba(0, 240, 255, 0.14)",
                           border: "1px solid rgba(0, 240, 255, 0.4)",
@@ -625,7 +625,7 @@ export default function CashierPage() {
                   <p className="text-xs font-mono mt-0.5" style={{ color: "var(--dim)" }}>
                     ID #{cardId.slice(0, 8).toUpperCase()}
                   </p>
-                  <div className="flex gap-1.5 mt-2">
+                  <div className="flex flex-wrap gap-1.5 mt-2">
                     {sectionsList.length > 0 && (
                       <select
                         aria-label="Select section"
@@ -965,11 +965,11 @@ export default function CashierPage() {
               ) : (
                 <ul className="divide-y max-h-60 overflow-y-auto" style={{ borderColor: "rgba(255, 255, 255, 0.06)" }}>
                   {rechargeLog.map((entry, idx) => (
-                    <li key={idx} className="py-2.5 flex items-center justify-between text-xs">
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-white">{entry.name}</span>
-                          <span className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                    <li key={idx} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-white truncate">{entry.name}</span>
+                          <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim)" }}>
                             #{entry.cardId.slice(0, 8).toUpperCase()}
                           </span>
                         </div>
@@ -978,7 +978,7 @@ export default function CashierPage() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3 font-mono">
+                      <div className="flex items-center gap-3 font-mono shrink-0">
                         <span className="font-bold" style={{ color: "var(--ok)" }}>
                           ₱{entry.pesos}
                         </span>

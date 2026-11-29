@@ -118,6 +118,8 @@ export default function AdminPage() {
 
   const [flashBountyState, setFlashBountyState] = useState<FlashBounty | null>(null);
   const [bountyGameId, setBountyGameId] = useState("any");
+  const [cardPage, setCardPage] = useState(1);
+  const CARDS_PER_PAGE = 50;
   const [bountyTickets, setBountyTickets] = useState("75");
   const [bountyCoins, setBountyCoins] = useState("20");
   const [bountyClaims, setBountyClaims] = useState("5");
@@ -546,7 +548,8 @@ export default function AdminPage() {
       if (!q) return true;
       const matchName = c.name?.toLowerCase().includes(q) ?? false;
       const matchId = c.id.toLowerCase().includes(q);
-      return matchName || matchId;
+      const matchSection = c.section?.toLowerCase().includes(q) ?? false;
+      return matchName || matchId || matchSection;
     });
 
     res = [...res].sort((a, b) => {
@@ -568,6 +571,13 @@ export default function AdminPage() {
 
     return res;
   }, [cards, search, sortBy]);
+
+  const totalCardPages = Math.max(1, Math.ceil(filteredCards.length / CARDS_PER_PAGE));
+  const safeCardPage = Math.min(cardPage, totalCardPages);
+  const paginatedCards = useMemo(() => {
+    const start = (safeCardPage - 1) * CARDS_PER_PAGE;
+    return filteredCards.slice(start, start + CARDS_PER_PAGE);
+  }, [filteredCards, safeCardPage]);
 
   async function handleToggleFreeze(c: ArcadeCard) {
     const isFreezing = !c.frozen;
@@ -736,11 +746,11 @@ export default function AdminPage() {
           >
             ← Hub
           </Link>
-          <span className="font-arcade text-sm sm:text-base text-white">
+          <span className="font-arcade text-sm sm:text-base text-white min-w-0 truncate">
             Admin <span style={{ color: "var(--purple)" }}>Console</span>
           </span>
           <span
-            className="label-caps px-2.5 py-1 rounded"
+            className="label-caps px-2.5 py-1 rounded shrink-0"
             style={{
               background: "rgba(157, 0, 255, 0.14)",
               color: "#c97aff",
@@ -910,7 +920,7 @@ export default function AdminPage() {
                   No promo codes created yet. Create one above whenever you need it.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto max-h-72 overflow-y-auto">
                   <table className="w-full text-left text-xs sm:text-sm border-collapse">
                     <thead>
                       <tr className="border-b" style={{ borderColor: "rgba(255,255,255,0.08)", color: "var(--muted)" }}>
@@ -925,8 +935,8 @@ export default function AdminPage() {
                     <tbody>
                       {promos.map((p) => (
                         <tr key={p.code} className="border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                          <td className="py-2.5 pr-4 font-mono font-bold text-white">{p.code}</td>
-                          <td className="py-2.5 pr-4" style={{ color: "var(--muted)" }}>{p.label}</td>
+                          <td className="py-2.5 pr-4 font-mono font-bold text-white whitespace-nowrap">{p.code}</td>
+                          <td className="py-2.5 pr-4 max-w-[180px] truncate" style={{ color: "var(--muted)" }} title={p.label}>{p.label}</td>
                           <td className="py-2.5 pr-4 font-mono font-bold" style={{ color: p.currency === "coins" ? "var(--coin)" : "var(--secondary)" }}>
                             +{p.amount} {p.currency}
                           </td>
@@ -1401,12 +1411,12 @@ export default function AdminPage() {
                   className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3 border"
                   style={{ background: "var(--bg)", borderColor: "var(--coin)" }}
                 >
-                  <div>
+                  <div className="min-w-0">
                     <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
                       Current TV Spotlight Winner
                     </span>
-                    <p className="font-arcade text-xl text-white">{luckyDrawState.winnerName}</p>
-                    <p className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                    <p className="font-arcade text-xl text-white truncate">{luckyDrawState.winnerName}</p>
+                    <p className="font-mono text-xs truncate" style={{ color: "var(--muted)" }}>
                       #{luckyDrawState.winnerId.slice(0, 8).toUpperCase()} · {luckyDrawState.prizeNote}
                     </p>
                   </div>
@@ -1554,20 +1564,20 @@ export default function AdminPage() {
                     🎉 Award Trivia Winner (Instant Drop + Jumbotron Spotlight)
                   </span>
                   {eventBannerState?.triviaWinnerName && (
-                    <span className="font-mono text-xs" style={{ color: "var(--coin)" }}>
+                    <span className="font-mono text-xs truncate max-w-full" style={{ color: "var(--coin)" }}>
                       Last Winner: {eventBannerState.triviaWinnerName} ({eventBannerState.triviaWinnerReward})
                     </span>
                   )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
-                  <div className="sm:col-span-2 flex flex-col gap-1">
+                  <div className="sm:col-span-2 flex flex-col gap-1 min-w-0">
                     <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
                       Select Player
                     </label>
                     <select
                       value={triviaWinnerId}
                       onChange={(e) => setTriviaWinnerId(e.target.value)}
-                      className="px-3 py-2 text-xs rounded-lg border"
+                      className="w-full min-w-0 px-3 py-2 text-xs rounded-lg border"
                       style={{ background: "var(--bg)", borderColor: "var(--border)", color: "var(--text)" }}
                     >
                       <option value="">Choose registered player…</option>
@@ -1626,7 +1636,7 @@ export default function AdminPage() {
                 </div>
                 {auctionState?.active && !auctionState.settled && (
                   <span
-                    className="px-2.5 py-1 rounded text-xs font-mono font-bold"
+                    className="px-2.5 py-1 rounded text-xs font-mono font-bold max-w-full truncate"
                     style={{ background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.4)" }}
                   >
                     LIVE · {auctionState.currentBid} tix {auctionState.highestBidderName ? `(${auctionState.highestBidderName})` : "(no bids)"}
@@ -2111,7 +2121,7 @@ export default function AdminPage() {
 
         {/* Desktop Table View (md+) */}
         {!loading && filteredCards.length > 0 && (
-          <div className="hidden md:block card overflow-hidden">
+          <div className="hidden md:block card overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr
@@ -2128,7 +2138,7 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredCards.map((c, idx) => {
+                {paginatedCards.map((c, idx) => {
                   const lastLog = c.recentLogs?.[0];
                   return (
                     <tr
@@ -2182,9 +2192,19 @@ export default function AdminPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-semibold">
+                      <td className="px-4 py-3 font-semibold max-w-[200px]">
                         {c.name ? (
-                          <span className="text-white">{c.name}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-white truncate" title={c.name}>{c.name}</span>
+                            {c.section && (
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0"
+                                style={{ background: "rgba(0,240,255,0.1)", color: "var(--primary)" }}
+                              >
+                                {c.section}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <span style={{ color: "var(--dim)" }} className="italic font-normal">
                             (Unregistered)
@@ -2233,7 +2253,7 @@ export default function AdminPage() {
         {/* Mobile Stacked Card View (<md) */}
         {!loading && filteredCards.length > 0 && (
           <div className="md:hidden flex flex-col gap-3">
-            {filteredCards.map((c) => {
+            {paginatedCards.map((c) => {
               const lastLog = c.recentLogs?.[0];
               return (
                 <div
@@ -2281,7 +2301,7 @@ export default function AdminPage() {
                   </div>
 
                   <div
-                    className="flex items-center justify-between border-t pt-2.5"
+                    className="flex items-center justify-between gap-2 flex-wrap border-t pt-2.5"
                     style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}
                   >
                     <div className="flex gap-4">
@@ -2302,6 +2322,40 @@ export default function AdminPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Pagination Controls */}
+        {!loading && filteredCards.length > CARDS_PER_PAGE && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+              Showing {((safeCardPage - 1) * CARDS_PER_PAGE + 1).toLocaleString()}–
+              {Math.min(safeCardPage * CARDS_PER_PAGE, filteredCards.length).toLocaleString()} of{" "}
+              {filteredCards.length.toLocaleString()} cards
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCardPage((p) => Math.max(1, p - 1))}
+                disabled={safeCardPage <= 1}
+                className="btn btn-secondary text-xs px-3 py-1"
+                style={{ minHeight: "34px" }}
+              >
+                ← Prev
+              </button>
+              <span className="font-mono text-xs text-white">
+                Page {safeCardPage} / {totalCardPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCardPage((p) => Math.min(totalCardPages, p + 1))}
+                disabled={safeCardPage >= totalCardPages}
+                className="btn btn-secondary text-xs px-3 py-1"
+                style={{ minHeight: "34px" }}
+              >
+                Next →
+              </button>
+            </div>
           </div>
         )}
 

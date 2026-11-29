@@ -752,8 +752,8 @@ export default function BoothPage() {
                 aria-hidden
               />
               <div className="p-4 sm:p-5 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h1 className="font-arcade text-lg sm:text-xl text-white">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <h1 className="font-arcade text-lg sm:text-xl text-white min-w-0 truncate">
                     {game.label}
                   </h1>
                   <span
@@ -888,7 +888,7 @@ export default function BoothPage() {
                   <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
                     Jumbotron Line Status
                   </span>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {([
                       { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(57,255,20,0.16)", border: "rgba(57,255,20,0.45)" },
                       { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin)", bg: "rgba(255,184,0,0.16)", border: "rgba(255,184,0,0.45)" },
@@ -920,7 +920,7 @@ export default function BoothPage() {
                   <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
                     Queue Wait
                   </span>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {([
                       { id: "empty" as BoothQueue, label: "✨ No Line", color: "var(--ok)", bg: "rgba(57,255,20,0.14)", border: "rgba(57,255,20,0.4)" },
                       { id: "short" as BoothQueue, label: "👥 Short", color: "var(--coin)", bg: "rgba(255,184,0,0.14)", border: "rgba(255,184,0,0.4)" },
@@ -1165,12 +1165,12 @@ export default function BoothPage() {
               onChange={(e) => setCardId(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleLookup()}
               placeholder="Card ID / Scan result"
-              className="flex-1"
+              className="flex-1 min-w-0"
             />
             <button
               onClick={() => handleLookup()}
               disabled={loading || !cardId.trim()}
-              className="btn btn-secondary px-4 text-sm font-semibold"
+              className="btn btn-secondary px-4 text-sm font-semibold shrink-0"
             >
               Look Up
             </button>
@@ -1408,13 +1408,13 @@ export default function BoothPage() {
           <section className="card-elevated p-4 flex flex-col gap-3 mt-auto">
             {/* Active Play Banner */}
             <div
-              className="p-3 rounded-lg flex items-center justify-between"
+              className="p-3 rounded-lg flex flex-wrap items-center justify-between gap-2"
               style={{ background: "rgba(0,240,255,0.08)", border: "1px solid var(--primary)" }}
             >
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse" />
-                <div>
-                  <p className="text-xs font-bold" style={{ color: "var(--text)" }}>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate" style={{ color: "var(--text)" }}>
                     Play In Progress: {game.label}
                   </p>
                   <p className="text-xs font-mono" style={{ color: "var(--coin)" }}>
@@ -1427,7 +1427,7 @@ export default function BoothPage() {
                 id="booth-cancel-play-btn"
                 onClick={handleRefundAndBack}
                 disabled={loading}
-                className="text-xs px-2.5 py-1 rounded font-semibold transition-all"
+                className="text-xs px-2.5 py-1 rounded font-semibold transition-all shrink-0"
                 style={{
                   background: "rgba(255,77,77,0.15)",
                   border: "1px solid var(--err)",
@@ -1597,7 +1597,7 @@ export default function BoothPage() {
                       placeholder="e.g. 2.5"
                       value={customMultiplier}
                       onChange={(e) => setCustomMultiplier(e.target.value)}
-                      className="flex-1 rounded px-3 py-2 text-sm outline-none font-mono"
+                      className="flex-1 min-w-0 rounded px-3 py-2 text-sm outline-none font-mono"
                       style={{
                         background: "#0a0b10",
                         border: "1px solid var(--ok)",
@@ -1778,7 +1778,7 @@ export default function BoothPage() {
                   {chargedBet ?? 0} coins
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span style={{ color: "var(--muted)" }}>Player remaining balance:</span>
                 <div className="flex items-center gap-3 font-mono font-bold">
                   <span style={{ color: "var(--coin)" }}>{card.coins} coins</span>
@@ -1995,8 +1995,8 @@ export default function BoothPage() {
             {/* STEP 2: Outcome Awarding Mode */}
             {groupStep === "outcome" && (
               <div className="flex flex-col gap-4 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
                     <h3 className="font-bold text-sm" style={{ color: "var(--text)" }}>Distribute Round Payouts</h3>
                     <p className="text-xs" style={{ color: "var(--muted)" }}>
                       Assign places or multipliers to each player based on game results.
@@ -2006,7 +2006,7 @@ export default function BoothPage() {
                     type="button"
                     onClick={handleGroupRefundAll}
                     disabled={loading}
-                    className="text-xs font-bold px-2 py-1 rounded"
+                    className="text-xs font-bold px-2 py-1 rounded shrink-0"
                     style={{ background: "rgba(255, 68, 68, 0.15)", color: "var(--err)", border: "1px solid var(--err)" }}
                   >
                     ↩ Refund All
@@ -2014,7 +2014,7 @@ export default function BoothPage() {
                 </div>
 
                 {/* Per-Player Payout Selector */}
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2.5 max-h-80 overflow-y-auto pr-1">
                   {groupPlayers.map((p) => {
                     const wager = groupChargedCost ?? (parseInt(bet, 10) || game.cost);
                     const awarded = p.awardedTickets !== undefined;
@@ -2028,14 +2028,14 @@ export default function BoothPage() {
                           border: `1px solid ${awarded ? "rgba(57,255,20,0.4)" : "rgba(255,255,255,0.08)"}`,
                         }}
                       >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm" style={{ color: "var(--text)" }}>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <span className="font-bold text-sm truncate" style={{ color: "var(--text)" }}>
                               {p.card.name || "Player"}
                             </span>
                             {awarded && (
                               <span
-                                className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded"
+                                className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded shrink-0"
                                 style={{ background: "var(--ok)", color: "#0a0b10" }}
                               >
                                 ✓ {p.awardedLabel} (+{p.awardedTickets} tix)

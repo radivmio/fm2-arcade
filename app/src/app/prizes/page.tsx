@@ -295,14 +295,14 @@ export default function PrizesPage() {
           >
             ← Hub
           </Link>
-          <span className="font-arcade text-sm sm:text-base text-white">
+          <span className="font-arcade text-sm sm:text-base text-white min-w-0 truncate">
             Prize <span style={{ color: "var(--secondary)" }}>Counter</span>
           </span>
           <button
             type="button"
             onClick={handleResetAllStock}
             disabled={loading}
-            className="label-caps px-2.5 py-1.5 rounded transition-all hover:opacity-85 active:scale-95 cursor-pointer"
+            className="label-caps px-2.5 py-1.5 rounded transition-all hover:opacity-85 active:scale-95 cursor-pointer shrink-0"
             style={{
               fontSize: "9px",
               background: "rgba(255, 77, 109, 0.12)",
@@ -429,14 +429,14 @@ export default function PrizesPage() {
 
           {card && (
             <div
-              className="p-4 rounded-lg flex items-center justify-between gap-3 animate-panel-in"
+              className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3 animate-panel-in"
               style={{
                 background: "#0a0b10",
                 border: "1px solid rgba(255, 0, 127, 0.4)",
                 boxShadow: "0 0 20px -6px rgba(255, 0, 127, 0.35)",
               }}
             >
-              <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="flex flex-col gap-0.5 min-w-0 flex-1">
                 <span className="font-arcade text-lg text-white truncate">
                   {card.name || "Player Card"}
                 </span>
@@ -521,9 +521,9 @@ export default function PrizesPage() {
                         <h3 className="font-arcade text-lg text-white leading-tight">{auction.itemName}</h3>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className="label-caps block" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    <div className="flex items-center gap-3 min-w-0 max-w-full">
+                      <div className="text-right min-w-0">
+                        <span className="label-caps block truncate max-w-[200px]" style={{ fontSize: "9px", color: "var(--muted)" }}>
                           {auction.highestBidderId ? `Lead: ${auction.highestBidderName}` : "Starting Bid"}
                         </span>
                         <span className="font-mono font-bold text-xl" style={{ color: "var(--coin)" }}>

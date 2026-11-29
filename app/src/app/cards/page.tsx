@@ -358,7 +358,7 @@ export default function CardsPage() {
                 Enable <strong className="text-white">Background graphics</strong> in the print dialog for dark obsidian card backgrounds.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 max-h-[70vh] overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
               {cards.map((card, i) => (
                 <CardPreview
                   key={card.id}
@@ -408,8 +408,8 @@ function CardPreview({
       <div className="h-2 crt-scanlines shrink-0" style={{ backgroundColor: accent }} aria-hidden />
 
       {/* Body */}
-      <div className="flex flex-1 items-center gap-4 px-4 py-2.5">
-        <div className="flex flex-col gap-0.5 flex-1">
+      <div className="flex flex-1 items-center gap-4 px-4 py-2.5 min-w-0">
+        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
           <p className="font-arcade text-sm text-white leading-tight">PROBABILITY</p>
           <p
             className="font-arcade text-sm leading-tight"
