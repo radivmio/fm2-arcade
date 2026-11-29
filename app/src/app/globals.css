@@ -433,3 +433,38 @@ textarea:focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ─── Mobile Touch & Viewport Optimization ────────────────────── */
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .btn {
+    min-height: 44px;
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}

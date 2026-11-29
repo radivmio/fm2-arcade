@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
+import { playErrorSound, playMinorWinSound, playTapSound } from "@/lib/audio";
 import {
   MASTER_STORAGE_KEY,
   SCREEN_AUTH_CONFIG,
@@ -78,80 +79,16 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
     return () => clearTimeout(timer);
   }, [cooldownSeconds]);
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function getAudioCtx(): AudioContext | null {
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
-        audioCtxRef.current = new AudioCtx();
-      }
-      if (audioCtxRef.current.state === "suspended") {
-        void audioCtxRef.current.resume().catch(() => {});
-      }
-      return audioCtxRef.current;
-    } catch {
-      return null;
-    }
-  }
 
   useEffect(() => () => {
     if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
-    if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
-      void audioCtxRef.current.close().catch(() => {});
-    }
   }, []);
-
-  function playKeyClick() {
-    try {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(480, ctx.currentTime);
-      gain.gain.setValueAtTime(0.06, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.045);
-    } catch {
-      // Audio might be restricted
-    }
-  }
-
-  function playUnlockChime() {
-    try {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(523.25, now);
-      osc.frequency.setValueAtTime(659.25, now + 0.07);
-      osc.frequency.setValueAtTime(783.99, now + 0.14);
-      osc.frequency.setValueAtTime(1046.5, now + 0.21);
-      gain.gain.setValueAtTime(0.16, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.32);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(now + 0.32);
-    } catch {
-      // Audio might be restricted
-    }
-  }
 
   const handleDigit = useCallback(
     (digit: string) => {
       if (cooldownSeconds > 0 || pin.length >= 4) return;
-      playKeyClick();
+      playTapSound();
       const nextPin = pin + digit;
       setPin(nextPin);
       setErrorMessage("");
@@ -159,7 +96,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
       if (nextPin.length === 4) {
         const result = verifyScreenPin(resolvedKey, nextPin);
         if (result.valid) {
-          playUnlockChime();
+          playMinorWinSound();
           setIsUnlocked(true);
           setIsMasterSession(result.isMaster);
           setFailedAttempts(0);
@@ -174,6 +111,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
           }
           setPin("");
         } else {
+          playErrorSound();
           const nextAttempts = failedAttempts + 1;
           setFailedAttempts(nextAttempts);
           setErrorShake(true);
@@ -198,14 +136,14 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
 
   const handleBackspace = useCallback(() => {
     if (cooldownSeconds > 0) return;
-    playKeyClick();
+    playTapSound();
     setPin((prev) => prev.slice(0, -1));
     setErrorMessage("");
   }, [cooldownSeconds]);
 
   const handleClear = useCallback(() => {
     if (cooldownSeconds > 0) return;
-    playKeyClick();
+    playTapSound();
     setPin("");
     setErrorMessage("");
   }, [cooldownSeconds]);

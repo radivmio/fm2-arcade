@@ -1,18 +1,150 @@
 /**
- * Web Audio API synthesizer for retro 8-bit arcade sound effects.
- * Works completely offline with zero external audio assets.
+ * Web Audio API synthesizer for full-blown retro-modern arcade sound design.
+ * Zero external audio files — uses a singleton AudioContext with a master
+ * DynamicsCompressorNode bus so overlapping sounds never clip.
  */
 
-function getAudioContext(): AudioContext | null {
+let sharedCtx: AudioContext | null = null;
+let masterBus: GainNode | null = null;
+let noiseBuffer: AudioBuffer | null = null;
+
+function ensureAudioGraph(): { ctx: AudioContext; bus: GainNode } | null {
   if (typeof window === "undefined") return null;
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    return AudioCtx ? new AudioCtx() : null;
+    if (!AudioCtx) return null;
+
+    if (!sharedCtx || sharedCtx.state === "closed") {
+      sharedCtx = new AudioCtx();
+      const compressor = sharedCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-12, sharedCtx.currentTime);
+      compressor.knee.setValueAtTime(18, sharedCtx.currentTime);
+      compressor.ratio.setValueAtTime(6, sharedCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, sharedCtx.currentTime);
+      compressor.release.setValueAtTime(0.12, sharedCtx.currentTime);
+
+      const master = sharedCtx.createGain();
+      master.gain.setValueAtTime(0.85, sharedCtx.currentTime);
+
+      master.connect(compressor);
+      compressor.connect(sharedCtx.destination);
+      masterBus = master;
+      noiseBuffer = null;
+    }
+
+    if (sharedCtx.state === "suspended") {
+      void sharedCtx.resume().catch(() => {});
+    }
+
+    if (!masterBus) return null;
+    return { ctx: sharedCtx, bus: masterBus };
   } catch {
     return null;
   }
+}
+
+/** Unlock AudioContext on first user gesture (critical for iOS Safari / mobile Chrome) */
+export function unlockAudio(): void {
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  if (graph.ctx.state === "suspended") {
+    void graph.ctx.resume().catch(() => {});
+  }
+}
+
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
+    return noiseBuffer;
+  }
+  const length = Math.floor(ctx.sampleRate * 0.5);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  noiseBuffer = buffer;
+  return buffer;
+}
+
+interface ToneOptions {
+  type?: OscillatorType;
+  freq: number;
+  freqEnd?: number;
+  start?: number;
+  duration: number;
+  attack?: number;
+  gain?: number;
+  filterFreq?: number;
+  detune?: number;
+}
+
+function playTone(ctx: AudioContext, bus: GainNode, opts: ToneOptions): void {
+  const t = opts.start ?? ctx.currentTime;
+  const attack = opts.attack ?? 0.008;
+  const peakGain = opts.gain ?? 0.16;
+
+  const osc = ctx.createOscillator();
+  const gainNode = ctx.createGain();
+
+  osc.type = opts.type ?? "triangle";
+  osc.frequency.setValueAtTime(opts.freq, t);
+  if (opts.freqEnd && opts.freqEnd !== opts.freq) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.freqEnd), t + opts.duration);
+  }
+  if (opts.detune) {
+    osc.detune.setValueAtTime(opts.detune, t);
+  }
+
+  gainNode.gain.setValueAtTime(0.0001, t);
+  gainNode.gain.linearRampToValueAtTime(peakGain, t + attack);
+  gainNode.gain.exponentialRampToValueAtTime(0.0001, t + opts.duration);
+
+  if (opts.filterFreq) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(opts.filterFreq, t);
+    osc.connect(filter);
+    filter.connect(gainNode);
+  } else {
+    osc.connect(gainNode);
+  }
+
+  gainNode.connect(bus);
+  osc.start(t);
+  osc.stop(t + opts.duration + 0.02);
+}
+
+function playNoise(
+  ctx: AudioContext,
+  bus: GainNode,
+  opts: {
+    start?: number;
+    duration: number;
+    gain?: number;
+    filterType?: BiquadFilterType;
+    filterFreq?: number;
+  }
+): void {
+  const t = opts.start ?? ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = opts.filterType ?? "highpass";
+  filter.frequency.setValueAtTime(opts.filterFreq ?? 2200, t);
+
+  const gainNode = ctx.createGain();
+  gainNode.gain.setValueAtTime(opts.gain ?? 0.06, t);
+  gainNode.gain.exponentialRampToValueAtTime(0.0001, t + opts.duration);
+
+  src.connect(filter);
+  filter.connect(gainNode);
+  gainNode.connect(bus);
+
+  src.start(t);
+  src.stop(t + opts.duration + 0.01);
 }
 
 /** Check if host has muted arcade sounds */
@@ -35,161 +167,207 @@ export function setSoundEnabled(enabled: boolean): void {
   }
 }
 
-/** Classic retro coin insert: B5 -> E6 */
+/** Subtle 14ms tactile micro-switch click for buttons & keypads */
+export function playTapSound(): void {
+  if (!isSoundEnabled()) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
+
+  playNoise(ctx, bus, { start: now, duration: 0.014, gain: 0.04, filterType: "bandpass", filterFreq: 3200 });
+  playTone(ctx, bus, { type: "sine", freq: 1450, freqEnd: 820, start: now, duration: 0.018, attack: 0.002, gain: 0.05 });
+}
+
+/** Soft synth tick for tab, slide, or toggle switches */
+export function playTabSound(): void {
+  if (!isSoundEnabled()) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
+
+  playTone(ctx, bus, { type: "triangle", freq: 620, freqEnd: 920, start: now, duration: 0.038, attack: 0.003, gain: 0.07 });
+}
+
+/** Crisp QR / card scanner bi-beep */
+export function playScanSound(): void {
+  if (!isSoundEnabled()) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
+
+  playTone(ctx, bus, { type: "sine", freq: 1567.98, start: now, duration: 0.055, attack: 0.003, gain: 0.14 });
+  playTone(ctx, bus, { type: "sine", freq: 2093.0, start: now + 0.06, duration: 0.09, attack: 0.003, gain: 0.16 });
+}
+
+/** Roulette / Lucky Draw peg tick */
+export function playTickSound(): void {
+  if (!isSoundEnabled()) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
+
+  playNoise(ctx, bus, { start: now, duration: 0.012, gain: 0.05, filterType: "highpass", filterFreq: 4000 });
+  playTone(ctx, bus, { type: "triangle", freq: 1080, freqEnd: 540, start: now, duration: 0.025, attack: 0.002, gain: 0.08 });
+}
+
+/** Classic arcade coin insert: metallic clink + B5 -> E6 harmonic shimmer */
 export function playCoinSound(): void {
   if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
 
-  try {
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(987.77, now); // B5
-    osc.frequency.setValueAtTime(1318.51, now + 0.08); // E6
-
-    gain.gain.setValueAtTime(0.2, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.35);
-  } catch {
-    // Audio restricted
-  }
+  playNoise(ctx, bus, { start: now, duration: 0.025, gain: 0.05, filterType: "highpass", filterFreq: 4500 });
+  playTone(ctx, bus, { type: "sine", freq: 987.77, start: now, duration: 0.085, attack: 0.004, gain: 0.18 });
+  playTone(ctx, bus, { type: "triangle", freq: 1975.53, start: now, duration: 0.07, attack: 0.004, gain: 0.06 });
+  playTone(ctx, bus, { type: "sine", freq: 1318.51, start: now + 0.075, duration: 0.32, attack: 0.004, gain: 0.2 });
+  playTone(ctx, bus, { type: "triangle", freq: 2637.02, start: now + 0.075, duration: 0.24, attack: 0.004, gain: 0.06 });
 }
 
-/** Play charge sound: quick retro laser power-up */
+/** Play charge sound: sub-bass punch + rising synth sweep + lock ping */
 export function playChargeSound(): void {
   if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
 
-  try {
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(300, now);
-    osc.frequency.exponentialRampToValueAtTime(800, now + 0.15);
-
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.2);
-  } catch {
-    // Audio restricted
-  }
+  playTone(ctx, bus, { type: "sine", freq: 150, freqEnd: 55, start: now, duration: 0.11, attack: 0.003, gain: 0.18 });
+  playTone(ctx, bus, {
+    type: "sawtooth",
+    freq: 280,
+    freqEnd: 880,
+    start: now,
+    duration: 0.16,
+    attack: 0.006,
+    gain: 0.11,
+    filterFreq: 2400,
+  });
+  playTone(ctx, bus, { type: "triangle", freq: 1046.5, start: now + 0.14, duration: 0.12, attack: 0.004, gain: 0.12 });
 }
 
-/** Minor Win: cheerful 3-note arpeggio (C5 -> E5 -> G5) */
+/** Prize redemption / cashier cash-register chime: F5 -> A5 -> C6 -> F6 */
+export function playRedeemSound(): void {
+  if (!isSoundEnabled()) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
+  const notes = [698.46, 880.0, 1046.5, 1396.91];
+
+  playNoise(ctx, bus, { start: now, duration: 0.03, gain: 0.05, filterType: "highpass", filterFreq: 3800 });
+  notes.forEach((freq, i) => {
+    const start = now + i * 0.06;
+    const dur = i === notes.length - 1 ? 0.34 : 0.12;
+    playTone(ctx, bus, { type: "triangle", freq, start, duration: dur, attack: 0.004, gain: 0.16 });
+    playTone(ctx, bus, { type: "sine", freq: freq * 2, start, duration: dur * 0.7, attack: 0.004, gain: 0.04 });
+  });
+}
+
+/** Minor Win: layered 3-note arpeggio (C5 -> E5 -> G5) with sparkle overtone */
 export function playMinorWinSound(): void {
   if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
+  const notes = [523.25, 659.25, 783.99];
 
-  try {
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
-    const noteDuration = 0.09;
-
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now + i * noteDuration);
-
-      gain.gain.setValueAtTime(0.2, now + i * noteDuration);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + (i + 1) * noteDuration + 0.05);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now + i * noteDuration);
-      osc.stop(now + (i + 1) * noteDuration + 0.05);
-    });
-  } catch {
-    // Audio restricted
-  }
+  playTone(ctx, bus, { type: "sine", freq: 261.63, start: now, duration: 0.32, attack: 0.006, gain: 0.12 });
+  notes.forEach((freq, i) => {
+    const t = now + i * 0.085;
+    const dur = i === notes.length - 1 ? 0.28 : 0.13;
+    playTone(ctx, bus, { type: "triangle", freq, start: t, duration: dur, attack: 0.005, gain: 0.18 });
+    playTone(ctx, bus, { type: "square", freq, start: t, duration: dur * 0.8, attack: 0.005, gain: 0.04, filterFreq: 2200 });
+  });
 }
 
-/** Grand Prize Victory Fanfare: Glorious 8-bit chiptune fanfare! */
+/** Grand Prize Victory Fanfare: polyphonic bass + detuned lead + shimmer */
 export function playGrandWinSound(): void {
   if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
 
-  try {
-    const now = ctx.currentTime;
-    // C5, G5, C6, E6, G6 fanfare with triumph sustain
-    const melody = [
-      { f: 523.25, d: 0.1 },
-      { f: 783.99, d: 0.1 },
-      { f: 1046.5, d: 0.1 },
-      { f: 1318.5, d: 0.15 },
-      { f: 1567.98, d: 0.4 },
-    ];
+  const melody = [
+    { f: 523.25, bass: 130.81, d: 0.11 }, // C5
+    { f: 783.99, bass: 196.0, d: 0.11 },  // G5
+    { f: 1046.5, bass: 261.63, d: 0.11 }, // C6
+    { f: 1318.5, bass: 196.0, d: 0.16 },  // E6
+    { f: 1567.98, bass: 261.63, d: 0.48 }, // G6
+  ];
 
-    let t = now;
-    melody.forEach((note) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(note.f, t);
-
-      gain.gain.setValueAtTime(0.25, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + note.d);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(t);
-      osc.stop(t + note.d);
-
-      t += note.d * 0.9;
+  let t = now;
+  melody.forEach((note, idx) => {
+    // Bass anchor
+    playTone(ctx, bus, { type: "triangle", freq: note.bass, start: t, duration: note.d + 0.06, attack: 0.006, gain: 0.14 });
+    // Detuned stereo-feel lead
+    playTone(ctx, bus, { type: "triangle", freq: note.f, start: t, duration: note.d, attack: 0.005, gain: 0.2, detune: -6 });
+    playTone(ctx, bus, {
+      type: "sawtooth",
+      freq: note.f,
+      start: t,
+      duration: note.d,
+      attack: 0.005,
+      gain: 0.08,
+      detune: 6,
+      filterFreq: 3200,
     });
-  } catch {
-    // Audio restricted
-  }
+    if (idx === melody.length - 1) {
+      playNoise(ctx, bus, { start: t, duration: 0.05, gain: 0.06, filterType: "highpass", filterFreq: 3500 });
+      playTone(ctx, bus, { type: "sine", freq: note.f * 2, start: t + 0.02, duration: 0.42, attack: 0.01, gain: 0.07 });
+    }
+    t += note.d * 0.88;
+  });
 }
 
-/** Loss / Try Again: gentle retro boop */
+/** Loss / Try Again: warm descending minor triad (never harsh) */
 export function playLossSound(): void {
   if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
 
-  try {
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+  playTone(ctx, bus, { type: "triangle", freq: 392.0, freqEnd: 349.23, start: now, duration: 0.12, attack: 0.006, gain: 0.14 });
+  playTone(ctx, bus, {
+    type: "sawtooth",
+    freq: 293.66,
+    freqEnd: 196.0,
+    start: now + 0.1,
+    duration: 0.26,
+    attack: 0.008,
+    gain: 0.09,
+    filterFreq: 950,
+  });
+}
 
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.25);
+/** Distinct double-buzz for errors, insufficient funds, or locked PIN */
+export function playErrorSound(): void {
+  if (!isSoundEnabled()) return;
+  const graph = ensureAudioGraph();
+  if (!graph) return;
+  const { ctx, bus } = graph;
+  const now = ctx.currentTime;
 
-    gain.gain.setValueAtTime(0.12, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.25);
-  } catch {
-    // Audio restricted
-  }
+  [0, 0.11].forEach((offset) => {
+    playTone(ctx, bus, {
+      type: "sawtooth",
+      freq: 165,
+      freqEnd: 135,
+      start: now + offset,
+      duration: 0.09,
+      attack: 0.004,
+      gain: 0.12,
+      filterFreq: 800,
+    });
+  });
 }
 
 // ─── Haptic Feedback (Mobile Vibration API) ────────────────────────
@@ -244,4 +422,3 @@ export function hapticGrandWin(): void {
 export function hapticError(): void {
   vibrate([60, 40, 60]);
 }
-

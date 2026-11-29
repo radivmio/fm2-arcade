@@ -1285,7 +1285,7 @@ export default function BoothPage() {
             </div>
 
             {/* Preset amounts */}
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
               {[25, 50, 60, 75, 80, 100, 120, 150, 200, 250].map((amount) => {
                 const isActive = !isCustomBet && bet === String(amount);
                 return (
@@ -1537,7 +1537,7 @@ export default function BoothPage() {
                 </div>
 
                 {/* Multiplier Presets */}
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {game.multipliers.map((m) => {
                     const isSelected = !isCustomMultiplier && selectedMultiplier === m;
                     const payout = Math.round(currentBet * m);

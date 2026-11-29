@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { playTabSound, playTapSound, unlockAudio } from "@/lib/audio";
 
 const ROUTE_CHORDS: { key: string; label: string; href: string }[] = [
   { key: "h", label: "Hub", href: "/" },
@@ -56,6 +57,30 @@ export default function GlobalKeybinds() {
     setChordPending(false);
   }, [pathname]);
 
+  // Unlock Web Audio on first user gesture + provide subtle tactile clicks on .btn controls
+  useEffect(() => {
+    const onFirstGesture = () => {
+      unlockAudio();
+    };
+    const onDelegatedClick = (e: MouseEvent) => {
+      unlockAudio();
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const btn = target.closest("button.btn, a.btn");
+      if (!btn) return;
+      if ((btn as HTMLButtonElement).disabled || btn.getAttribute("aria-disabled") === "true") return;
+      playTapSound();
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { once: true, passive: true });
+    window.addEventListener("keydown", onFirstGesture, { once: true });
+    document.addEventListener("click", onDelegatedClick);
+    return () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
+      document.removeEventListener("click", onDelegatedClick);
+    };
+  }, []);
+
   useEffect(() => {
     const clearChord = () => {
       setChordPending(false);
@@ -92,6 +117,7 @@ export default function GlobalKeybinds() {
         clearChord();
         if (match) {
           e.preventDefault();
+          playTabSound();
           router.push(match.href);
         }
         return;

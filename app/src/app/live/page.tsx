@@ -27,7 +27,7 @@ import rewardsData from "@/data/rewards.json";
 import EventCountdown from "@/components/EventCountdown";
 import LiveBannerStrip from "@/components/LiveBannerStrip";
 import BoothTelemetryHUD from "@/components/BoothTelemetryHUD";
-import { playCoinSound, playMinorWinSound, playGrandWinSound } from "@/lib/audio";
+import { playCoinSound, playMinorWinSound, playGrandWinSound, playTickSound } from "@/lib/audio";
 
 type MetricFilter = "tickets" | "coins";
 type Tab = "leaderboard" | "games";
@@ -660,6 +660,7 @@ export default function LeaderboardPage() {
     const spinId = setInterval(() => {
       idx = (idx + 1) % pool.length;
       setDrawSpinName(pool[idx]);
+      if (tvSound) playTickSound();
     }, 80);
     const stopId = setTimeout(() => {
       clearInterval(spinId);

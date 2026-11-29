@@ -22,7 +22,7 @@ import {
 import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
 import prizesData from "@/data/rewards.json";
-import { hapticSuccess, hapticError, hapticTap } from "@/lib/audio";
+import { hapticSuccess, hapticError, hapticTap, playRedeemSound, playCoinSound, playErrorSound } from "@/lib/audio";
 
 interface PrizeItem {
   id: string;
@@ -83,7 +83,10 @@ export default function PrizesPage() {
 
   function showToast(msg: string, ok: boolean) {
     setToast({ msg, ok });
-    if (!ok) hapticError();
+    if (!ok) {
+      hapticError();
+      playErrorSound();
+    }
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(null), ok ? 3500 : 5000);
   }
@@ -125,6 +128,7 @@ export default function PrizesPage() {
     try {
       const res = await placeAuctionBid(card.id, amount);
       hapticSuccess();
+      playCoinSound();
       setBidInput("");
       showToast(`🔨 Bid placed! ${res.bidderName} leads at ${res.bidAmount} tix`, true);
     } catch (e: unknown) {
@@ -167,6 +171,7 @@ export default function PrizesPage() {
       );
       setMysteryResult(res.reward);
       hapticSuccess();
+      playRedeemSound();
       showToast(`🎁 Mystery Crate: Won ${res.reward.icon} ${res.reward.label}!`, true);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Mystery Crate failed", false);
@@ -192,6 +197,7 @@ export default function PrizesPage() {
       const { newBalance, newStock } = await redeemPrizeAtomic(card.id, prizeId, cost, `Prize: ${prizeName}`, currentStock);
       setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
       hapticSuccess();
+      playRedeemSound();
       showToast(`Redeemed ${prizeName}! Spent ${cost} tickets. (${newStock} left in stock)`, true);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Redemption failed", false);
@@ -213,6 +219,7 @@ export default function PrizesPage() {
       setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
       setCustomTickets("");
       hapticSuccess();
+      playRedeemSound();
       showToast(`Redeemed custom reward! Spent ${cost} tickets. Remaining: ${newBalance}.`, true);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Redemption failed", false);

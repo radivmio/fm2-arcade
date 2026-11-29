@@ -535,7 +535,7 @@ export default function CashierPage() {
                     ₱1 = 50 coins
                   </span>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {[0, 10, 20, 50, 100, 200].map((preset) => {
                     const active = preset === 0 ? !pesos || pesos === "0" : pesos === String(preset);
                     return (
@@ -737,7 +737,7 @@ export default function CashierPage() {
                   </div>
 
                   {/* Quick Presets */}
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                     {[5, 10, 20, 50, 100, 200].map((preset) => (
                       <button
                         key={preset}

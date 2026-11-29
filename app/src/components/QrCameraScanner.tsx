@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
-import { hapticError, hapticSuccess } from "@/lib/audio";
+import { hapticError, hapticSuccess, playScanSound } from "@/lib/audio";
 
 interface QrCameraScannerProps {
   isOpen: boolean;
@@ -62,43 +62,8 @@ export default function QrCameraScanner({
     onScanRef.current = onScan;
   }, [onScan]);
 
-  // Play crisp high-tech arcade chime on successful scan
   function playBeep() {
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
-
-      // Primary tone
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = "sine";
-      osc1.frequency.setValueAtTime(659.25, now); // E5
-      osc1.frequency.exponentialRampToValueAtTime(1046.5, now + 0.09); // C6
-      gain1.gain.setValueAtTime(0.25, now);
-      gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.18);
-
-      // Harmonizing overtone
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = "triangle";
-      osc2.frequency.setValueAtTime(1318.5, now + 0.05); // E6
-      gain2.gain.setValueAtTime(0.12, now + 0.05);
-      gain2.gain.exponentialRampToValueAtTime(0.005, now + 0.2);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now + 0.05);
-      osc2.stop(now + 0.2);
-    } catch {
-      // Audio context might be restricted, ignore safely
-    }
+    playScanSound();
   }
 
   function handleScanSuccess(decodedText: string) {
