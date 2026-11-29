@@ -401,7 +401,7 @@ export default function QrCameraScanner({
             <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
               {/* Outer target box with dark vignette surround */}
               <div
-                className="relative w-64 h-64 rounded-lg flex items-center justify-center transition-all duration-300"
+                className="relative w-64 h-64 rounded-lg flex items-center justify-center transition-[transform,background-color,border-color,color,opacity,box-shadow] duration-300"
                 style={{
                   boxShadow: "0 0 0 9999px rgba(10, 11, 16, 0.72)",
                 }}
@@ -546,7 +546,7 @@ export default function QrCameraScanner({
             type="button"
             onClick={toggleTorch}
             disabled={!torchAvailable || starting || !!error}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
             style={{
               background: torchOn ? "rgba(255,210,31,0.25)" : "var(--raised)",
               color: torchOn ? "var(--coin)" : "var(--muted)",
@@ -565,7 +565,7 @@ export default function QrCameraScanner({
               type="button"
               onClick={handleFlipCamera}
               disabled={starting || !!error}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] active:scale-[0.96]"
               style={{
                 background: "var(--raised)",
                 color: "var(--text)",
@@ -580,7 +580,7 @@ export default function QrCameraScanner({
 
           {/* Photo upload fallback */}
           <label
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
             style={{
               background: "var(--raised)",
               color: "var(--primary)",

@@ -170,7 +170,7 @@ function QuestsPanel({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "#05070b" }}>
                   <div
-                    className="h-full rounded-full transition-all"
+                    className="h-full rounded-full transition-[width]"
                     style={{
                       width: `${pct}%`,
                       background: q.completed ? "var(--ok)" : "var(--primary)",
@@ -546,7 +546,7 @@ export default function PlayerPage() {
                           setKioskTab(tab.id);
                           resetKioskCountdown();
                         }}
-                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer ${
                           kioskTab === tab.id ? "text-black" : "text-white/70 hover:text-white"
                         }`}
                         style={kioskTab === tab.id ? { background: "var(--primary)" } : undefined}
@@ -790,7 +790,7 @@ export default function PlayerPage() {
                     </div>
                     <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
                       <div
-                        className="h-full rounded-full transition-all duration-1000 ease-linear"
+                        className="h-full rounded-full transition-[width] duration-1000 ease-linear"
                         style={{
                           width: `${(kioskCountdown / 5) * 100}%`,
                           background: "var(--primary)",
@@ -932,7 +932,7 @@ export default function PlayerPage() {
                         setCard(null);
                         setCardId("");
                       }}
-                      className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                      className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                       style={{
                         fontSize: "9px",
                         background: "rgba(255, 77, 109, 0.14)",
@@ -1025,7 +1025,7 @@ export default function PlayerPage() {
                 <button
                   type="button"
                   onClick={() => setProfileTab("passport")}
-                  className="px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                   style={{
                     background: profileTab === "passport" ? "rgba(0, 240, 255, 0.14)" : "transparent",
                     color: profileTab === "passport" ? "var(--primary)" : "var(--muted)",
@@ -1037,7 +1037,7 @@ export default function PlayerPage() {
                 <button
                   type="button"
                   onClick={() => setProfileTab("activity")}
-                  className="px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                   style={{
                     background: profileTab === "activity" ? "rgba(255, 0, 127, 0.14)" : "transparent",
                     color: profileTab === "activity" ? "var(--secondary)" : "var(--muted)",

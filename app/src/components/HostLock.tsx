@@ -302,7 +302,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
       </div>
 
       <div
-        className={`w-full max-w-xs card-elevated p-6 flex flex-col items-center gap-5 transition-all ${
+        className={`w-full max-w-xs card-elevated p-6 flex flex-col items-center gap-5 transition-[transform,background-color,border-color,color,opacity,box-shadow] ${
           errorShake ? "animate-shake" : ""
         }`}
         style={{
@@ -337,7 +337,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
             return (
               <div
                 key={idx}
-                className="w-3.5 h-3.5 rounded-full transition-all duration-150"
+                className="w-3.5 h-3.5 rounded-full transition-[transform,background-color,border-color,color,opacity,box-shadow] duration-150"
                 style={{
                   background: isFilled ? activeColor : "transparent",
                   border: `2px solid ${isFilled || errorShake ? activeColor : "var(--raised)"}`,
@@ -369,7 +369,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
               type="button"
               disabled={isLockedOut}
               onClick={() => handleDigit(num)}
-              className="py-3 rounded-lg text-lg font-bold font-mono transition-colors active:scale-95 hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
+              className="py-3 rounded-lg text-lg font-bold font-mono transition-colors active:scale-[0.96] hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
               style={{
                 background: "var(--bg)",
                 border: "1px solid var(--border)",
@@ -384,7 +384,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
             type="button"
             disabled={isLockedOut}
             onClick={handleClear}
-            className="py-3 rounded-lg label-caps transition-colors active:scale-95 hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
+            className="py-3 rounded-lg label-caps transition-colors active:scale-[0.96] hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
             style={{
               background: "var(--surface)",
               border: "1px solid var(--border)",
@@ -398,7 +398,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
             type="button"
             disabled={isLockedOut}
             onClick={() => handleDigit("0")}
-            className="py-3 rounded-lg text-lg font-bold font-mono transition-colors active:scale-95 hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
+            className="py-3 rounded-lg text-lg font-bold font-mono transition-colors active:scale-[0.96] hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
             style={{
               background: "var(--bg)",
               border: "1px solid var(--border)",
@@ -412,7 +412,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
             type="button"
             disabled={isLockedOut}
             onClick={handleBackspace}
-            className="py-3 rounded-lg text-sm font-bold transition-colors active:scale-95 hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
+            className="py-3 rounded-lg text-sm font-bold transition-colors active:scale-[0.96] hover:bg-[var(--raised)] disabled:opacity-35 cursor-pointer"
             style={{
               background: "var(--surface)",
               border: "1px solid var(--border)",

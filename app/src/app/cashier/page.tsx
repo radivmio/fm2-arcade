@@ -354,7 +354,7 @@ export default function CashierPage() {
                 setKeepCameraOpen((v) => !v);
                 setIsCameraOpen(false);
               }}
-              className="label-caps px-3 py-1.5 rounded transition-all cursor-pointer active:scale-95"
+              className="label-caps px-3 py-1.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
               style={{
                 fontSize: "10px",
                 background: keepCameraOpen ? "rgba(0, 240, 255, 0.16)" : "rgba(255, 255, 255, 0.05)",
@@ -456,7 +456,7 @@ export default function CashierPage() {
                   type="button"
                   id="cashier-cancel-register"
                   onClick={() => reset(false)}
-                  className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                  className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                   style={{
                     fontSize: "9px",
                     background: "rgba(255, 77, 109, 0.14)",
@@ -543,7 +543,7 @@ export default function CashierPage() {
                         key={preset}
                         type="button"
                         onClick={() => setPesos(preset === 0 ? "" : String(preset))}
-                        className="py-2 px-1 rounded text-xs font-mono font-bold transition-all cursor-pointer active:scale-95"
+                        className="py-2 px-1 rounded text-xs font-mono font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                         style={{
                           background: active ? "rgba(0, 240, 255, 0.16)" : "#0a0b10",
                           border: `1px solid ${active ? "var(--primary)" : "var(--border)"}`,
@@ -596,7 +596,7 @@ export default function CashierPage() {
                       type="button"
                       id="cashier-clear-card"
                       onClick={() => reset(false)}
-                      className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                      className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                       style={{
                         fontSize: "9px",
                         background: "rgba(255, 77, 109, 0.14)",
@@ -743,7 +743,7 @@ export default function CashierPage() {
                         key={preset}
                         type="button"
                         onClick={() => setPesos(String(preset))}
-                        className="py-2 px-1 rounded text-xs font-mono font-bold transition-all cursor-pointer active:scale-95"
+                        className="py-2 px-1 rounded text-xs font-mono font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                         style={{
                           background: pesos === String(preset) ? "rgba(0, 240, 255, 0.16)" : "#0a0b10",
                           border: `1px solid ${pesos === String(preset) ? "var(--primary)" : "var(--border)"}`,
@@ -839,7 +839,7 @@ export default function CashierPage() {
           <button
             type="button"
             onClick={() => setSummaryOpen((v) => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 rounded-lg font-semibold text-sm transition-all cursor-pointer hover:border-[#00f0ff]/40"
+            className="w-full flex items-center justify-between px-4 py-3 rounded-lg font-semibold text-sm transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer hover:border-[#00f0ff]/40"
             style={{
               background: "rgba(18, 19, 28, 0.85)",
               border: "1px solid rgba(255, 255, 255, 0.08)",
@@ -882,7 +882,7 @@ export default function CashierPage() {
           <button
             type="button"
             onClick={() => setLogOpen((v) => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 rounded-lg font-semibold text-sm transition-all cursor-pointer hover:border-[#00f0ff]/40"
+            className="w-full flex items-center justify-between px-4 py-3 rounded-lg font-semibold text-sm transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer hover:border-[#00f0ff]/40"
             style={{
               background: "rgba(18, 19, 28, 0.85)",
               border: "1px solid rgba(255, 255, 255, 0.08)",

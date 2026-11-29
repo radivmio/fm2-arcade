@@ -803,7 +803,7 @@ export default function AdminPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className="py-2 px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                className="py-2 px-3.5 rounded-lg text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                 style={{
                   background: active ? t.bg : "transparent",
                   color: active ? t.color : "var(--muted)",
@@ -1355,7 +1355,7 @@ export default function AdminPage() {
                         key={opt.id}
                         type="button"
                         onClick={() => setDrawFilter(opt.id)}
-                        className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                        className="px-2.5 py-1 rounded text-[11px] font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                         style={{
                           background: active ? "rgba(255,184,0,0.18)" : "#0a0b10",
                           color: active ? "var(--coin)" : "var(--muted)",

@@ -826,7 +826,7 @@ export default function LeaderboardPage() {
                     key={k}
                     type="button"
                     onClick={() => setSpotlightIdx(idx)}
-                    className="w-2 h-2 rounded-full transition-all cursor-pointer"
+                    className="relative w-2 h-2 rounded-full transition-[transform,background-color,box-shadow] cursor-pointer after:absolute after:inset-[-6px]"
                     style={{
                       background: k === current ? "#ffffff" : "rgba(255,255,255,0.28)",
                       transform: k === current ? "scale(1.3)" : "scale(1)",
@@ -1060,7 +1060,7 @@ export default function LeaderboardPage() {
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg)" }}>
                     <div
-                      className="h-full rounded-full transition-all duration-700"
+                      className="h-full rounded-full transition-[width] duration-700"
                       style={{
                         width: `${pct}%`,
                         background: reached ? "var(--ok)" : "var(--primary)",
@@ -1118,7 +1118,7 @@ export default function LeaderboardPage() {
                       key={s}
                       type="button"
                       onClick={() => setCurrentSlide(s)}
-                      className="w-2 h-2 rounded-full transition-all cursor-pointer"
+                      className="relative w-2 h-2 rounded-full transition-[transform,background-color,box-shadow] cursor-pointer after:absolute after:inset-[-6px]"
                       style={{
                         background: currentSlide === s ? "var(--primary)" : "rgba(255,255,255,0.18)",
                         boxShadow: currentSlide === s ? "0 0 8px rgba(0,240,255,0.7)" : "none",
@@ -1271,7 +1271,7 @@ export default function LeaderboardPage() {
                           </div>
                           <div className="h-2 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
                             <div
-                              className="h-full rounded-full transition-all duration-700"
+                              className="h-full rounded-full transition-[width] duration-700"
                               style={{
                                 width: `${(g.plays / maxP) * 100}%`,
                                 background: "var(--primary)",
@@ -1500,7 +1500,7 @@ export default function LeaderboardPage() {
                           </div>
                           <div className="h-1 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
                             <div
-                              className="h-full rounded-full transition-all duration-700"
+                              className="h-full rounded-full transition-[width] duration-700"
                               style={{
                                 width: `${(g.plays / maxP) * 100}%`,
                                 background: "var(--primary)",
@@ -1682,7 +1682,7 @@ export default function LeaderboardPage() {
                 type="button"
                 id="leaderboard-metric-tickets"
                 onClick={() => setMetric("tickets")}
-                className="py-2 px-3 text-xs font-semibold rounded transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="py-2 px-3 text-xs font-semibold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-2 cursor-pointer"
                 style={{
                   background: metric === "tickets" ? "rgba(255, 0, 127, 0.15)" : "transparent",
                   color: metric === "tickets" ? "var(--secondary)" : "var(--muted)",
@@ -1695,7 +1695,7 @@ export default function LeaderboardPage() {
                 type="button"
                 id="leaderboard-metric-coins"
                 onClick={() => setMetric("coins")}
-                className="py-2 px-3 text-xs font-semibold rounded transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="py-2 px-3 text-xs font-semibold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-2 cursor-pointer"
                 style={{
                   background: metric === "coins" ? "rgba(255, 184, 0, 0.15)" : "transparent",
                   color: metric === "coins" ? "var(--coin)" : "var(--muted)",
@@ -2027,7 +2027,7 @@ export default function LeaderboardPage() {
                       </div>
                       <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
                         <div
-                          className="h-full rounded-full transition-all duration-700"
+                          className="h-full rounded-full transition-[width] duration-700"
                           style={{
                             width: `${(game.plays / maxPlays) * 100}%`,
                             background: "var(--primary)",

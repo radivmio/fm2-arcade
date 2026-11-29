@@ -711,7 +711,7 @@ export default function BoothPage() {
                   setSoundOn(next);
                   setSoundEnabled(next);
                 }}
-                className="label-caps px-2.5 py-1.5 rounded transition-all hover:opacity-90 active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                className="label-caps px-2.5 py-1.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] hover:opacity-90 active:scale-[0.96] flex items-center gap-1.5 cursor-pointer"
                 style={{
                   fontSize: "10px",
                   background: soundOn ? "rgba(57, 255, 20, 0.12)" : "rgba(255, 255, 255, 0.04)",
@@ -817,7 +817,7 @@ export default function BoothPage() {
                         localStorage.setItem("arcade_booth_selected_game", game.id);
                       } catch {}
                     }}
-                    className="label-caps px-2 py-1 rounded transition-all cursor-pointer active:scale-95"
+                    className="label-caps px-2 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                     style={{
                       fontSize: "9px",
                       background: boothLocked ? "rgba(255, 184, 0, 0.16)" : "rgba(255, 255, 255, 0.05)",
@@ -853,7 +853,7 @@ export default function BoothPage() {
                         localStorage.setItem("arcade_booth_selected_game", g.id);
                       } catch {}
                     }}
-                    className="px-3 py-2.5 rounded-lg text-xs font-semibold transition-all text-left truncate cursor-pointer active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="px-3 py-2.5 rounded-lg text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] text-left truncate cursor-pointer active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed"
                     style={{
                       background: i === selectedGame ? `${g.color}22` : "#0a0b10",
                       border: `1px solid ${i === selectedGame ? g.color : "rgba(255, 255, 255, 0.08)"}`,
@@ -901,7 +901,7 @@ export default function BoothPage() {
                           key={opt.id}
                           type="button"
                           onClick={() => void setBoothStatus(game.id, opt.id)}
-                          className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                          className="px-2.5 py-1 rounded text-[11px] font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                           style={{
                             background: active ? opt.bg : "#0a0b10",
                             color: active ? opt.color : "var(--dim)",
@@ -933,7 +933,7 @@ export default function BoothPage() {
                           key={opt.id}
                           type="button"
                           onClick={() => void setBoothQueue(game.id, opt.id)}
-                          className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                          className="px-2.5 py-1 rounded text-[11px] font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                           style={{
                             background: active ? opt.bg : "#0a0b10",
                             color: active ? opt.color : "var(--dim)",
@@ -1061,7 +1061,7 @@ export default function BoothPage() {
               setGroupPlayers([]);
               scannedGroupIdsRef.current.clear();
             }}
-            className="py-2.5 px-3 rounded text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="py-2.5 px-3 rounded text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-2 cursor-pointer"
             style={{
               background: playMode === "solo" ? "rgba(0, 240, 255, 0.14)" : "transparent",
               color: playMode === "solo" ? "var(--primary)" : "var(--muted)",
@@ -1077,7 +1077,7 @@ export default function BoothPage() {
               setCard(null);
               scannedGroupIdsRef.current.clear();
             }}
-            className="py-2.5 px-3 rounded text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="py-2.5 px-3 rounded text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-2 cursor-pointer"
             style={{
               background: playMode === "group" ? "rgba(57, 255, 20, 0.14)" : "transparent",
               color: playMode === "group" ? "var(--ok)" : "var(--muted)",
@@ -1110,7 +1110,7 @@ export default function BoothPage() {
                   setKeepCameraOpen((v) => !v);
                   setIsCameraOpen(false);
                 }}
-                className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                 style={{
                   fontSize: "9px",
                   background: keepCameraOpen ? "rgba(0, 240, 255, 0.16)" : "rgba(255, 255, 255, 0.05)",
@@ -1195,7 +1195,7 @@ export default function BoothPage() {
                         hapticTap();
                         handleNextPlayer(false);
                       }}
-                      className="label-caps px-2 py-0.5 rounded transition-all cursor-pointer active:scale-95"
+                      className="label-caps px-2 py-0.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                       style={{
                         fontSize: "9px",
                         background: "rgba(255, 77, 109, 0.14)",
@@ -1239,7 +1239,7 @@ export default function BoothPage() {
             style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}
           >
             <div
-              className="flex-1 py-1.5 px-2 text-center rounded text-xs font-bold transition-all flex items-center justify-center gap-1"
+              className="flex-1 py-1.5 px-2 text-center rounded text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-1"
               style={{
                 background: playStep === "charge" ? "var(--primary)" : (playStep === "outcome" || playStep === "done" ? "rgba(0,240,255,0.14)" : "transparent"),
                 color: playStep === "charge" ? "#0a0b10" : (playStep === "outcome" || playStep === "done" ? "var(--primary)" : "var(--muted)"),
@@ -1250,7 +1250,7 @@ export default function BoothPage() {
             </div>
             <span className="text-xs" style={{ color: "var(--dim)" }}>→</span>
             <div
-              className="flex-1 py-1.5 px-2 text-center rounded text-xs font-bold transition-all flex items-center justify-center gap-1"
+              className="flex-1 py-1.5 px-2 text-center rounded text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-1"
               style={{
                 background: playStep === "outcome" ? "var(--primary)" : (playStep === "done" ? "rgba(57,255,20,0.14)" : "transparent"),
                 color: playStep === "outcome" ? "#0a0b10" : (playStep === "done" ? "var(--ok)" : "var(--muted)"),
@@ -1261,7 +1261,7 @@ export default function BoothPage() {
             </div>
             <span className="text-xs" style={{ color: "var(--dim)" }}>→</span>
             <div
-              className="flex-1 py-1.5 px-2 text-center rounded text-xs font-bold transition-all"
+              className="flex-1 py-1.5 px-2 text-center rounded text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
               style={{
                 background: playStep === "done" ? "var(--ok)" : "transparent",
                 color: playStep === "done" ? "#0a0b10" : "var(--muted)",
@@ -1296,7 +1296,7 @@ export default function BoothPage() {
                       setIsCustomBet(false);
                       setBet(String(amount));
                     }}
-                    className="rounded py-2.5 text-sm font-bold transition-all"
+                    className="rounded py-2.5 text-sm font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                     style={{
                       background: isActive ? `${game.color}22` : "#0a0b10",
                       border: `1px solid ${isActive ? game.color : "rgba(255,255,255,0.08)"}`,
@@ -1318,7 +1318,7 @@ export default function BoothPage() {
                 setIsCustomBet(!isCustomBet);
                 if (!isCustomBet) setBet("");
               }}
-              className="rounded py-2 text-xs font-semibold transition-all"
+              className="rounded py-2 text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
               style={{
                 background: isCustomBet ? `${game.color}18` : "transparent",
                 border: `1px solid ${isCustomBet ? game.color : "rgba(255,255,255,0.1)"}`,
@@ -1427,7 +1427,7 @@ export default function BoothPage() {
                 id="booth-cancel-play-btn"
                 onClick={handleRefundAndBack}
                 disabled={loading}
-                className="text-xs px-2.5 py-1 rounded font-semibold transition-all shrink-0"
+                className="text-xs px-2.5 py-1 rounded font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] shrink-0"
                 style={{
                   background: "rgba(255,77,77,0.15)",
                   border: "1px solid var(--err)",
@@ -1456,7 +1456,7 @@ export default function BoothPage() {
                 type="button"
                 id="outcome-tab-tiers"
                 onClick={() => setOutcomeMode("tiers")}
-                className="py-1.5 px-2 text-xs font-bold rounded transition-all text-center"
+                className="py-1.5 px-2 text-xs font-bold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] text-center"
                 style={{
                   background: outcomeMode === "tiers" ? "var(--surface)" : "transparent",
                   color: outcomeMode === "tiers" ? "var(--text)" : "var(--muted)",
@@ -1469,7 +1469,7 @@ export default function BoothPage() {
                 type="button"
                 id="outcome-tab-multiplier"
                 onClick={() => setOutcomeMode("multiplier")}
-                className="py-1.5 px-2 text-xs font-bold rounded transition-all text-center"
+                className="py-1.5 px-2 text-xs font-bold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] text-center"
                 style={{
                   background: outcomeMode === "multiplier" ? "var(--surface)" : "transparent",
                   color: outcomeMode === "multiplier" ? "var(--text)" : "var(--muted)",
@@ -1482,7 +1482,7 @@ export default function BoothPage() {
                 type="button"
                 id="outcome-tab-custom"
                 onClick={() => setOutcomeMode("custom")}
-                className="py-1.5 px-2 text-xs font-bold rounded transition-all text-center"
+                className="py-1.5 px-2 text-xs font-bold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] text-center"
                 style={{
                   background: outcomeMode === "custom" ? "var(--surface)" : "transparent",
                   color: outcomeMode === "custom" ? "var(--text)" : "var(--muted)",
@@ -1550,7 +1550,7 @@ export default function BoothPage() {
                           setIsCustomMultiplier(false);
                           setSelectedMultiplier(m);
                         }}
-                        className="rounded py-2 px-1 flex flex-col items-center justify-center transition-all"
+                        className="rounded py-2 px-1 flex flex-col items-center justify-center transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                         style={{
                           background: isSelected ? "rgba(57,255,20,0.18)" : "#0a0b10",
                           border: `1px solid ${isSelected ? "var(--ok)" : "rgba(255,255,255,0.08)"}`,
@@ -1577,7 +1577,7 @@ export default function BoothPage() {
                     setIsCustomMultiplier(!isCustomMultiplier);
                     if (!isCustomMultiplier && !customMultiplier) setCustomMultiplier("2.5");
                   }}
-                  className="rounded py-2 text-xs font-semibold transition-all"
+                  className="rounded py-2 text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                   style={{
                     background: isCustomMultiplier ? "rgba(57,255,20,0.14)" : "transparent",
                     border: `1px solid ${isCustomMultiplier ? "var(--ok)" : "rgba(255,255,255,0.1)"}`,
@@ -1649,7 +1649,7 @@ export default function BoothPage() {
                           setIsCustomTicket(false);
                           setSelectedTicketAmount(amt);
                         }}
-                        className="rounded py-2 text-sm font-bold transition-all"
+                        className="rounded py-2 text-sm font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                         style={{
                           background: isSelected ? "rgba(255,62,165,0.18)" : "#0a0b10",
                           border: `1px solid ${isSelected ? "var(--ticket)" : "rgba(255,255,255,0.08)"}`,
@@ -1671,7 +1671,7 @@ export default function BoothPage() {
                     setIsCustomTicket(!isCustomTicket);
                     if (!isCustomTicket) setCustomTicket("");
                   }}
-                  className="rounded py-2 text-xs font-semibold transition-all"
+                  className="rounded py-2 text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                   style={{
                     background: isCustomTicket ? "rgba(255,62,165,0.14)" : "transparent",
                     border: `1px solid ${isCustomTicket ? "var(--ticket)" : "rgba(255,255,255,0.1)"}`,
@@ -1840,7 +1840,7 @@ export default function BoothPage() {
                   id="booth-undo-done-btn"
                   onClick={handleUndo}
                   disabled={loading}
-                  className="text-xs font-bold px-3 py-1.5 rounded transition-all"
+                  className="text-xs font-bold px-3 py-1.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                   style={{
                     background: "rgba(255,77,77,0.15)",
                     border: "1px solid var(--err)",
@@ -1875,7 +1875,7 @@ export default function BoothPage() {
                   type="button"
                   onClick={handleResetGroup}
                   disabled={loading}
-                  className="text-xs font-semibold px-2.5 py-1 rounded transition-all"
+                  className="text-xs font-semibold px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                   style={{ color: "var(--err)" }}
                 >
                   Clear All
@@ -2060,7 +2060,7 @@ export default function BoothPage() {
                                 "1st Place (Grand)"
                               )
                             }
-                            className="text-xs px-2.5 py-1.5 rounded font-bold transition-all"
+                            className="text-xs px-2.5 py-1.5 rounded font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                             style={{
                               background: "rgba(255, 210, 31, 0.2)",
                               border: "1px solid var(--coin)",
@@ -2081,7 +2081,7 @@ export default function BoothPage() {
                                 "2nd Place"
                               )
                             }
-                            className="text-xs px-2.5 py-1.5 rounded font-bold transition-all"
+                            className="text-xs px-2.5 py-1.5 rounded font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                             style={{
                               background: "rgba(0,240,255,0.14)",
                               border: "1px solid var(--primary)",
@@ -2096,7 +2096,7 @@ export default function BoothPage() {
                             type="button"
                             disabled={loading || awarded}
                             onClick={() => handleAwardGroupPlayer(p.card.id, 0, "Eliminated / Loss")}
-                            className="text-xs px-2.5 py-1.5 rounded font-bold transition-all"
+                            className="text-xs px-2.5 py-1.5 rounded font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                             style={{
                               background: "var(--surface)",
                               border: "1px solid var(--border)",

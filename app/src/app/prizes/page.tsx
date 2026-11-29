@@ -302,7 +302,7 @@ export default function PrizesPage() {
             type="button"
             onClick={handleResetAllStock}
             disabled={loading}
-            className="label-caps px-2.5 py-1.5 rounded transition-all hover:opacity-85 active:scale-95 cursor-pointer shrink-0"
+            className="label-caps px-2.5 py-1.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] hover:opacity-85 active:scale-[0.96] cursor-pointer shrink-0"
             style={{
               fontSize: "9px",
               background: "rgba(255, 77, 109, 0.12)",
@@ -363,7 +363,7 @@ export default function PrizesPage() {
                 setKeepCameraOpen((v) => !v);
                 setIsCameraOpen(false);
               }}
-              className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+              className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
               style={{
                 fontSize: "9px",
                 background: keepCameraOpen ? "rgba(0, 240, 255, 0.16)" : "rgba(255, 255, 255, 0.05)",
@@ -463,7 +463,7 @@ export default function PrizesPage() {
                       setCardId("");
                       setIsCameraOpen(true);
                     }}
-                    className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                    className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                     style={{
                       fontSize: "9px",
                       background: "rgba(0, 240, 255, 0.14)",
@@ -481,7 +481,7 @@ export default function PrizesPage() {
                       setCard(null);
                       setCardId("");
                     }}
-                    className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                    className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer active:scale-[0.96]"
                     style={{
                       fontSize: "9px",
                       background: "rgba(255, 77, 109, 0.14)",
@@ -797,7 +797,7 @@ export default function PrizesPage() {
               return (
                 <li
                   key={p.id}
-                  className="card-elevated flex flex-col justify-between p-4 gap-3 transition-all"
+                  className="card-elevated flex flex-col justify-between p-4 gap-3 transition-[transform,background-color,border-color,color,opacity,box-shadow]"
                   style={{
                     borderColor: isOutOfStock
                       ? "rgba(255, 77, 109, 0.45)"
@@ -930,7 +930,7 @@ export default function PrizesPage() {
                         type="button"
                         id={`prizes-edit-stock-${p.id}`}
                         onClick={() => startEditingStock(p.id, currentStock)}
-                        className="text-xs px-2.5 py-1.5 rounded transition-all hover:border-[#00f0ff]/50 active:scale-95 font-mono cursor-pointer"
+                        className="text-xs px-2.5 py-1.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] hover:border-[#00f0ff]/50 active:scale-[0.96] font-mono cursor-pointer"
                         style={{
                           background: "#0a0b10",
                           border: "1px solid rgba(255, 255, 255, 0.1)",
