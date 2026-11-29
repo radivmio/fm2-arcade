@@ -588,7 +588,8 @@ export default function LeaderboardPage() {
 
   return (
     <div className={tvMode ? "h-dvh overflow-hidden flex flex-col" : "min-h-dvh flex flex-col"}>
-      {/* Header */}
+      {/* Header — hidden in TV/Jumbotron mode */}
+      {!tvMode && (
       <header
         className="sticky top-0 z-30 border-b shrink-0"
         style={{
@@ -596,8 +597,8 @@ export default function LeaderboardPage() {
           borderColor: "var(--border)",
         }}
       >
-        <div className={`${tvMode ? "max-w-[1600px] py-1.5" : "max-w-5xl py-3"} mx-auto px-4 sm:px-6 flex items-center justify-between gap-2`}>
-          {!isFullscreen && !tvMode ? (
+        <div className="max-w-5xl py-3 mx-auto px-4 sm:px-6 flex items-center justify-between gap-2">
+          {!isFullscreen ? (
             <Link
               href="/"
               className="btn btn-secondary text-xs px-3.5 shrink-0"
@@ -630,57 +631,29 @@ export default function LeaderboardPage() {
               <span>Live</span>
             </div>
 
-            {tvMode && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !tvSound;
-                    setTvSound(next);
-                    if (next) playCoinSound();
-                  }}
-                  className={`btn text-xs px-3 ${tvSound ? "btn-primary" : "btn-secondary"}`}
-                  style={{ minHeight: "38px" }}
-                  title="Toggle arcade sound effects on the Jumbotron"
-                >
-                  {tvSound ? "🔊 Sound ON" : "🔇 Sound OFF"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAutoCycle((v) => !v)}
-                  className="btn btn-secondary text-xs px-3"
-                  style={{ minHeight: "38px" }}
-                  title="Pause or resume automatic view cycling"
-                >
-                  {autoCycle ? "⏸ Auto-Cycle" : "▶ Paused"}
-                </button>
-              </>
-            )}
-
             <button
               type="button"
               onClick={toggleTvMode}
-              className={`btn text-xs px-3 ${tvMode ? "btn-primary" : "btn-secondary"}`}
+              className="btn btn-secondary text-xs px-3"
               style={{ minHeight: "38px" }}
-              title={tvMode ? "Exit TV / Projector Mode" : "TV / Projector Mode (auto-cycles & hides bars)"}
+              title="TV / Projector Mode (auto-cycles & hides bars)"
             >
-              {tvMode ? "✕ Exit TV" : "📺 TV Mode"}
+              📺 TV Mode
             </button>
 
-            {!tvMode && (
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="btn btn-secondary text-xs px-3"
-                style={{ minHeight: "38px" }}
-                title={isFullscreen ? "Exit Fullscreen" : "Fullscreen / Kiosk Mode"}
-              >
-                {isFullscreen ? "✕ Exit" : "Fullscreen"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="btn btn-secondary text-xs px-3"
+              style={{ minHeight: "38px" }}
+              title={isFullscreen ? "Exit Fullscreen" : "Fullscreen / Kiosk Mode"}
+            >
+              {isFullscreen ? "✕ Exit" : "Fullscreen"}
+            </button>
           </div>
         </div>
       </header>
+      )}
 
       {/* Dedicated Jumbotron Broadcast View (TV Mode) */}
       {tvMode ? (
