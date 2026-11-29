@@ -32,6 +32,7 @@ import { playCoinSound, playMinorWinSound, playGrandWinSound } from "@/lib/audio
 type MetricFilter = "tickets" | "coins";
 type Tab = "leaderboard" | "games";
 type JumbotronSlide = "leaderboard" | "booths" | "prizes" | "titles" | "facts";
+const JUMBOTRON_SLIDES: JumbotronSlide[] = ["leaderboard", "booths", "prizes", "titles", "facts"];
 
 const PROBABILITY_FACTS = [
   {
@@ -288,7 +289,7 @@ export default function LeaderboardPage() {
   // ── Auto-cycling Jumbotron slides ─────────────────────────────────
   const [currentSlide, setCurrentSlide] = useState<JumbotronSlide>("leaderboard");
   const [spotlightIdx, setSpotlightIdx] = useState(0);
-  const SLIDES: JumbotronSlide[] = ["leaderboard", "booths", "prizes", "titles", "facts"];
+  const [showKeybinds, setShowKeybinds] = useState(false);
 
   useEffect(() => {
     try {
@@ -321,8 +322,8 @@ export default function LeaderboardPage() {
     if (!tvMode || !autoCycle) return;
     const id = setInterval(() => {
       setCurrentSlide((prev) => {
-        const idx = SLIDES.indexOf(prev);
-        return SLIDES[(idx + 1) % SLIDES.length];
+        const idx = JUMBOTRON_SLIDES.indexOf(prev);
+        return JUMBOTRON_SLIDES[(idx + 1) % JUMBOTRON_SLIDES.length];
       });
     }, 13000);
     const spotId = setInterval(() => {
@@ -412,6 +413,86 @@ export default function LeaderboardPage() {
       return next;
     });
   }, []);
+
+  // Keyboard navigation for Jumbotron & Live Board
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === "?" || (e.key.toLowerCase() === "h" && !e.shiftKey)) {
+        e.preventDefault();
+        setShowKeybinds((v) => !v);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (showKeybinds) {
+          e.preventDefault();
+          setShowKeybinds(false);
+        } else if (tvMode) {
+          setTvMode(false);
+        }
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === "t") {
+        e.preventDefault();
+        toggleTvMode();
+        return;
+      }
+      if (key === "f") {
+        e.preventDefault();
+        void toggleFullscreen();
+        return;
+      }
+      if (key === "m") {
+        e.preventDefault();
+        setMetric((prev) => (prev === "tickets" ? "coins" : "tickets"));
+        return;
+      }
+
+      if (tvMode) {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          setCurrentSlide((prev) => {
+            const idx = JUMBOTRON_SLIDES.indexOf(prev);
+            return JUMBOTRON_SLIDES[(idx + 1) % JUMBOTRON_SLIDES.length];
+          });
+          return;
+        }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setCurrentSlide((prev) => {
+            const idx = JUMBOTRON_SLIDES.indexOf(prev);
+            return JUMBOTRON_SLIDES[(idx - 1 + JUMBOTRON_SLIDES.length) % JUMBOTRON_SLIDES.length];
+          });
+          return;
+        }
+        const num = Number(e.key);
+        if (num >= 1 && num <= JUMBOTRON_SLIDES.length) {
+          e.preventDefault();
+          setCurrentSlide(JUMBOTRON_SLIDES[num - 1]);
+        }
+      } else {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          setTab((prev) => (prev === "leaderboard" ? "games" : "leaderboard"));
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tvMode, showKeybinds, toggleTvMode, toggleFullscreen]);
 
   const recentHighlights = useMemo(() => {
     const items: { id: string; player: string; label: string; delta: number; type: string; ts: string }[] = [];
@@ -1092,7 +1173,7 @@ export default function LeaderboardPage() {
                     : "🎓 Probability Fun Facts"}
                 </span>
                 <div className="flex items-center gap-2">
-                  {SLIDES.map((s) => (
+                  {JUMBOTRON_SLIDES.map((s) => (
                     <button
                       key={s}
                       type="button"
@@ -2028,6 +2109,49 @@ export default function LeaderboardPage() {
           Probability Arcade · Auto-Sync Active
         </p>
       </main>
+      )}
+
+      {showKeybinds && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(9, 10, 13, 0.8)" }}
+          onClick={() => setShowKeybinds(false)}
+        >
+          <div
+            className="card-elevated p-5 w-full max-w-sm flex flex-col gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: "var(--border)" }}>
+              <span className="label-caps" style={{ color: "var(--primary)" }}>
+                Keyboard Navigation
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowKeybinds(false)}
+                className="label-caps px-2 py-0.5 rounded border cursor-pointer"
+                style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+              >
+                ESC
+              </button>
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+              <dt className="font-mono text-white">← / →</dt>
+              <dd style={{ color: "var(--muted)" }}>
+                {tvMode ? "Previous / Next slide" : "Switch Leaderboard / Games tab"}
+              </dd>
+              <dt className="font-mono text-white">1 – 5</dt>
+              <dd style={{ color: "var(--muted)" }}>Jump to slide (TV mode)</dd>
+              <dt className="font-mono text-white">M</dt>
+              <dd style={{ color: "var(--muted)" }}>Toggle Tickets / Coins metric</dd>
+              <dt className="font-mono text-white">T</dt>
+              <dd style={{ color: "var(--muted)" }}>Toggle TV / Jumbotron mode</dd>
+              <dt className="font-mono text-white">F</dt>
+              <dd style={{ color: "var(--muted)" }}>Toggle browser fullscreen</dd>
+              <dt className="font-mono text-white">? / H</dt>
+              <dd style={{ color: "var(--muted)" }}>Toggle this shortcut guide</dd>
+            </dl>
+          </div>
+        </div>
       )}
     </div>
   );
