@@ -1039,6 +1039,8 @@ export interface EventBanner {
   flashLabel?: string; // Timed Flash Event title
   flashEndsAtIso?: string; // ISO timestamp when Flash Event ends
   awardsMode?: boolean; // Closing Ceremony Awards Mode on Jumbotron
+  tvSound?: boolean; // Jumbotron arcade sound effects (controlled from Admin)
+  autoCycle?: boolean; // Jumbotron auto-cycle between views (controlled from Admin)
 }
 
 export type BoothStatus = "open" | "busy" | "break";

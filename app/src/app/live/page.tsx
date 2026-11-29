@@ -365,12 +365,17 @@ export default function LeaderboardPage() {
     };
   }, []);
 
-  // Banner subscription — restarts when tvSound changes so the closure captures the latest value
+  // Banner subscription — syncs tvSound & autoCycle from Firestore so Admin controls them remotely
   const tvSoundRef = useRef(tvSound);
   useEffect(() => { tvSoundRef.current = tvSound; }, [tvSound]);
   useEffect(() => {
     const unsubBanner = subscribeEventBanner((b: EventBanner | null) => {
       setEventBanner(b);
+      // Sync playback controls driven by Admin
+      if (b !== null) {
+        setTvSound(b.tvSound ?? false);
+        setAutoCycle(b.autoCycle ?? true);
+      }
       const sig = b ? `${b.active}-${b.ticketMultiplier ?? 1}-${b.title}` : "";
       if (lastBannerSigRef.current !== null && sig !== lastBannerSigRef.current && tvSoundRef.current && b && (b.active || (b.ticketMultiplier ?? 1) > 1)) {
         playCoinSound();

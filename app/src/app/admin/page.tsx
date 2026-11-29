@@ -271,6 +271,8 @@ export default function AdminPage() {
         flashLabel: eventBannerState?.flashLabel ?? "",
         flashEndsAtIso: eventBannerState?.flashEndsAtIso ?? "",
         awardsMode: eventBannerState?.awardsMode ?? false,
+        tvSound: eventBannerState?.tvSound ?? false,
+        autoCycle: eventBannerState?.autoCycle ?? true,
         ...patch,
       });
       showToast(successMsg, true);
@@ -389,6 +391,22 @@ export default function AdminPage() {
     await saveBannerPatch(
       { awardsMode: next },
       next ? "Closing Ceremony Awards Mode is LIVE on Jumbotron!" : "Returned Jumbotron to normal rotation."
+    );
+  }
+
+  async function handleToggleTvSound() {
+    const next = !(eventBannerState?.tvSound ?? false);
+    await saveBannerPatch(
+      { tvSound: next },
+      next ? "Jumbotron sound effects ON." : "Jumbotron sound effects OFF."
+    );
+  }
+
+  async function handleToggleAutoCycle() {
+    const next = !(eventBannerState?.autoCycle ?? true);
+    await saveBannerPatch(
+      { autoCycle: next },
+      next ? "Jumbotron auto-cycle RESUMED." : "Jumbotron auto-cycle PAUSED."
     );
   }
 
@@ -1837,6 +1855,40 @@ export default function AdminPage() {
                     Clear Bounty
                   </button>
                 )}
+              </div>
+            </section>
+
+            {/* 6b. Jumbotron Playback Controls */}
+            <section className="card-elevated p-5 flex flex-col gap-4">
+              <div>
+                <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  📺 Jumbotron Playback Controls
+                </span>
+                <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                  Controls sent to the live TV screen in real-time via Firestore. No need to touch the jumbotron browser.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={bannerSaving}
+                  onClick={handleToggleTvSound}
+                  className={`btn text-xs px-4 shrink-0 ${eventBannerState?.tvSound ? "btn-primary" : "btn-secondary"}`}
+                  style={{ minHeight: "40px" }}
+                  title="Toggle arcade sound effects on the Jumbotron TV"
+                >
+                  {eventBannerState?.tvSound ? "🔊 Sound ON" : "🔇 Sound OFF"}
+                </button>
+                <button
+                  type="button"
+                  disabled={bannerSaving}
+                  onClick={handleToggleAutoCycle}
+                  className={`btn text-xs px-4 shrink-0 ${(eventBannerState?.autoCycle ?? true) ? "btn-secondary" : "btn-danger"}`}
+                  style={{ minHeight: "40px" }}
+                  title="Pause or resume automatic view cycling on the Jumbotron TV"
+                >
+                  {(eventBannerState?.autoCycle ?? true) ? "⏸ Pause Auto-Cycle" : "▶ Resume Auto-Cycle"}
+                </button>
               </div>
             </section>
 
