@@ -24,6 +24,15 @@ import {
   clearLuckyDraw,
   adjustCoins,
   adjustTickets,
+  subscribeLiveAuction,
+  startLiveAuction,
+  settleLiveAuction,
+  cancelLiveAuction,
+  LiveAuctionState,
+  subscribeFlashBounty,
+  startFlashBounty,
+  clearFlashBounty,
+  FlashBounty,
   ArcadeCard,
   ArcadeAnalytics,
   PromoCode,
@@ -98,6 +107,22 @@ export default function AdminPage() {
   const [drawPrizeNote, setDrawPrizeNote] = useState("Free Mystery Prize!");
   const [drawFilter, setDrawFilter] = useState<"all" | "booths3" | "recent30m">("all");
   const [drawSpinning, setDrawSpinning] = useState(false);
+
+  // v2.0: Live Auction & Flash Bounty state
+  const [auctionState, setAuctionState] = useState<LiveAuctionState | null>(null);
+  const [auctionPrizeId, setAuctionPrizeId] = useState<string>(rewardsData[rewardsData.length - 1]?.id ?? "");
+  const [auctionCustomName, setAuctionCustomName] = useState("");
+  const [auctionStartBid, setAuctionStartBid] = useState("200");
+  const [auctionDuration, setAuctionDuration] = useState("90");
+  const [auctionBusy, setAuctionBusy] = useState(false);
+
+  const [flashBountyState, setFlashBountyState] = useState<FlashBounty | null>(null);
+  const [bountyGameId, setBountyGameId] = useState("any");
+  const [bountyTickets, setBountyTickets] = useState("75");
+  const [bountyCoins, setBountyCoins] = useState("20");
+  const [bountyClaims, setBountyClaims] = useState("5");
+  const [bountyMinutes, setBountyMinutes] = useState("10");
+  const [bountyBusy, setBountyBusy] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function showToast(msg: string, ok: boolean, duration?: number) {
@@ -130,6 +155,8 @@ export default function AdminPage() {
       if (b?.flashLabel !== undefined && b.flashLabel) setFlashLabel(b.flashLabel);
     });
     const unsubDraw = subscribeLuckyDraw(setLuckyDrawState);
+    const unsubAuction = subscribeLiveAuction(setAuctionState);
+    const unsubBounty = subscribeFlashBounty(setFlashBountyState);
     return () => {
       unsub();
       unsubAnalytics();
@@ -138,6 +165,8 @@ export default function AdminPage() {
       unsubDrops();
       unsubBanner();
       unsubDraw();
+      unsubAuction();
+      unsubBounty();
     };
   }, []);
 
@@ -400,6 +429,91 @@ export default function AdminPage() {
       showToast("Cleared Lucky Draw spotlight from TV.", true);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Failed to clear Lucky Draw", false);
+    }
+  }
+
+  async function handleStartAuction() {
+    const selectedPrize = rewardsData.find((r) => r.id === auctionPrizeId);
+    const itemName = auctionCustomName.trim() || selectedPrize?.name || "Mystery Grand Item";
+    const itemIcon = selectedPrize?.icon || "🔨";
+    const startBid = Math.max(10, Number(auctionStartBid) || 200);
+    const duration = Math.max(15, Number(auctionDuration) || 90);
+    setAuctionBusy(true);
+    try {
+      await startLiveAuction({
+        itemName,
+        itemIcon,
+        prizeId: auctionCustomName.trim() ? undefined : selectedPrize?.id,
+        startingBid: startBid,
+        durationSeconds: duration,
+      });
+      showToast(`🔨 Live Auction started for ${itemName} (${duration}s)!`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to start auction", false);
+    } finally {
+      setAuctionBusy(false);
+    }
+  }
+
+  async function handleSettleAuction() {
+    setAuctionBusy(true);
+    try {
+      const res = await settleLiveAuction();
+      showToast(
+        res.amount > 0
+          ? `🔨 Auction settled! ${res.winnerName} won for ${res.amount} tickets.`
+          : "Auction closed with no bids.",
+        true
+      );
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to settle auction", false);
+    } finally {
+      setAuctionBusy(false);
+    }
+  }
+
+  async function handleCancelAuction() {
+    setAuctionBusy(true);
+    try {
+      await cancelLiveAuction();
+      showToast("Auction cancelled.", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to cancel auction", false);
+    } finally {
+      setAuctionBusy(false);
+    }
+  }
+
+  async function handleStartBounty() {
+    const game = gamesData.find((g) => g.id === bountyGameId);
+    const gameName = bountyGameId === "any" ? "Any Booth" : game?.name || bountyGameId;
+    setBountyBusy(true);
+    try {
+      await startFlashBounty({
+        gameId: bountyGameId,
+        gameName,
+        bonusTickets: Math.max(0, Number(bountyTickets) || 0),
+        bonusCoins: Math.max(0, Number(bountyCoins) || 0),
+        totalClaims: Math.max(1, Number(bountyClaims) || 5),
+        durationMinutes: Math.max(1, Number(bountyMinutes) || 10),
+      });
+      showToast(`⚡ Flash Bounty launched on ${gameName}!`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to start bounty", false);
+    } finally {
+      setBountyBusy(false);
+    }
+  }
+
+  async function handleClearBounty() {
+    setBountyBusy(true);
+    try {
+      await clearFlashBounty();
+      showToast("Flash Bounty cleared.", true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to clear bounty", false);
+    } finally {
+      setBountyBusy(false);
     }
   }
 
@@ -1499,7 +1613,223 @@ export default function AdminPage() {
               </div>
             </section>
 
-            {/* 5. Closing Ceremony Awards Mode */}
+            {/* 5. Live Ticket Auction */}
+            <section className="card-elevated p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                    🔨 Live Ticket Auction
+                  </span>
+                  <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                    Put an item up for live bidding on /prizes and /live Jumbotron. Settle deducts tickets automatically.
+                  </p>
+                </div>
+                {auctionState?.active && !auctionState.settled && (
+                  <span
+                    className="px-2.5 py-1 rounded text-xs font-mono font-bold"
+                    style={{ background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.4)" }}
+                  >
+                    LIVE · {auctionState.currentBid} tix {auctionState.highestBidderName ? `(${auctionState.highestBidderName})` : "(no bids)"}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="flex flex-col gap-1 sm:col-span-2">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Prize Item
+                  </label>
+                  <select
+                    value={auctionPrizeId}
+                    onChange={(e) => setAuctionPrizeId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded"
+                    style={{ background: "#0a0b10", border: "1px solid var(--border)", color: "var(--text)" }}
+                  >
+                    {rewardsData.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.icon} {r.name} (Stock: {inventory[r.id] ?? r.stock ?? 0})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Start Bid (tix)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    value={auctionStartBid}
+                    onChange={(e) => setAuctionStartBid(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Duration (sec)
+                  </label>
+                  <input
+                    type="number"
+                    min={15}
+                    value={auctionDuration}
+                    onChange={(e) => setAuctionDuration(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={auctionCustomName}
+                onChange={(e) => setAuctionCustomName(e.target.value)}
+                placeholder="Optional custom item name (overrides dropdown)"
+                className="w-full px-3 py-2 text-xs"
+              />
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={auctionBusy}
+                  onClick={handleStartAuction}
+                  className="btn btn-coin px-4 text-xs"
+                >
+                  🔨 Start Live Auction
+                </button>
+                {auctionState?.active && !auctionState.settled && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={auctionBusy}
+                      onClick={handleSettleAuction}
+                      className="btn btn-primary px-4 text-xs"
+                    >
+                      ✅ Settle &amp; Deduct Winner
+                    </button>
+                    <button
+                      type="button"
+                      disabled={auctionBusy}
+                      onClick={handleCancelAuction}
+                      className="btn btn-danger px-4 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+
+            {/* 6. Timed Flash Bounty */}
+            <section className="card-elevated p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                    ⚡ Timed Flash Bounty
+                  </span>
+                  <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
+                    Reward the next N winners at a booth (or any booth) with bonus tickets &amp; coins automatically on /booth.
+                  </p>
+                </div>
+                {flashBountyState?.active && flashBountyState.remainingClaims > 0 && (
+                  <span
+                    className="px-2.5 py-1 rounded text-xs font-mono font-bold"
+                    style={{ background: "rgba(0,240,255,0.14)", color: "var(--primary)", border: "1px solid rgba(0,240,255,0.4)" }}
+                  >
+                    ACTIVE · {flashBountyState.remainingClaims}/{flashBountyState.totalClaims} left
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="flex flex-col gap-1 col-span-2 sm:col-span-2">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Target Booth
+                  </label>
+                  <select
+                    value={bountyGameId}
+                    onChange={(e) => setBountyGameId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded"
+                    style={{ background: "#0a0b10", border: "1px solid var(--border)", color: "var(--text)" }}
+                  >
+                    <option value="any">🌟 Any Booth</option>
+                    {gamesData.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    +Tickets
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={bountyTickets}
+                    onChange={(e) => setBountyTickets(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    +Coins
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={bountyCoins}
+                    onChange={(e) => setBountyCoins(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Winners / Mins
+                  </label>
+                  <div className="flex gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      value={bountyClaims}
+                      onChange={(e) => setBountyClaims(e.target.value)}
+                      className="w-1/2 px-2 py-2 text-xs font-mono"
+                      title="Max winners"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={bountyMinutes}
+                      onChange={(e) => setBountyMinutes(e.target.value)}
+                      className="w-1/2 px-2 py-2 text-xs font-mono"
+                      title="Duration in minutes"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={bountyBusy}
+                  onClick={handleStartBounty}
+                  className="btn btn-primary px-4 text-xs"
+                >
+                  ⚡ Launch Flash Bounty
+                </button>
+                {flashBountyState?.active && (
+                  <button
+                    type="button"
+                    disabled={bountyBusy}
+                    onClick={handleClearBounty}
+                    className="btn btn-danger px-4 text-xs"
+                  >
+                    Clear Bounty
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {/* 7. Closing Ceremony Awards Mode */}
             <section className="card-elevated p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="label-caps" style={{ color: "var(--coin)" }}>

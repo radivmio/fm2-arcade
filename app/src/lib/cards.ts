@@ -76,12 +76,14 @@ export interface CardLog {
 export interface ArcadeCard {
   id: string;           // UUID — also the Firestore document ID
   name: string | null;  // null = unregistered (blank card)
+  section?: string;     // Student section / class (e.g. "10-Newton")
   coins: number;
   tickets: number;
   frozen?: boolean;
   playedGames?: string[]; // IDs of single-play games this card has already played
   passportMilestones?: string[]; // Unlocked Math Passport milestone keys
   redeemedPromos?: string[]; // Uppercase promo codes already claimed by this card
+  claimedQuests?: string[]; // Quest IDs already claimed by this card
   createdAt: Timestamp | null;
   registeredAt: Timestamp | null;
   recentLogs?: CardLog[];
@@ -127,19 +129,73 @@ export async function createBlankCard(id: string): Promise<void> {
 }
 
 /**
- * Register an unregistered card — attach a player name.
+ * Register an unregistered card — attach a player name (and optional section).
  * Throws if the card doesn't exist or is already registered.
  */
-export async function registerCard(id: string, name: string): Promise<void> {
+export async function registerCard(id: string, name: string, section?: string): Promise<void> {
   const trimmed = name.trim();
   if (!trimmed) throw new Error("Player name is required.");
   const card = await getCard(id);
   if (!card) throw new Error("Card not found. Check the QR and scan again.");
   if (card.name !== null) throw new Error(`Card already registered to ${card.name}.`);
-  await updateDoc(doc(db, "cards", id), {
+  const cleanSection = section?.trim() || "";
+  const payload: Record<string, unknown> = {
     name: trimmed,
     registeredAt: serverTimestamp(),
-  });
+  };
+  if (cleanSection) {
+    payload.section = cleanSection;
+  }
+  await updateDoc(doc(db, "cards", id), payload);
+  if (cleanSection) {
+    await addSectionToList(cleanSection);
+  }
+}
+
+/**
+ * Update a card's section (and ensure it's in the persistent sections list).
+ */
+export async function updateCardSection(id: string, section: string): Promise<void> {
+  const cleanSection = section.trim();
+  await updateDoc(doc(db, "cards", id), { section: cleanSection });
+  if (cleanSection) {
+    await addSectionToList(cleanSection);
+  }
+}
+
+/**
+ * Add a section name to the persistent `system/sections` list.
+ */
+export async function addSectionToList(section: string): Promise<void> {
+  const clean = section.trim();
+  if (!clean) return;
+  await setDoc(doc(db, "system", "sections"), { list: arrayUnion(clean) }, { merge: true });
+}
+
+/**
+ * Subscribe to the continuously growing list of sections in `system/sections`.
+ */
+export function subscribeSections(onUpdate: (sections: string[]) => void): () => void {
+  return onSnapshot(
+    doc(db, "system", "sections"),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate([]);
+        return;
+      }
+      const raw = snap.data().list;
+      const list = Array.isArray(raw)
+        ? Array.from(new Set(raw.map((s) => String(s).trim()).filter(Boolean))).sort((a, b) =>
+            a.localeCompare(b)
+          )
+        : [];
+      onUpdate(list);
+    },
+    (err) => {
+      console.warn("Sections subscription error:", err);
+      onUpdate([]);
+    }
+  );
 }
 
 /**
@@ -1132,4 +1188,682 @@ export function computePlayerBadges(card: ArcadeCard): PlayerBadge[] {
     { id: "math-master", icon: "🎓", name: "Math Master", description: "Complete the Math Passport", color: "var(--ok)", unlocked: passportComplete },
     { id: "prize-hunter", icon: "🎁", name: "Prize Hunter", description: "Redeem a prize at the counter", color: "var(--secondary)", unlocked: redeems >= 1 },
   ];
+}
+
+
+// ─── v2.0: Booth Queue Status ────────────────────────────────────
+
+export type BoothQueue = "empty" | "short" | "long";
+
+export function subscribeBoothQueues(
+  onUpdate: (queues: Record<string, BoothQueue>) => void
+): () => void {
+  return onSnapshot(
+    doc(db, "system", "boothQueue"),
+    (snap) => {
+      onUpdate(snap.exists() ? (snap.data() as Record<string, BoothQueue>) : {});
+    },
+    (err) => {
+      console.warn("Booth queue subscription error:", err);
+      onUpdate({});
+    }
+  );
+}
+
+export async function setBoothQueue(gameId: string, queue: BoothQueue): Promise<void> {
+  await setDoc(doc(db, "system", "boothQueue"), { [gameId]: queue }, { merge: true });
+}
+
+// ─── v2.0: Live Ticket Auction ───────────────────────────────────
+
+export interface LiveAuctionState {
+  active: boolean;
+  itemName: string;
+  itemIcon: string;
+  prizeId?: string;
+  startingBid: number;
+  currentBid: number;
+  highestBidderId: string;
+  highestBidderName: string;
+  highestBidderSection?: string;
+  endsAtIso: string;
+  settled?: boolean;
+  bidCount: number;
+}
+
+export function subscribeLiveAuction(
+  onUpdate: (auction: LiveAuctionState | null) => void
+): () => void {
+  return onSnapshot(
+    doc(db, "system", "auction"),
+    (snap) => {
+      onUpdate(snap.exists() ? (snap.data() as LiveAuctionState) : null);
+    },
+    (err) => {
+      console.warn("Auction subscription error:", err);
+      onUpdate(null);
+    }
+  );
+}
+
+export async function startLiveAuction(opts: {
+  itemName: string;
+  itemIcon?: string;
+  prizeId?: string;
+  startingBid: number;
+  durationSeconds: number;
+}): Promise<void> {
+  const start = Math.max(10, Math.round(opts.startingBid));
+  const endsAtIso = new Date(Date.now() + Math.max(15, opts.durationSeconds) * 1000).toISOString();
+  const payload: LiveAuctionState = {
+    active: true,
+    itemName: opts.itemName.trim() || "Mystery Grand Item",
+    itemIcon: opts.itemIcon || "🔨",
+    ...(opts.prizeId ? { prizeId: opts.prizeId } : {}),
+    startingBid: start,
+    currentBid: start,
+    highestBidderId: "",
+    highestBidderName: "",
+    endsAtIso,
+    settled: false,
+    bidCount: 0,
+  };
+  await setDoc(doc(db, "system", "auction"), payload);
+}
+
+export async function placeAuctionBid(
+  cardId: string,
+  bidAmount: number
+): Promise<{ bidderName: string; bidAmount: number }> {
+  const cleanBid = Math.round(bidAmount);
+  if (!Number.isFinite(cleanBid) || cleanBid <= 0) {
+    throw new Error("Bid must be greater than 0.");
+  }
+
+  const cardRef = doc(db, "cards", cardId);
+  const auctionRef = doc(db, "system", "auction");
+
+  return runTransaction(db, async (tx) => {
+    const [cardSnap, auctionSnap] = await Promise.all([tx.get(cardRef), tx.get(auctionRef)]);
+    if (!cardSnap.exists()) throw new Error("Player card not found.");
+    if (!auctionSnap.exists()) throw new Error("No active auction.");
+
+    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    const auction = auctionSnap.data() as LiveAuctionState;
+
+    if (!auction.active || auction.settled) throw new Error("Auction is no longer active.");
+    if (new Date(auction.endsAtIso).getTime() <= Date.now()) {
+      throw new Error("Auction timer has already ended!");
+    }
+    if (card.frozen) throw new Error("This card is frozen.");
+    if (!card.name) throw new Error("Card is unregistered.");
+
+    const minAllowed = auction.highestBidderId ? auction.currentBid + 10 : auction.startingBid;
+    if (cleanBid < minAllowed) {
+      throw new Error(`Bid must be at least ${minAllowed} tickets.`);
+    }
+    if ((card.tickets || 0) < cleanBid) {
+      throw new Error(`Insufficient tickets (${card.tickets} tix available).`);
+    }
+
+    const bidderName = card.name;
+    tx.update(auctionRef, {
+      currentBid: cleanBid,
+      highestBidderId: card.id,
+      highestBidderName: bidderName,
+      highestBidderSection: card.section || "",
+      bidCount: (auction.bidCount || 0) + 1,
+    });
+
+    return { bidderName, bidAmount: cleanBid };
+  });
+}
+
+export async function settleLiveAuction(): Promise<{ winnerName: string; amount: number }> {
+  const auctionRef = doc(db, "system", "auction");
+  const invRef = doc(db, "system", "inventory");
+
+  return runTransaction(db, async (tx) => {
+    const auctionSnap = await tx.get(auctionRef);
+    if (!auctionSnap.exists()) throw new Error("No auction found.");
+    const auction = auctionSnap.data() as LiveAuctionState;
+    if (auction.settled) throw new Error("Auction already settled.");
+    if (!auction.highestBidderId) {
+      tx.update(auctionRef, { active: false, settled: true });
+      return { winnerName: "No bids", amount: 0 };
+    }
+
+    const cardRef = doc(db, "cards", auction.highestBidderId);
+    const cardSnap = await tx.get(cardRef);
+    if (!cardSnap.exists()) throw new Error("Winning player card not found.");
+    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+
+    if ((card.tickets || 0) < auction.currentBid) {
+      throw new Error(
+        `${card.name || "Winner"} only has ${card.tickets} tix left (needs ${auction.currentBid}).`
+      );
+    }
+
+    const invSnap = auction.prizeId ? await tx.get(invRef) : null;
+
+    const newBalance = card.tickets - auction.currentBid;
+    const log = makeLog({
+      type: "redeem",
+      currency: "tickets",
+      delta: -auction.currentBid,
+      balanceAfter: newBalance,
+      label: `Auction Won: ${auction.itemName}`,
+      timestamp: new Date().toISOString(),
+    });
+    tx.update(cardRef, {
+      tickets: newBalance,
+      recentLogs: appendLog(card.recentLogs, log),
+    });
+
+    if (auction.prizeId && invSnap?.exists()) {
+      const invData = invSnap.data() as Record<string, number>;
+      const curStock = invData[auction.prizeId] ?? 0;
+      if (curStock > 0) {
+        tx.update(invRef, { [auction.prizeId]: curStock - 1 });
+      }
+    }
+
+    tx.update(auctionRef, { active: false, settled: true });
+
+    try {
+      await setDoc(
+        doc(db, "system", "analytics"),
+        { totalTicketsRedeemed: increment(auction.currentBid) },
+        { merge: true }
+      );
+    } catch {
+      // non-fatal
+    }
+
+    return { winnerName: auction.highestBidderName, amount: auction.currentBid };
+  });
+}
+
+export async function cancelLiveAuction(): Promise<void> {
+  await setDoc(
+    doc(db, "system", "auction"),
+    { active: false, settled: true },
+    { merge: true }
+  );
+}
+
+// ─── v2.0: Mystery Crate / Gacha ─────────────────────────────────
+
+export interface MysteryCrateConfig {
+  costTickets: number;
+  mode: "all" | "selected";
+  selectedPrizeIds: string[];
+}
+
+export interface MysteryPoolItem {
+  type: "prize" | "tickets" | "coins";
+  prizeId?: string;
+  label: string;
+  icon: string;
+  amount?: number;
+}
+
+export function subscribeMysteryConfig(
+  onUpdate: (cfg: MysteryCrateConfig) => void
+): () => void {
+  return onSnapshot(
+    doc(db, "system", "mysteryCrate"),
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data() as Partial<MysteryCrateConfig>;
+        onUpdate({
+          costTickets: d.costTickets ?? 100,
+          mode: d.mode === "selected" ? "selected" : "all",
+          selectedPrizeIds: Array.isArray(d.selectedPrizeIds) ? d.selectedPrizeIds : [],
+        });
+      } else {
+        onUpdate({ costTickets: 100, mode: "all", selectedPrizeIds: [] });
+      }
+    },
+    (err) => {
+      console.warn("Mystery crate config error:", err);
+      onUpdate({ costTickets: 100, mode: "all", selectedPrizeIds: [] });
+    }
+  );
+}
+
+export async function saveMysteryConfig(cfg: MysteryCrateConfig): Promise<void> {
+  await setDoc(doc(db, "system", "mysteryCrate"), {
+    costTickets: Math.max(10, Math.round(cfg.costTickets)),
+    mode: cfg.mode,
+    selectedPrizeIds: cfg.selectedPrizeIds,
+  });
+}
+
+export async function openMysteryCrate(
+  cardId: string,
+  costTickets: number,
+  pool: MysteryPoolItem[]
+): Promise<{ reward: MysteryPoolItem; newTickets: number; newCoins: number }> {
+  if (pool.length === 0) {
+    throw new Error("Mystery pool is empty. Select at least one prize or reward.");
+  }
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  const cardRef = doc(db, "cards", cardId);
+  const invRef = doc(db, "system", "inventory");
+
+  const result = await runTransaction(db, async (tx) => {
+    const [cardSnap, invSnap] = await Promise.all([
+      tx.get(cardRef),
+      picked.type === "prize" && picked.prizeId ? tx.get(invRef) : Promise.resolve(null),
+    ]);
+    if (!cardSnap.exists()) throw new Error("Card not found.");
+    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    if (card.frozen) throw new Error("This card is frozen.");
+    if ((card.tickets || 0) < costTickets) {
+      throw new Error(`Not enough tickets (needs ${costTickets}, has ${card.tickets}).`);
+    }
+
+    let nextTickets = card.tickets - costTickets;
+    let nextCoins = card.coins;
+    let logs = appendLog(card.recentLogs, {
+      type: "redeem",
+      currency: "tickets",
+      delta: -costTickets,
+      balanceAfter: nextTickets,
+      label: `Mystery Crate (${picked.label})`,
+      timestamp: new Date().toISOString(),
+    });
+
+    if (picked.type === "tickets" && (picked.amount ?? 0) > 0) {
+      const amt = picked.amount!;
+      nextTickets += amt;
+      logs = appendLog(logs, {
+        type: "win",
+        currency: "tickets",
+        delta: amt,
+        balanceAfter: nextTickets,
+        label: `Mystery Crate Bonus: ${picked.label}`,
+        timestamp: new Date().toISOString(),
+      });
+    } else if (picked.type === "coins" && (picked.amount ?? 0) > 0) {
+      const amt = picked.amount!;
+      nextCoins += amt;
+      logs = appendLog(logs, {
+        type: "refund",
+        currency: "coins",
+        delta: amt,
+        balanceAfter: nextCoins,
+        label: `Mystery Crate Bonus: ${picked.label}`,
+        timestamp: new Date().toISOString(),
+      });
+    } else if (picked.type === "prize" && picked.prizeId && invSnap?.exists()) {
+      const invData = invSnap.data() as Record<string, number>;
+      const curStock = invData[picked.prizeId] ?? 0;
+      if (curStock <= 0) {
+        throw new Error(`${picked.label} just went out of stock — try spinning again!`);
+      }
+      tx.update(invRef, { [picked.prizeId]: curStock - 1 });
+    }
+
+    tx.update(cardRef, {
+      tickets: nextTickets,
+      coins: nextCoins,
+      recentLogs: logs,
+    });
+
+    return { reward: picked, newTickets: nextTickets, newCoins: nextCoins };
+  });
+
+  try {
+    await setDoc(
+      doc(db, "system", "analytics"),
+      { totalTicketsRedeemed: increment(costTickets) },
+      { merge: true }
+    );
+  } catch {
+    // non-fatal
+  }
+
+  return result;
+}
+
+// ─── v2.0: Player Quests (Rewarding Coins + Tickets) ─────────────
+
+export interface PlayerQuest {
+  id: string;
+  icon: string;
+  title: string;
+  description: string;
+  progress: number;
+  target: number;
+  rewardCoins: number;
+  rewardTickets: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export function computePlayerQuests(card: ArcadeCard): PlayerQuest[] {
+  const logs = card.recentLogs ?? [];
+  let plays = 0;
+  let wins = 0;
+  let coinsSpent = 0;
+  let maxWin = 0;
+  let redeems = 0;
+  let bestStreak = 0;
+  let curStreak = 0;
+
+  for (const log of logs) {
+    if (log.type === "charge") {
+      plays++;
+      coinsSpent += Math.abs(log.delta);
+    } else if (log.type === "win") {
+      wins++;
+      if (log.delta > maxWin) maxWin = log.delta;
+      curStreak++;
+      if (curStreak > bestStreak) bestStreak = curStreak;
+    } else if (log.type === "loss") {
+      curStreak = 0;
+    } else if (log.type === "redeem") {
+      redeems++;
+    }
+  }
+
+  const boothsCount = (card.playedGames ?? []).length;
+  const passportComplete = (card.passportMilestones ?? []).includes("complete") ? 1 : 0;
+  const claimedSet = new Set(card.claimedQuests ?? []);
+
+  const defs = [
+    {
+      id: "q-first-play",
+      icon: "🕹️",
+      title: "Warm Up",
+      description: "Play your first arcade booth",
+      progress: Math.max(plays, boothsCount),
+      target: 1,
+      rewardCoins: 20,
+      rewardTickets: 25,
+    },
+    {
+      id: "q-first-win",
+      icon: "🎯",
+      title: "First Blood",
+      description: "Win tickets at any booth",
+      progress: wins,
+      target: 1,
+      rewardCoins: 25,
+      rewardTickets: 30,
+    },
+    {
+      id: "q-3-booths",
+      icon: "🧭",
+      title: "Booth Explorer",
+      description: "Try 3 different math booths",
+      progress: boothsCount,
+      target: 3,
+      rewardCoins: 40,
+      rewardTickets: 60,
+    },
+    {
+      id: "q-3-wins",
+      icon: "🏅",
+      title: "Hat Trick",
+      description: "Win 3 games across any booths",
+      progress: wins,
+      target: 3,
+      rewardCoins: 35,
+      rewardTickets: 50,
+    },
+    {
+      id: "q-5-booths",
+      icon: "🗺️",
+      title: "Concept Collector",
+      description: "Play 5 different math booths",
+      progress: boothsCount,
+      target: 5,
+      rewardCoins: 60,
+      rewardTickets: 100,
+    },
+    {
+      id: "q-spend-200",
+      icon: "🪙",
+      title: "High Roller",
+      description: "Spend 200+ coins at booths",
+      progress: coinsSpent,
+      target: 200,
+      rewardCoins: 50,
+      rewardTickets: 75,
+    },
+    {
+      id: "q-streak-3",
+      icon: "🔥",
+      title: "On Fire",
+      description: "Get a 3-win streak",
+      progress: bestStreak,
+      target: 3,
+      rewardCoins: 40,
+      rewardTickets: 80,
+    },
+    {
+      id: "q-big-win",
+      icon: "💥",
+      title: "Jackpot Shot",
+      description: "Win 150+ tickets in a single play",
+      progress: maxWin,
+      target: 150,
+      rewardCoins: 50,
+      rewardTickets: 100,
+    },
+    {
+      id: "q-passport",
+      icon: "🎓",
+      title: "Math Master",
+      description: "Complete all Math Passport booths",
+      progress: passportComplete,
+      target: 1,
+      rewardCoins: 100,
+      rewardTickets: 150,
+    },
+    {
+      id: "q-prize",
+      icon: "🎁",
+      title: "Prize Shopper",
+      description: "Redeem any prize at the counter",
+      progress: redeems,
+      target: 1,
+      rewardCoins: 30,
+      rewardTickets: 40,
+    },
+  ];
+
+  return defs.map((q) => ({
+    ...q,
+    progress: Math.min(q.progress, q.target),
+    completed: q.progress >= q.target,
+    claimed: claimedSet.has(q.id),
+  }));
+}
+
+export async function claimPlayerQuest(
+  cardId: string,
+  questId: string
+): Promise<{ rewardCoins: number; rewardTickets: number; title: string }> {
+  const cardRef = doc(db, "cards", cardId);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (!snap.exists()) throw new Error("Card not found.");
+    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+    if (card.frozen) throw new Error("This card is frozen.");
+
+    const quests = computePlayerQuests(card);
+    const quest = quests.find((q) => q.id === questId);
+    if (!quest) throw new Error("Quest not found.");
+    if (!quest.completed) throw new Error("Quest is not completed yet.");
+    if (quest.claimed) throw new Error("Quest reward already claimed!");
+
+    const nextCoins = card.coins + quest.rewardCoins;
+    const nextTickets = card.tickets + quest.rewardTickets;
+
+    let logs = card.recentLogs ?? [];
+    if (quest.rewardCoins > 0) {
+      logs = appendLog(logs, {
+        type: "refund",
+        currency: "coins",
+        delta: quest.rewardCoins,
+        balanceAfter: nextCoins,
+        label: `Quest: ${quest.title}`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    if (quest.rewardTickets > 0) {
+      logs = appendLog(logs, {
+        type: "win",
+        currency: "tickets",
+        delta: quest.rewardTickets,
+        balanceAfter: nextTickets,
+        label: `Quest: ${quest.title}`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    tx.update(cardRef, {
+      coins: nextCoins,
+      tickets: nextTickets,
+      claimedQuests: arrayUnion(questId),
+      recentLogs: logs,
+    });
+
+    return {
+      rewardCoins: quest.rewardCoins,
+      rewardTickets: quest.rewardTickets,
+      title: quest.title,
+    };
+  });
+}
+
+// ─── v2.0: Timed Flash Bounties ──────────────────────────────────
+
+export interface FlashBounty {
+  active: boolean;
+  gameId: string; // "any" or specific game.id
+  gameName: string;
+  bonusTickets: number;
+  bonusCoins: number;
+  remainingClaims: number;
+  totalClaims: number;
+  endsAtIso: string;
+}
+
+export function subscribeFlashBounty(
+  onUpdate: (bounty: FlashBounty | null) => void
+): () => void {
+  return onSnapshot(
+    doc(db, "system", "flashBounty"),
+    (snap) => {
+      onUpdate(snap.exists() ? (snap.data() as FlashBounty) : null);
+    },
+    (err) => {
+      console.warn("Flash bounty subscription error:", err);
+      onUpdate(null);
+    }
+  );
+}
+
+export async function startFlashBounty(opts: {
+  gameId: string;
+  gameName: string;
+  bonusTickets: number;
+  bonusCoins: number;
+  totalClaims: number;
+  durationMinutes: number;
+}): Promise<void> {
+  const claims = Math.max(1, Math.round(opts.totalClaims));
+  const endsAtIso = new Date(
+    Date.now() + Math.max(1, opts.durationMinutes) * 60 * 1000
+  ).toISOString();
+  await setDoc(doc(db, "system", "flashBounty"), {
+    active: true,
+    gameId: opts.gameId,
+    gameName: opts.gameName,
+    bonusTickets: Math.max(0, Math.round(opts.bonusTickets)),
+    bonusCoins: Math.max(0, Math.round(opts.bonusCoins)),
+    remainingClaims: claims,
+    totalClaims: claims,
+    endsAtIso,
+  });
+}
+
+export async function clearFlashBounty(): Promise<void> {
+  await setDoc(doc(db, "system", "flashBounty"), {
+    active: false,
+    gameId: "",
+    gameName: "",
+    bonusTickets: 0,
+    bonusCoins: 0,
+    remainingClaims: 0,
+    totalClaims: 0,
+    endsAtIso: new Date().toISOString(),
+  });
+}
+
+export async function tryClaimFlashBounty(
+  cardId: string,
+  gameId: string
+): Promise<{ claimed: boolean; bonusTickets: number; bonusCoins: number; gameName: string } | null> {
+  const bountyRef = doc(db, "system", "flashBounty");
+  const cardRef = doc(db, "cards", cardId);
+
+  return runTransaction(db, async (tx) => {
+    const [bSnap, cSnap] = await Promise.all([tx.get(bountyRef), tx.get(cardRef)]);
+    if (!bSnap.exists() || !cSnap.exists()) return null;
+
+    const bounty = bSnap.data() as FlashBounty;
+    if (!bounty.active || bounty.remainingClaims <= 0) return null;
+    if (new Date(bounty.endsAtIso).getTime() <= Date.now()) return null;
+    if (bounty.gameId !== "any" && bounty.gameId !== gameId) return null;
+
+    const card = { id: cSnap.id, ...cSnap.data() } as ArcadeCard;
+    const nextTickets = card.tickets + (bounty.bonusTickets || 0);
+    const nextCoins = card.coins + (bounty.bonusCoins || 0);
+    let logs = card.recentLogs ?? [];
+
+    if (bounty.bonusTickets > 0) {
+      logs = appendLog(logs, {
+        type: "win",
+        currency: "tickets",
+        delta: bounty.bonusTickets,
+        balanceAfter: nextTickets,
+        label: `Flash Bounty: ${bounty.gameName}`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    if (bounty.bonusCoins > 0) {
+      logs = appendLog(logs, {
+        type: "refund",
+        currency: "coins",
+        delta: bounty.bonusCoins,
+        balanceAfter: nextCoins,
+        label: `Flash Bounty: ${bounty.gameName}`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const nextClaims = bounty.remainingClaims - 1;
+    tx.update(cardRef, {
+      tickets: nextTickets,
+      coins: nextCoins,
+      recentLogs: logs,
+    });
+    tx.update(bountyRef, {
+      remainingClaims: nextClaims,
+      active: nextClaims > 0,
+    });
+
+    return {
+      claimed: true,
+      bonusTickets: bounty.bonusTickets || 0,
+      bonusCoins: bounty.bonusCoins || 0,
+      gameName: bounty.gameName,
+    };
+  });
 }

@@ -11,6 +11,12 @@ import {
   subscribeBoothStatuses,
   setBoothStatus,
   BoothStatus,
+  subscribeBoothQueues,
+  setBoothQueue,
+  BoothQueue,
+  subscribeFlashBounty,
+  tryClaimFlashBounty,
+  FlashBounty,
   ArcadeCard,
 } from "@/lib/cards";
 import QrCameraScanner from "@/components/QrCameraScanner";
@@ -86,6 +92,11 @@ export default function BoothPage() {
   const [keepCameraOpen, setKeepCameraOpen] = useState(false);
   const [happyHourMult, setHappyHourMult] = useState(1);
   const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
+  const [boothQueues, setBoothQueues] = useState<Record<string, BoothQueue>>({});
+  const [flashBounty, setFlashBounty] = useState<FlashBounty | null>(null);
+  const [timerPreset, setTimerPreset] = useState(180);
+  const [timerSeconds, setTimerSeconds] = useState(180);
+  const [timerRunning, setTimerRunning] = useState(false);
   const [stationHistory, setStationHistory] = useState<{
     id: string;
     cardId: string;
@@ -149,11 +160,31 @@ export default function BoothPage() {
       setHappyHourMult(m > 1 ? m : 1);
     });
     const unsubBooths = subscribeBoothStatuses(setBoothStatuses);
+    const unsubQueues = subscribeBoothQueues(setBoothQueues);
+    const unsubBounty = subscribeFlashBounty(setFlashBounty);
     return () => {
       unsub();
       unsubBooths();
+      unsubQueues();
+      unsubBounty();
     };
   }, []);
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = setInterval(() => {
+      setTimerSeconds((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          playGrandWinSound();
+          hapticGrandWin();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [timerRunning]);
 
   // Group Mode States
   const [playMode, setPlayMode] = useState<PlayMode>("solo");
@@ -186,7 +217,7 @@ export default function BoothPage() {
           }
         }
       }
-      setBoothLocked(savedLock);
+      setBoothLocked(paramGame ? true : savedLock);
     } catch {
       // Storage / URL unavailable
     }
@@ -393,12 +424,25 @@ export default function BoothPage() {
       const boostedTickets = tickets > 0 && happyHourMult > 1 ? Math.round(tickets * happyHourMult) : tickets;
       const finalLabel = tickets > 0 && happyHourMult > 1 ? `${label} (${happyHourMult}× Happy Hour)` : label;
       const { newBalance } = await adjustTickets(card.id, boostedTickets, `${game.label}: ${finalLabel}`);
-      setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
+      let finalTickets = newBalance;
+      let bountyMsg = "";
+      if (boostedTickets > 0) {
+        try {
+          const bRes = await tryClaimFlashBounty(card.id, game.id);
+          if (bRes?.claimed) {
+            finalTickets += bRes.bonusTickets;
+            bountyMsg = ` ⚡ +${bRes.bonusTickets} tix / +${bRes.bonusCoins} coins BOUNTY!`;
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+      setCard((prev) => (prev ? { ...prev, tickets: finalTickets } : prev));
       setLastAction({ type: "win", amount: boostedTickets, prevCoins, prevTickets });
       if (boostedTickets > 0) {
         pushStationHistory(card, "win", boostedTickets, finalLabel);
       }
-      setOutcomeResult({ tickets: boostedTickets, label: finalLabel });
+      setOutcomeResult({ tickets: boostedTickets, label: `${finalLabel}${bountyMsg}` });
       setPlayStep("done");
 
       // Audio & haptic feedback based on win tier
@@ -561,14 +605,27 @@ export default function BoothPage() {
       const boostedTickets = tickets > 0 && happyHourMult > 1 ? Math.round(tickets * happyHourMult) : tickets;
       const finalLabel = tickets > 0 && happyHourMult > 1 ? `${label} (${happyHourMult}× Happy Hour)` : label;
       const { newBalance } = await adjustTickets(player.card.id, boostedTickets, `${game.label}: ${finalLabel}`);
+      let finalTickets = newBalance;
+      let bountyMsg = "";
+      if (boostedTickets > 0) {
+        try {
+          const bRes = await tryClaimFlashBounty(player.card.id, game.id);
+          if (bRes?.claimed) {
+            finalTickets += bRes.bonusTickets;
+            bountyMsg = ` ⚡ +${bRes.bonusTickets}t/+${bRes.bonusCoins}c BOUNTY!`;
+          }
+        } catch {
+          // non-fatal
+        }
+      }
       setGroupPlayers((prev) =>
         prev.map((p) =>
           p.card.id === playerId
             ? {
                 ...p,
-                card: { ...p.card, tickets: newBalance },
+                card: { ...p.card, tickets: finalTickets },
                 awardedTickets: boostedTickets,
-                awardedLabel: finalLabel,
+                awardedLabel: `${finalLabel}${bountyMsg}`,
               }
             : p
         )
@@ -826,35 +883,165 @@ export default function BoothPage() {
               </div>
 
               {/* Live Booth Line Status (visible on Jumbotron) */}
-              <div className="pt-3 mt-1 border-t flex items-center justify-between gap-2" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
-                <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                  Jumbotron Line Status
-                </span>
-                <div className="flex gap-1.5">
-                  {([
-                    { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(57,255,20,0.16)", border: "rgba(57,255,20,0.45)" },
-                    { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin)", bg: "rgba(255,184,0,0.16)", border: "rgba(255,184,0,0.45)" },
-                    { id: "break" as BoothStatus, label: "⏸ Break", color: "var(--err)", bg: "rgba(255,60,80,0.16)", border: "rgba(255,60,80,0.45)" },
-                  ]).map((opt) => {
-                    const current = boothStatuses[game.id] ?? "open";
-                    const active = current === opt.id;
-                    return (
+              <div className="pt-3 mt-1 border-t flex flex-col gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Jumbotron Line Status
+                  </span>
+                  <div className="flex gap-1.5">
+                    {([
+                      { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(57,255,20,0.16)", border: "rgba(57,255,20,0.45)" },
+                      { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin)", bg: "rgba(255,184,0,0.16)", border: "rgba(255,184,0,0.45)" },
+                      { id: "break" as BoothStatus, label: "⏸ Break", color: "var(--err)", bg: "rgba(255,60,80,0.16)", border: "rgba(255,60,80,0.45)" },
+                    ]).map((opt) => {
+                      const current = boothStatuses[game.id] ?? "open";
+                      const active = current === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => void setBoothStatus(game.id, opt.id)}
+                          className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                          style={{
+                            background: active ? opt.bg : "#0a0b10",
+                            color: active ? opt.color : "var(--dim)",
+                            border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Queue Indicator */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    Queue Wait
+                  </span>
+                  <div className="flex gap-1.5">
+                    {([
+                      { id: "empty" as BoothQueue, label: "✨ No Line", color: "var(--ok)", bg: "rgba(57,255,20,0.14)", border: "rgba(57,255,20,0.4)" },
+                      { id: "short" as BoothQueue, label: "👥 Short", color: "var(--coin)", bg: "rgba(255,184,0,0.14)", border: "rgba(255,184,0,0.4)" },
+                      { id: "long" as BoothQueue, label: "⏳ Long", color: "var(--err)", bg: "rgba(255,60,80,0.14)", border: "rgba(255,60,80,0.4)" },
+                    ]).map((opt) => {
+                      const current = boothQueues[game.id] ?? "empty";
+                      const active = current === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => void setBoothQueue(game.id, opt.id)}
+                          className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                          style={{
+                            background: active ? opt.bg : "#0a0b10",
+                            color: active ? opt.color : "var(--dim)",
+                            border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Built-in Round Timer */}
+                <div
+                  className="p-2.5 rounded-lg flex flex-col gap-2"
+                  style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary)" }}>
+                      ⏱️ Round Timer
+                    </span>
+                    <span
+                      className="font-mono font-bold text-lg leading-none"
+                      style={{
+                        color: timerSeconds === 0 ? "var(--err)" : timerRunning ? "var(--ok)" : "#ffffff",
+                      }}
+                    >
+                      {String(Math.floor(timerSeconds / 60)).padStart(2, "0")}:
+                      {String(timerSeconds % 60).padStart(2, "0")}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {[60, 120, 180].map((sec) => (
                       <button
-                        key={opt.id}
+                        key={sec}
                         type="button"
-                        onClick={() => void setBoothStatus(game.id, opt.id)}
-                        className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setTimerPreset(sec);
+                          setTimerSeconds(sec);
+                        }}
+                        className="px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer"
                         style={{
-                          background: active ? opt.bg : "#0a0b10",
-                          color: active ? opt.color : "var(--dim)",
-                          border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
+                          background: timerPreset === sec ? "rgba(0,240,255,0.14)" : "transparent",
+                          border: `1px solid ${timerPreset === sec ? "rgba(0,240,255,0.4)" : "rgba(255,255,255,0.1)"}`,
+                          color: timerPreset === sec ? "var(--primary)" : "var(--dim)",
                         }}
                       >
-                        {opt.label}
+                        {sec / 60}m
                       </button>
-                    );
-                  })}
+                    ))}
+                    <div className="ml-auto flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (timerSeconds === 0) setTimerSeconds(timerPreset);
+                          setTimerRunning((r) => !r);
+                        }}
+                        className="px-2.5 py-0.5 rounded text-[10px] font-bold cursor-pointer"
+                        style={{
+                          background: timerRunning ? "rgba(255,184,0,0.18)" : "rgba(57,255,20,0.18)",
+                          color: timerRunning ? "var(--coin)" : "var(--ok)",
+                          border: `1px solid ${timerRunning ? "rgba(255,184,0,0.45)" : "rgba(57,255,20,0.45)"}`,
+                        }}
+                      >
+                        {timerRunning ? "Pause" : "Start"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setTimerSeconds(timerPreset);
+                        }}
+                        className="px-2 py-0.5 rounded text-[10px] cursor-pointer"
+                        style={{
+                          background: "rgba(255,255,255,0.05)",
+                          color: "var(--muted)",
+                          border: "1px solid rgba(255,255,255,0.1)",
+                        }}
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
                 </div>
+
+                {/* Active Flash Bounty Notice */}
+                {flashBounty?.active &&
+                  flashBounty.remainingClaims > 0 &&
+                  new Date(flashBounty.endsAtIso).getTime() > Date.now() &&
+                  (flashBounty.gameId === "any" || flashBounty.gameId === game.id) && (
+                    <div
+                      className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2"
+                      style={{
+                        background: "rgba(255, 184, 0, 0.14)",
+                        border: "1px solid rgba(255, 184, 0, 0.45)",
+                        color: "var(--coin)",
+                      }}
+                    >
+                      <span>
+                        ⚡ Bounty: +{flashBounty.bonusTickets}t / +{flashBounty.bonusCoins}c
+                      </span>
+                      <span className="font-mono text-[10px]">
+                        {flashBounty.remainingClaims} left
+                      </span>
+                    </div>
+                  )}
               </div>
             </section>
           </div>

@@ -10,6 +10,14 @@ import {
   subscribeInventory,
   setPrizeStock,
   restockPrize,
+  subscribeLiveAuction,
+  placeAuctionBid,
+  LiveAuctionState,
+  subscribeMysteryConfig,
+  saveMysteryConfig,
+  openMysteryCrate,
+  MysteryCrateConfig,
+  MysteryPoolItem,
 } from "@/lib/cards";
 import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
@@ -43,13 +51,34 @@ export default function PrizesPage() {
   const [savingStockId, setSavingStockId] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupVals, setSetupVals] = useState<Record<string, string>>({});
+  const [auction, setAuction] = useState<LiveAuctionState | null>(null);
+  const [bidInput, setBidInput] = useState("");
+  const [bidding, setBidding] = useState(false);
+  const [auctionNow, setAuctionNow] = useState(0);
+  const [mysteryCfg, setMysteryCfg] = useState<MysteryCrateConfig>({
+    costTickets: 100,
+    mode: "all",
+    selectedPrizeIds: [],
+  });
+  const [mysterySpinning, setMysterySpinning] = useState(false);
+  const [mysteryResult, setMysteryResult] = useState<MysteryPoolItem | null>(null);
+  const [mysteryConfigOpen, setMysteryConfigOpen] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const unsubscribe = subscribeInventory((inv) => {
       setInventory(inv);
     });
-    return () => unsubscribe();
+    const unsubAuction = subscribeLiveAuction(setAuction);
+    const unsubMystery = subscribeMysteryConfig(setMysteryCfg);
+    setAuctionNow(Date.now());
+    const tick = setInterval(() => setAuctionNow(Date.now()), 1000);
+    return () => {
+      unsubscribe();
+      unsubAuction();
+      unsubMystery();
+      clearInterval(tick);
+    };
   }, []);
 
   function showToast(msg: string, ok: boolean) {
@@ -87,6 +116,62 @@ export default function PrizesPage() {
       showToast(e instanceof Error ? e.message : "Lookup failed", false);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handlePlaceBid(amount: number) {
+    if (!card) return;
+    setBidding(true);
+    try {
+      const res = await placeAuctionBid(card.id, amount);
+      hapticSuccess();
+      setBidInput("");
+      showToast(`🔨 Bid placed! ${res.bidderName} leads at ${res.bidAmount} tix`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Bid failed", false);
+    } finally {
+      setBidding(false);
+    }
+  }
+
+  async function handleOpenMysteryCrate() {
+    if (!card || mysterySpinning) return;
+    const inStockPrizes: MysteryPoolItem[] = prizes
+      .filter((p) => (inventory[p.id] ?? p.stock ?? 0) > 0)
+      .filter((p) => mysteryCfg.mode === "all" || mysteryCfg.selectedPrizeIds.includes(p.id))
+      .map((p) => ({ type: "prize", prizeId: p.id, label: p.name, icon: p.icon }));
+
+    const pool: MysteryPoolItem[] =
+      mysteryCfg.mode === "selected" && inStockPrizes.length > 0
+        ? inStockPrizes
+        : [
+            ...inStockPrizes,
+            { type: "tickets", label: "+150 Bonus Tickets", icon: "🎟️", amount: 150 },
+            { type: "coins", label: "+100 Bonus Coins", icon: "🪙", amount: 100 },
+          ];
+
+    if (pool.length === 0) {
+      showToast("No in-stock prizes in the Mystery Crate pool!", false);
+      return;
+    }
+
+    setMysterySpinning(true);
+    setMysteryResult(null);
+    hapticTap();
+    await new Promise((r) => setTimeout(r, 1200));
+
+    try {
+      const res = await openMysteryCrate(card.id, mysteryCfg.costTickets, pool);
+      setCard((prev) =>
+        prev ? { ...prev, tickets: res.newTickets, coins: res.newCoins } : prev
+      );
+      setMysteryResult(res.reward);
+      hapticSuccess();
+      showToast(`🎁 Mystery Crate: Won ${res.reward.icon} ${res.reward.label}!`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Mystery Crate failed", false);
+    } finally {
+      setMysterySpinning(false);
     }
   }
 
@@ -388,6 +473,252 @@ export default function PrizesPage() {
                   📷 Scan Next
                 </button>
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* Live Ticket Auction (when active) */}
+        {auction?.active && !auction.settled && (
+          <section
+            className="card-elevated p-4 flex flex-col gap-3"
+            style={{ borderColor: "rgba(255, 184, 0, 0.5)", background: "rgba(255, 184, 0, 0.05)" }}
+          >
+            {(() => {
+              const secsLeft = Math.max(
+                0,
+                Math.floor((new Date(auction.endsAtIso).getTime() - auctionNow) / 1000)
+              );
+              const minBid = auction.highestBidderId ? auction.currentBid + 10 : auction.startingBid;
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-2xl">{auction.itemIcon}</span>
+                      <div>
+                        <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                          🔨 Live Ticket Auction
+                        </span>
+                        <h3 className="font-arcade text-lg text-white leading-tight">{auction.itemName}</h3>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <span className="label-caps block" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                          {auction.highestBidderId ? `Lead: ${auction.highestBidderName}` : "Starting Bid"}
+                        </span>
+                        <span className="font-mono font-bold text-xl" style={{ color: "var(--coin)" }}>
+                          {auction.currentBid} tix
+                        </span>
+                      </div>
+                      <span
+                        className="font-mono font-bold text-sm px-2.5 py-1 rounded"
+                        style={{
+                          background: secsLeft <= 15 ? "rgba(255,60,80,0.2)" : "#0a0b10",
+                          color: secsLeft <= 15 ? "var(--err)" : "var(--primary)",
+                          border: "1px solid rgba(255,255,255,0.12)",
+                        }}
+                      >
+                        {secsLeft > 0 ? `${secsLeft}s` : "ENDED"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {card ? (
+                    secsLeft > 0 ? (
+                      <div className="flex items-center gap-2 flex-wrap pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                        {[minBid, minBid + 20, minBid + 50].map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => handlePlaceBid(amt)}
+                            disabled={bidding || card.tickets < amt}
+                            className="px-3 py-1.5 rounded text-xs font-mono font-bold cursor-pointer disabled:opacity-40"
+                            style={{
+                              background: "rgba(255, 184, 0, 0.16)",
+                              border: "1px solid rgba(255, 184, 0, 0.45)",
+                              color: "var(--coin)",
+                            }}
+                          >
+                            Bid {amt} tix
+                          </button>
+                        ))}
+                        <div className="flex gap-1.5 ml-auto">
+                          <input
+                            type="number"
+                            min={minBid}
+                            value={bidInput}
+                            onChange={(e) => setBidInput(e.target.value)}
+                            placeholder={`≥ ${minBid}`}
+                            className="w-24 px-2.5 py-1.5 text-xs font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handlePlaceBid(Number(bidInput))}
+                            disabled={bidding || !bidInput || Number(bidInput) < minBid || card.tickets < Number(bidInput)}
+                            className="btn btn-primary px-3 py-1.5 text-xs"
+                          >
+                            Place Bid
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs font-mono" style={{ color: "var(--coin)" }}>
+                        Auction timer ended — Host can settle in Admin → Events.
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-xs" style={{ color: "var(--muted)" }}>
+                      Scan a player card above to place a bid (min {minBid} tix).
+                    </p>
+                  )}
+                </>
+              );
+            })()}
+          </section>
+        )}
+
+        {/* Mystery Crate / Gacha */}
+        <section
+          className="card-elevated p-4 flex flex-col gap-3"
+          style={{ borderColor: "rgba(168, 85, 247, 0.45)", background: "rgba(168, 85, 247, 0.05)" }}
+        >
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <span className="text-2xl">{mysterySpinning ? "✨" : "🎁"}</span>
+              <div>
+                <span className="label-caps" style={{ color: "#c084fc", fontSize: "10px" }}>
+                  Mystery Prize Crate
+                </span>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  {mysteryCfg.mode === "selected"
+                    ? `Curated pool (${mysteryCfg.selectedPrizeIds.length} pre-selected prizes)`
+                    : "Random from all in-stock prizes + bonus coins/tickets"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMysteryConfigOpen((o) => !o)}
+                className="px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  color: "var(--muted)",
+                }}
+              >
+                ⚙ Configure
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenMysteryCrate}
+                disabled={!card || mysterySpinning || (card?.tickets ?? 0) < mysteryCfg.costTickets}
+                className="btn btn-secondary px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                {mysterySpinning
+                  ? "🎲 Spinning…"
+                  : `🎲 Open Crate (${mysteryCfg.costTickets} tix)`}
+              </button>
+            </div>
+          </div>
+
+          {mysteryResult && (
+            <div
+              className="px-3 py-2 rounded-lg flex items-center justify-between text-xs font-bold"
+              style={{
+                background: "rgba(57, 255, 20, 0.12)",
+                border: "1px solid rgba(57, 255, 20, 0.4)",
+                color: "var(--ok)",
+              }}
+            >
+              <span>
+                🎉 Crate Opened! Awarded: {mysteryResult.icon} {mysteryResult.label}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMysteryResult(null)}
+                className="text-[10px] opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {mysteryConfigOpen && (
+            <div
+              className="pt-3 border-t flex flex-col gap-3"
+              style={{ borderColor: "rgba(255,255,255,0.08)" }}
+            >
+              <div className="flex items-center gap-3 flex-wrap">
+                <label className="text-xs flex items-center gap-2" style={{ color: "var(--muted)" }}>
+                  Ticket Cost:
+                  <input
+                    type="number"
+                    min={10}
+                    step={10}
+                    value={mysteryCfg.costTickets}
+                    onChange={(e) =>
+                      void saveMysteryConfig({
+                        ...mysteryCfg,
+                        costTickets: Math.max(10, Number(e.target.value) || 100),
+                      })
+                    }
+                    className="w-20 px-2 py-1 text-xs font-mono"
+                  />
+                </label>
+
+                <div className="flex gap-1.5">
+                  {(
+                    [
+                      { id: "all", label: "🎲 Random from All" },
+                      { id: "selected", label: "🎯 Pre-Selected Gift Pool" },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => void saveMysteryConfig({ ...mysteryCfg, mode: m.id })}
+                      className="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
+                      style={{
+                        background: mysteryCfg.mode === m.id ? "rgba(192, 132, 252, 0.2)" : "#0a0b10",
+                        border: `1px solid ${mysteryCfg.mode === m.id ? "#c084fc" : "var(--border)"}`,
+                        color: mysteryCfg.mode === m.id ? "#e9d5ff" : "var(--muted)",
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {mysteryCfg.mode === "selected" && (
+                <div className="flex flex-wrap gap-1.5">
+                  {prizes.map((p) => {
+                    const selected = mysteryCfg.selectedPrizeIds.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          const next = selected
+                            ? mysteryCfg.selectedPrizeIds.filter((id) => id !== p.id)
+                            : [...mysteryCfg.selectedPrizeIds, p.id];
+                          void saveMysteryConfig({ ...mysteryCfg, selectedPrizeIds: next });
+                        }}
+                        className="px-2.5 py-1 rounded text-xs cursor-pointer"
+                        style={{
+                          background: selected ? "rgba(57, 255, 20, 0.14)" : "#0a0b10",
+                          border: `1px solid ${selected ? "var(--ok)" : "var(--border)"}`,
+                          color: selected ? "var(--ok)" : "var(--muted)",
+                        }}
+                      >
+                        {p.icon} {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </section>

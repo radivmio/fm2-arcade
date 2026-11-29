@@ -9,12 +9,18 @@ import {
   subscribeLuckyDraw,
   subscribeEventBanner,
   subscribeBoothStatuses,
+  subscribeBoothQueues,
+  subscribeLiveAuction,
+  subscribeFlashBounty,
   getGameAnalytics,
   ArcadeCard,
   ArcadeAnalytics,
   LuckyDrawState,
   EventBanner,
   BoothStatus,
+  BoothQueue,
+  LiveAuctionState,
+  FlashBounty,
 } from "@/lib/cards";
 import gamesData from "@/data/games.json";
 import rewardsData from "@/data/rewards.json";
@@ -200,6 +206,10 @@ export default function LeaderboardPage() {
   const [luckyDraw, setLuckyDraw] = useState<LuckyDrawState | null>(null);
   const [eventBanner, setEventBanner] = useState<EventBanner | null>(null);
   const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
+  const [boothQueues, setBoothQueues] = useState<Record<string, BoothQueue>>({});
+  const [liveAuction, setLiveAuction] = useState<LiveAuctionState | null>(null);
+  const [flashBounty, setFlashBounty] = useState<FlashBounty | null>(null);
+  const [nowMs, setNowMs] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [tvMode, setTvMode] = useState(false);
   const [autoCycle, setAutoCycle] = useState(true);
@@ -269,11 +279,20 @@ export default function LeaderboardPage() {
     const unsubInv = subscribeInventory(setInventory);
     const unsubDraw = subscribeLuckyDraw(setLuckyDraw);
     const unsubBooths = subscribeBoothStatuses(setBoothStatuses);
+    const unsubQueues = subscribeBoothQueues(setBoothQueues);
+    const unsubAuction = subscribeLiveAuction(setLiveAuction);
+    const unsubBounty = subscribeFlashBounty(setFlashBounty);
+    setNowMs(Date.now());
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
       unsub();
       unsubInv();
       unsubDraw();
       unsubBooths();
+      unsubQueues();
+      unsubAuction();
+      unsubBounty();
+      clearInterval(tick);
     };
   }, []);
 
@@ -439,6 +458,32 @@ export default function LeaderboardPage() {
       }
     }
     return list.sort((a, b) => b.streak - a.streak).slice(0, 3);
+  }, [cards]);
+
+  const sectionLeaderboard = useMemo(() => {
+    const map = new Map<
+      string,
+      { section: string; tickets: number; players: number; topName: string; topTickets: number }
+    >();
+    for (const c of cards) {
+      const sec = c.section?.trim();
+      if (!sec) continue;
+      const cur = map.get(sec) ?? {
+        section: sec,
+        tickets: 0,
+        players: 0,
+        topName: "",
+        topTickets: -1,
+      };
+      cur.tickets += c.tickets || 0;
+      cur.players += 1;
+      if ((c.tickets || 0) > cur.topTickets) {
+        cur.topTickets = c.tickets || 0;
+        cur.topName = c.name || `#${c.id.slice(0, 6).toUpperCase()}`;
+      }
+      map.set(sec, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.tickets - a.tickets);
   }, [cards]);
 
   useEffect(() => {
@@ -763,6 +808,88 @@ export default function LeaderboardPage() {
               )}
             </div>
           )}
+
+          {/* Live Ticket Auction Spotlight */}
+          {liveAuction?.active && !liveAuction.settled && (
+            <div
+              className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 animate-panel-in"
+              style={{
+                background: "linear-gradient(135deg, rgba(255, 184, 0, 0.16), rgba(168, 85, 247, 0.14))",
+                border: "2px solid var(--coin)",
+                boxShadow: "0 0 28px -8px rgba(255, 184, 0, 0.5)",
+              }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-3xl shrink-0">{liveAuction.itemIcon}</span>
+                <div className="min-w-0">
+                  <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                    🔨 LIVE TICKET AUCTION · {liveAuction.bidCount} BIDS
+                  </span>
+                  <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                    {liveAuction.itemName}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-4 shrink-0">
+                <div className="text-right">
+                  <span className="label-caps block" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                    {liveAuction.highestBidderId
+                      ? `Leading: ${liveAuction.highestBidderName}${liveAuction.highestBidderSection ? ` (${liveAuction.highestBidderSection})` : ""}`
+                      : "Starting Bid"}
+                  </span>
+                  <span className="font-mono font-bold text-2xl sm:text-3xl" style={{ color: "var(--coin)" }}>
+                    {liveAuction.currentBid.toLocaleString()} tix
+                  </span>
+                </div>
+                <span
+                  className="font-mono font-bold text-lg px-3 py-1.5 rounded-lg"
+                  style={{
+                    background: "#0a0b10",
+                    color:
+                      Math.max(0, Math.floor((new Date(liveAuction.endsAtIso).getTime() - nowMs) / 1000)) <= 15
+                        ? "var(--err)"
+                        : "var(--primary)",
+                    border: "1px solid rgba(255,255,255,0.14)",
+                  }}
+                >
+                  {Math.max(0, Math.floor((new Date(liveAuction.endsAtIso).getTime() - nowMs) / 1000))}s
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Timed Flash Bounty Callout */}
+          {flashBounty?.active &&
+            flashBounty.remainingClaims > 0 &&
+            new Date(flashBounty.endsAtIso).getTime() > nowMs && (
+              <div
+                className="rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 animate-panel-in"
+                style={{
+                  background: "rgba(0, 240, 255, 0.1)",
+                  border: "1px solid rgba(0, 240, 255, 0.45)",
+                }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xl">⚡</span>
+                  <div>
+                    <span className="label-caps" style={{ color: "var(--primary)", fontSize: "9px" }}>
+                      FLASH BOUNTY ACTIVE
+                    </span>
+                    <p className="text-sm font-bold text-white">
+                      Next {flashBounty.remainingClaims} winner{flashBounty.remainingClaims === 1 ? "" : "s"} at{" "}
+                      <span style={{ color: "var(--primary)" }}>{flashBounty.gameName}</span> get{" "}
+                      <span style={{ color: "var(--coin)" }}>
+                        +{flashBounty.bonusTickets} tix &amp; +{flashBounty.bonusCoins} coins
+                      </span>
+                      !
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono text-xs font-bold" style={{ color: "var(--primary)" }}>
+                  {Math.max(0, Math.floor((new Date(flashBounty.endsAtIso).getTime() - nowMs) / 1000))}s left
+                </span>
+              </div>
+            )}
 
           {/* Beat the Record Cabinet Header */}
           {recordToBeat && (
@@ -1183,6 +1310,40 @@ export default function LeaderboardPage() {
                 ))}
               </div>
 
+              {/* Section Cup Leaderboard */}
+              {sectionLeaderboard.length > 0 && (
+                <div className="card overflow-hidden">
+                  <div className="px-4 py-2.5 border-b flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                    <span className="label-caps" style={{ color: "var(--coin)" }}>
+                      🏫 Section Cup
+                    </span>
+                    <span className="text-[10px] font-mono" style={{ color: "var(--dim)" }}>
+                      Total Tickets
+                    </span>
+                  </div>
+                  <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                    {sectionLeaderboard.slice(0, 5).map((s, idx) => (
+                      <li key={s.section} className="px-4 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono font-bold w-5 shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--muted)" }}>
+                            #{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-white truncate">{s.section}</p>
+                            <p className="text-[10px] truncate" style={{ color: "var(--dim)" }}>
+                              {s.players} players · MVP: {s.topName}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-mono font-bold shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--secondary)" }}>
+                          {s.tickets.toLocaleString()} tix
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* Top Booths */}
               {(() => {
                 const gameList = gamesData as { id: string; name: string }[];
@@ -1202,10 +1363,13 @@ export default function LeaderboardPage() {
                     <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
                       {rows.map((g) => {
                         const st = BOOTH_STATUS_META[boothStatuses[g.id] ?? "open"];
+                        const q = boothQueues[g.id] ?? "empty";
+                        const qLabel = q === "long" ? "⏳ Long" : q === "short" ? "👥 Short" : "✨ No Line";
+                        const qColor = q === "long" ? "var(--err)" : q === "short" ? "var(--coin)" : "var(--ok)";
                         return (
                         <li key={g.id} className="px-4 py-2.5 flex flex-col gap-1.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                               <span className="font-semibold text-white truncate">{g.name}</span>
                               <span
                                 className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0"
@@ -1213,6 +1377,14 @@ export default function LeaderboardPage() {
                               >
                                 {st.label}
                               </span>
+                              {(boothStatuses[g.id] ?? "open") !== "break" && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0"
+                                  style={{ background: "#0a0b10", color: qColor, border: "1px solid rgba(255,255,255,0.08)" }}
+                                >
+                                  {qLabel}
+                                </span>
+                              )}
                             </div>
                             <span className="font-mono font-bold shrink-0" style={{ color: "var(--primary)" }}>
                               {g.plays} plays
