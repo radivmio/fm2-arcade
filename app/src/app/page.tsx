@@ -94,10 +94,11 @@ export default function HomePage() {
     <main className="min-h-dvh flex flex-col gap-8 px-4 sm:px-6 md:px-8 py-6 md:py-10 max-w-6xl mx-auto animate-panel-in">
       {/* Studio Header */}
       <header
-        className="rounded-xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 border"
+        className="rounded-xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 border border-l-4"
         style={{
           background: "var(--surface)",
           borderColor: "var(--border)",
+          borderLeftColor: "var(--primary)",
         }}
       >
         <div className="flex flex-col gap-3 min-w-0">

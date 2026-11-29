@@ -14,7 +14,7 @@
   /* Typography */
   --text: #f3f4f6;
   --muted: #949bb0;
-  --dim: #5c6378;
+  --dim: #7c849d;
 
   /* Currency & Accents */
   --coin: #f59e0b;
@@ -83,8 +83,32 @@ body {
   min-height: 100dvh;
   margin: 0;
   padding: 0;
+  position: relative;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle halftone dot-matrix texture (felt, not seen) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.04;
+  background-image: radial-gradient(rgba(243, 244, 246, 0.85) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+body > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media print {
+  body::before {
+    display: none;
+  }
 }
 
 /* Smooth scrollbars */
@@ -114,11 +138,13 @@ body {
 .font-arcade {
   font-family: var(--font-arcade);
   letter-spacing: -0.025em;
+  line-height: 1.15;
   font-weight: 700;
 }
 .font-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 .label-caps {
   font-family: var(--font-mono);
@@ -170,7 +196,13 @@ textarea:focus {
 }
 
 .crt-scanlines {
-  /* Clean structural accent bar */
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(9, 10, 13, 0.22) 0px,
+    rgba(9, 10, 13, 0.22) 1px,
+    transparent 1px,
+    transparent 3px
+  );
 }
 
 /* ─── Cards & Panels ───────────────────────────────────────────── */
@@ -196,6 +228,7 @@ textarea:focus {
 .card-elevated {
   background: var(--surface-2);
   border: 1px solid #2e3444;
+  border-top: 2px solid #3a4154;
   border-radius: var(--radius-card);
   box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.7);
 }
