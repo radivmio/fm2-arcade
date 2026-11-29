@@ -232,6 +232,39 @@ export default function PrizesPage() {
       </header>
 
       <main className="min-h-dvh flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-6xl w-full mx-auto gap-6 animate-panel-in">
+        {/* Low-Stock & Sold-Out Alert Banner */}
+        {(() => {
+          const alerts = prizes
+            .map((p) => ({ ...p, rem: inventory[p.id] ?? p.stock ?? 0 }))
+            .filter((p) => p.rem <= 3);
+          if (alerts.length === 0) return null;
+          return (
+            <section
+              className="rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 border max-w-2xl w-full mx-auto"
+              style={{ background: "rgba(255, 184, 0, 0.08)", borderColor: "rgba(255, 184, 0, 0.4)" }}
+            >
+              <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                ⚠️ Low Stock Alert
+              </span>
+              <div className="flex flex-wrap gap-2 text-xs font-mono">
+                {alerts.map((a) => (
+                  <span
+                    key={a.id}
+                    className="px-2 py-0.5 rounded border"
+                    style={{
+                      background: "var(--bg)",
+                      borderColor: a.rem === 0 ? "var(--err)" : "var(--coin)",
+                      color: a.rem === 0 ? "var(--err)" : "var(--coin)",
+                    }}
+                  >
+                    {a.icon} {a.name}: {a.rem === 0 ? "SOLD OUT" : `${a.rem} left`}
+                  </span>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
+
         {/* Player Scan + Balance */}
         <section className="card-elevated p-5 flex flex-col gap-4 max-w-2xl w-full mx-auto">
           <div className="flex items-center justify-between gap-2">

@@ -207,6 +207,7 @@ export default function LeaderboardPage() {
   const [clock, setClock] = useState("");
   const [jackpotAlert, setJackpotAlert] = useState<{ player: string; delta: number; label: string } | null>(null);
   const [flashRemainingSec, setFlashRemainingSec] = useState(0);
+  const [drawSpinName, setDrawSpinName] = useState<string | null>(null);
   const lastWinIdRef = useRef<string | null>(null);
   const lastDrawIsoRef = useRef<string | null>(null);
   const lastBannerSigRef = useRef<string | null>(null);
@@ -409,13 +410,67 @@ export default function LeaderboardPage() {
     return () => clearInterval(id);
   }, [eventBanner?.flashEndsAtIso]);
 
-  useEffect(() => {
-    if (!luckyDraw?.active) return;
-    if (lastDrawIsoRef.current !== null && luckyDraw.drawnAtIso !== lastDrawIsoRef.current && tvMode && tvSound) {
-      playGrandWinSound();
+  const rivalryCallout = useMemo(() => {
+    const byTix = [...cards].sort((a, b) => b.tickets - a.tickets || b.coins - a.coins);
+    const p1 = byTix[0];
+    const p2 = byTix[1];
+    if (!p1 || !p2 || p1.tickets <= 0) return null;
+    const gap = p1.tickets - p2.tickets;
+    if (gap === 0) {
+      return `⚔️ TIED FOR #1! ${p1.name || "Player"} & ${p2.name || "Player"} both at ${p1.tickets.toLocaleString()} tix!`;
     }
+    if (gap <= 100) {
+      return `🔥 CLOSE RACE: ${p2.name || "Player"} is only ${gap.toLocaleString()} tix behind ${p1.name || "Player"}!`;
+    }
+    return null;
+  }, [cards]);
+
+  const hotStreakers = useMemo(() => {
+    const list: { name: string; streak: number }[] = [];
+    for (const c of cards) {
+      const logs = c.recentLogs ?? [];
+      let streak = 0;
+      for (const log of logs) {
+        if (log.type === "win") streak++;
+        else if (log.type === "loss") break;
+      }
+      if (streak >= 3) {
+        list.push({ name: c.name || `#${c.id.slice(0, 6).toUpperCase()}`, streak });
+      }
+    }
+    return list.sort((a, b) => b.streak - a.streak).slice(0, 3);
+  }, [cards]);
+
+  useEffect(() => {
+    if (!luckyDraw?.active) {
+      setDrawSpinName(null);
+      return;
+    }
+    const isNewDraw = lastDrawIsoRef.current !== null && luckyDraw.drawnAtIso !== lastDrawIsoRef.current;
     lastDrawIsoRef.current = luckyDraw.drawnAtIso;
-  }, [luckyDraw, tvMode, tvSound]);
+    if (!isNewDraw || !tvMode) return;
+
+    const pool = cards.filter((c) => c.name && c.name.trim().length > 0).map((c) => c.name!);
+    if (pool.length === 0) {
+      if (tvSound) playGrandWinSound();
+      return;
+    }
+    let idx = 0;
+    setDrawSpinName(pool[0]);
+    const spinId = setInterval(() => {
+      idx = (idx + 1) % pool.length;
+      setDrawSpinName(pool[idx]);
+    }, 80);
+    const stopId = setTimeout(() => {
+      clearInterval(spinId);
+      setDrawSpinName(null);
+      if (tvSound) playGrandWinSound();
+    }, 2800);
+    return () => {
+      clearInterval(spinId);
+      clearTimeout(stopId);
+    };
+  }, [luckyDraw, tvMode, tvSound, cards]);
 
   return (
     <div className="min-h-dvh flex flex-col">
@@ -647,15 +702,64 @@ export default function LeaderboardPage() {
           )}
 
           {/* ── Trivia / Challenge of the Hour ── */}
-          {eventBanner?.triviaQuestion && (
+          {(eventBanner?.triviaQuestion || eventBanner?.triviaWinnerName) && (
             <div
-              className="rounded-xl p-5 flex flex-col gap-3 border animate-panel-in"
+              className="rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 border animate-panel-in"
               style={{ background: "rgba(56,189,248,0.08)", borderColor: "var(--primary)" }}
             >
-              <span className="label-caps" style={{ color: "var(--primary)" }}>🧠 Challenge of the Hour</span>
-              <p className="font-arcade text-xl text-white">{eventBanner.triviaQuestion}</p>
-              {eventBanner.triviaHint && (
-                <p className="font-mono text-sm" style={{ color: "var(--coin)" }}>{eventBanner.triviaHint}</p>
+              <div className="flex flex-col gap-2 min-w-0">
+                <span className="label-caps" style={{ color: "var(--primary)" }}>🧠 Challenge of the Hour</span>
+                {eventBanner.triviaQuestion && (
+                  <p className="font-arcade text-xl text-white">{eventBanner.triviaQuestion}</p>
+                )}
+                {eventBanner.triviaHint && (
+                  <p className="font-mono text-sm" style={{ color: "var(--coin)" }}>{eventBanner.triviaHint}</p>
+                )}
+              </div>
+              {eventBanner.triviaWinnerName && (
+                <div
+                  className="rounded-xl px-4 py-3 border flex flex-col gap-0.5 shrink-0"
+                  style={{ background: "rgba(57,255,20,0.12)", borderColor: "var(--ok)" }}
+                >
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--ok)" }}>
+                    🎉 Trivia Winner!
+                  </span>
+                  <p className="font-arcade text-lg text-white">{eventBanner.triviaWinnerName}</p>
+                  {eventBanner.triviaWinnerReward && (
+                    <span className="font-mono text-xs font-bold" style={{ color: "var(--coin)" }}>
+                      {eventBanner.triviaWinnerReward}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Rivalry & Live Hot Streak Callouts ── */}
+          {(rivalryCallout || hotStreakers.length > 0) && (
+            <div className="flex flex-wrap items-center gap-3">
+              {rivalryCallout && (
+                <div
+                  className="rounded-xl px-4 py-2.5 flex-1 min-w-[260px] font-mono text-xs sm:text-sm font-bold text-white border"
+                  style={{ background: "rgba(255,0,127,0.1)", borderColor: "rgba(255,0,127,0.45)" }}
+                >
+                  {rivalryCallout}
+                </div>
+              )}
+              {hotStreakers.length > 0 && (
+                <div
+                  className="rounded-xl px-4 py-2.5 flex items-center gap-3 border text-xs"
+                  style={{ background: "rgba(255,184,0,0.08)", borderColor: "rgba(255,184,0,0.4)" }}
+                >
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
+                    🔥 On Fire
+                  </span>
+                  {hotStreakers.map((s) => (
+                    <span key={s.name} className="font-mono font-bold text-white">
+                      {s.name} <span style={{ color: "var(--coin)" }}>({s.streak}W)</span>
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           )}
@@ -741,13 +845,23 @@ export default function LeaderboardPage() {
               }}
             >
               <div className="flex items-center gap-4">
-                <span className="text-4xl" aria-hidden>🎲</span>
+                <span className="text-4xl" aria-hidden>{drawSpinName ? "🎰" : "🎲"}</span>
                 <div>
-                  <span className="label-caps" style={{ color: "var(--coin)" }}>
-                    Lucky Draw Winner!
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="label-caps" style={{ color: "var(--coin)" }}>
+                      {drawSpinName ? "Drawing Lucky Winner…" : "Lucky Draw Winner!"}
+                    </span>
+                    {luckyDraw.filterLabel && !drawSpinName && (
+                      <span
+                        className="label-caps px-2 py-0.5 rounded"
+                        style={{ fontSize: "9px", background: "rgba(0,240,255,0.14)", color: "var(--primary)", border: "1px solid rgba(0,240,255,0.35)" }}
+                      >
+                        {luckyDraw.filterLabel}
+                      </span>
+                    )}
+                  </div>
                   <p className="font-arcade text-2xl sm:text-4xl text-white">
-                    {luckyDraw.winnerName}
+                    {drawSpinName ?? luckyDraw.winnerName}
                   </p>
                 </div>
               </div>
@@ -1193,6 +1307,10 @@ export default function LeaderboardPage() {
           {(() => {
             const items: string[] = [];
             if (eventBanner?.tickerText) items.push(`📣 ${eventBanner.tickerText}`);
+            if (rivalryCallout) items.push(rivalryCallout);
+            if (hotStreakers.length > 0) {
+              items.push(`🔥 Hot Streak: ${hotStreakers.map((s) => `${s.name} (${s.streak} wins in a row)`).join(", ")}`);
+            }
             if (top1) items.push(`🏆 Current Leader: ${top1.name || "Player"} (${top1.tickets.toLocaleString()} tix)`);
             if (recordToBeat) items.push(`👾 Record to Beat: ${recordToBeat.delta.toLocaleString()} tix by ${recordToBeat.player}`);
             items.push("🎓 Math Passport: Play all booths to unlock +150 bonus tickets!");

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import gamesData from "@/data/games.json";
+import GameCatalogClient from "@/components/GameCatalogClient";
 
 export const metadata: Metadata = {
   title: "Game Catalog — Probability Arcade",
@@ -57,103 +58,8 @@ export default function GameCatalogPage() {
           </p>
         </section>
 
-        {/* Game Booth Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {gamesData.map((game) => {
-            const mathConcept = (game as { mathConcept?: string }).mathConcept;
-            const oncePerCard = (game as { oncePerCard?: boolean }).oncePerCard;
-            return (
-              <article
-                key={game.id}
-                className="card overflow-hidden flex flex-col justify-between transition-colors hover:border-[#3a4154]"
-              >
-                <div className="h-1 w-full" style={{ backgroundColor: game.color }} />
-
-                <div className="p-5 flex flex-col gap-3 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ background: game.color }}
-                      />
-                      <h2 className="font-arcade text-lg text-white truncate">
-                        {game.name}
-                      </h2>
-                    </div>
-
-                    <span
-                      className="font-mono font-bold text-xs px-2.5 py-1 rounded border shrink-0"
-                      style={{
-                        background: "var(--bg)",
-                        color: "var(--coin)",
-                        borderColor: "var(--border)",
-                      }}
-                    >
-                      {game.cost} COINS
-                    </span>
-                  </div>
-
-                  {(mathConcept || oncePerCard) && (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {mathConcept && (
-                        <span
-                          className="label-caps px-2 py-0.5 rounded border"
-                          style={{
-                            fontSize: "10px",
-                            background: "var(--bg)",
-                            color: game.color,
-                            borderColor: "var(--border)",
-                          }}
-                        >
-                          {mathConcept}
-                        </span>
-                      )}
-                      {oncePerCard && (
-                        <span
-                          className="label-caps px-2 py-0.5 rounded border"
-                          style={{
-                            fontSize: "10px",
-                            background: "var(--bg)",
-                            color: "var(--secondary)",
-                            borderColor: "var(--border)",
-                          }}
-                        >
-                          1× Per Card
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <p className="text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
-                    {game.description && game.description.trim().length > 0
-                      ? game.description
-                      : "Description coming soon."}
-                  </p>
-                </div>
-
-                <div
-                  className="px-5 py-3 border-t flex items-center justify-between text-xs"
-                  style={{
-                    borderColor: "var(--border)",
-                    background: "var(--bg)",
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="label-caps" style={{ color: "var(--dim)" }}>
-                      Grand Win
-                    </span>
-                    <span className="font-mono font-bold text-sm" style={{ color: "var(--secondary)" }}>
-                      +{game.rewards.grand} TIX
-                    </span>
-                  </div>
-                  <span className="label-caps" style={{ color: "var(--dim)" }}>
-                    #{game.id.toUpperCase()}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        {/* Game Booth Cards Grid with Live Booth Status Alerts */}
+        <GameCatalogClient />
 
         <footer className="text-center py-6 mt-auto">
           <p className="label-caps" style={{ color: "var(--dim)" }}>

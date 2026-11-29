@@ -9,8 +9,10 @@ import {
   redeemPromoCode,
   ArcadeCard,
   subscribeAnalytics,
+  subscribeInventory,
   ArcadeAnalytics,
 } from "@/lib/cards";
+import rewardsData from "@/data/rewards.json";
 import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
 import { playCoinSound, hapticSuccess, hapticError, hapticTap } from "@/lib/audio";
@@ -37,6 +39,7 @@ export default function CashierPage() {
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [keepCameraOpen, setKeepCameraOpen] = useState(false);
   const [analytics, setAnalytics] = useState<Partial<ArcadeAnalytics>>({});
+  const [inventory, setInventory] = useState<Record<string, number>>({});
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [rechargeLog, setRechargeLog] = useState<RechargeEntry[]>([]);
   const [logOpen, setLogOpen] = useState(false);
@@ -74,7 +77,11 @@ export default function CashierPage() {
 
   useEffect(() => {
     const unsub = subscribeAnalytics(setAnalytics);
-    return () => unsub();
+    const unsubInv = subscribeInventory(setInventory);
+    return () => {
+      unsub();
+      unsubInv();
+    };
   }, []);
 
   function showToast(msg: string, ok: boolean, duration?: number) {
@@ -438,7 +445,7 @@ export default function CashierPage() {
                   </span>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
-                  {[0, 10, 20, 50, 100].map((preset) => {
+                  {[0, 10, 20, 50, 100, 200].map((preset) => {
                     const active = preset === 0 ? !pesos || pesos === "0" : pesos === String(preset);
                     return (
                       <button
@@ -564,7 +571,7 @@ export default function CashierPage() {
 
                   {/* Quick Presets */}
                   <div className="grid grid-cols-5 gap-1.5">
-                    {[5, 10, 20, 50, 100].map((preset) => (
+                    {[5, 10, 20, 50, 100, 200].map((preset) => (
                       <button
                         key={preset}
                         type="button"
@@ -715,19 +722,56 @@ export default function CashierPage() {
               color: "var(--muted)",
             }}
           >
-            <div className="flex items-center gap-2">
-              <span className="label-caps">Session Recharge Log</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="label-caps">Session Shift Summary &amp; Log</span>
               {rechargeLog.length > 0 && (
-                <span
-                  className="font-mono text-xs px-2 py-0.5 rounded-full"
-                  style={{ background: "rgba(0, 240, 255, 0.16)", color: "var(--primary)" }}
-                >
-                  {rechargeLog.length}
-                </span>
+                <>
+                  <span
+                    className="font-mono text-xs px-2 py-0.5 rounded-full"
+                    style={{ background: "rgba(57, 255, 20, 0.14)", color: "var(--ok)" }}
+                  >
+                    ₱{rechargeLog.reduce((s, e) => s + e.pesos, 0).toLocaleString()}
+                  </span>
+                  <span
+                    className="font-mono text-xs px-2 py-0.5 rounded-full"
+                    style={{ background: "rgba(255, 184, 0, 0.14)", color: "var(--coin)" }}
+                  >
+                    +{rechargeLog.reduce((s, e) => s + e.coins, 0).toLocaleString()}c
+                  </span>
+                  <span
+                    className="font-mono text-xs px-2 py-0.5 rounded-full"
+                    style={{ background: "rgba(0, 240, 255, 0.16)", color: "var(--primary)" }}
+                  >
+                    {rechargeLog.length} txns
+                  </span>
+                </>
               )}
             </div>
             <span>{logOpen ? "▲" : "▼"}</span>
           </button>
+
+          {/* Low-Stock Prize Notice for Cashiers */}
+          {(() => {
+            const lowItems = (rewardsData as { id: string; name: string; icon: string; stock?: number }[])
+              .map((p) => ({ ...p, rem: inventory[p.id] ?? p.stock ?? 0 }))
+              .filter((p) => p.rem <= 3);
+            if (lowItems.length === 0) return null;
+            return (
+              <div
+                className="mt-2 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-2 border text-xs"
+                style={{ background: "rgba(255, 184, 0, 0.08)", borderColor: "rgba(255, 184, 0, 0.35)" }}
+              >
+                <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
+                  ⚠️ Prize Counter Low Stock:
+                </span>
+                {lowItems.map((p) => (
+                  <span key={p.id} className="font-mono" style={{ color: p.rem === 0 ? "var(--err)" : "var(--coin)" }}>
+                    {p.icon} {p.name} ({p.rem === 0 ? "OUT" : `${p.rem} left`})
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
 
           {logOpen && (
             <div className="mt-2 card p-4 flex flex-col gap-3 animate-panel-in">

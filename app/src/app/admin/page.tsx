@@ -22,6 +22,8 @@ import {
   subscribeLuckyDraw,
   triggerLuckyDraw,
   clearLuckyDraw,
+  adjustCoins,
+  adjustTickets,
   ArcadeCard,
   ArcadeAnalytics,
   PromoCode,
@@ -85,11 +87,16 @@ export default function AdminPage() {
   const [tickerText, setTickerText] = useState("");
   const [triviaQuestion, setTriviaQuestion] = useState("");
   const [triviaHint, setTriviaHint] = useState("");
+  const [triviaWinnerId, setTriviaWinnerId] = useState("");
+  const [triviaRewardType, setTriviaRewardType] = useState<"coins" | "tickets">("coins");
+  const [triviaRewardAmt, setTriviaRewardAmt] = useState("50");
+  const [triviaAwarding, setTriviaAwarding] = useState(false);
   const [flashLabel, setFlashLabel] = useState("⚡ Flash Double Tickets Sprint!");
   const [flashMinutes, setFlashMinutes] = useState("10");
 
   const [luckyDrawState, setLuckyDrawState] = useState<LuckyDrawState | null>(null);
   const [drawPrizeNote, setDrawPrizeNote] = useState("Free Mystery Prize!");
+  const [drawFilter, setDrawFilter] = useState<"all" | "booths3" | "recent30m">("all");
   const [drawSpinning, setDrawSpinning] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -226,6 +233,9 @@ export default function AdminPage() {
         tickerText: tickerText.trim(),
         triviaQuestion: eventBannerState?.triviaQuestion ?? "",
         triviaHint: eventBannerState?.triviaHint ?? "",
+        triviaWinnerName: eventBannerState?.triviaWinnerName ?? "",
+        triviaWinnerReward: eventBannerState?.triviaWinnerReward ?? "",
+        triviaWonAtIso: eventBannerState?.triviaWonAtIso ?? "",
         flashLabel: eventBannerState?.flashLabel ?? "",
         flashEndsAtIso: eventBannerState?.flashEndsAtIso ?? "",
         awardsMode: eventBannerState?.awardsMode ?? false,
@@ -300,9 +310,46 @@ export default function AdminPage() {
       {
         triviaQuestion: clear ? "" : triviaQuestion.trim(),
         triviaHint: clear ? "" : triviaHint.trim(),
+        ...(clear ? { triviaWinnerName: "", triviaWinnerReward: "", triviaWonAtIso: "" } : {}),
       },
       clear ? "Trivia question cleared from Jumbotron." : "Trivia Challenge posted to Jumbotron!"
     );
+  }
+
+  async function handleAwardTriviaWinner() {
+    const player = cards.find((c) => c.id === triviaWinnerId);
+    const amt = Math.max(1, parseInt(triviaRewardAmt, 10) || 0);
+    if (!player) {
+      showToast("Select a player to award the Trivia bonus.", false);
+      return;
+    }
+    if (amt <= 0) {
+      showToast("Enter a valid reward amount.", false);
+      return;
+    }
+    setTriviaAwarding(true);
+    try {
+      const winnerName = player.name || `#${player.id.slice(0, 6).toUpperCase()}`;
+      const rewardLabel = `+${amt} ${triviaRewardType === "coins" ? "coins" : "tickets"}`;
+      if (triviaRewardType === "coins") {
+        await adjustCoins(player.id, amt, `Trivia Winner Bonus (${rewardLabel})`);
+      } else {
+        await adjustTickets(player.id, amt, `Trivia Winner Bonus (${rewardLabel})`);
+      }
+      await saveBannerPatch(
+        {
+          triviaWinnerName: winnerName,
+          triviaWinnerReward: rewardLabel,
+          triviaWonAtIso: new Date().toISOString(),
+        },
+        `Awarded ${rewardLabel} to ${winnerName} & spotlighted on Jumbotron!`
+      );
+      setTriviaWinnerId("");
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to award trivia winner", false);
+    } finally {
+      setTriviaAwarding(false);
+    }
   }
 
   async function handleToggleAwardsMode() {
@@ -313,16 +360,32 @@ export default function AdminPage() {
     );
   }
 
+  function getEligibleDrawCards(filter: "all" | "booths3" | "recent30m") {
+    const base = cards.filter((c) => c.name && c.name.trim().length > 0 && !c.frozen);
+    if (filter === "booths3") {
+      return base.filter((c) => (c.playedGames?.length ?? 0) >= 3);
+    }
+    if (filter === "recent30m") {
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      return base.filter((c) =>
+        (c.recentLogs ?? []).some((log) => new Date(log.timestamp).getTime() >= cutoff)
+      );
+    }
+    return base;
+  }
+
   async function handleSpinLuckyDraw() {
-    const eligible = cards.filter((c) => c.name && c.name.trim().length > 0 && !c.frozen);
+    const eligible = getEligibleDrawCards(drawFilter);
     if (eligible.length === 0) {
-      showToast("No active registered players available for Lucky Draw.", false);
+      showToast("No eligible players match the selected Lucky Draw filter.", false);
       return;
     }
+    const filterLabel =
+      drawFilter === "booths3" ? "Played ≥3 Booths" : drawFilter === "recent30m" ? "Active Last 30m" : "All Active Players";
     setDrawSpinning(true);
     try {
       const winner = eligible[Math.floor(Math.random() * eligible.length)];
-      const res = await triggerLuckyDraw(winner, drawPrizeNote);
+      const res = await triggerLuckyDraw(winner, drawPrizeNote, filterLabel);
       showToast(`🎲 Lucky Draw Winner: ${res.winnerName}!`, true);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Lucky Draw failed", false);
@@ -1155,6 +1218,36 @@ export default function AdminPage() {
                 </p>
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    { id: "all", label: "Everyone" },
+                    { id: "booths3", label: "Played ≥3 Booths" },
+                    { id: "recent30m", label: "Active Last 30m" },
+                  ] as const).map((opt) => {
+                    const active = drawFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDrawFilter(opt.id)}
+                        className="px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer"
+                        style={{
+                          background: active ? "rgba(255,184,0,0.18)" : "#0a0b10",
+                          color: active ? "var(--coin)" : "var(--muted)",
+                          border: `1px solid ${active ? "var(--coin)" : "var(--border)"}`,
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                  {getEligibleDrawCards(drawFilter).length} eligible
+                </span>
+              </div>
+
               <div className="flex flex-col sm:flex-row gap-3 items-end">
                 <div className="flex-1 flex flex-col gap-1 w-full">
                   <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -1338,6 +1431,71 @@ export default function AdminPage() {
                 >
                   Post Trivia to Jumbotron
                 </button>
+              </div>
+
+              {/* Quick-Reward Trivia Winner */}
+              <div className="pt-4 border-t flex flex-col gap-3" style={{ borderColor: "var(--border)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="label-caps" style={{ fontSize: "10px", color: "var(--ok)" }}>
+                    🎉 Award Trivia Winner (Instant Drop + Jumbotron Spotlight)
+                  </span>
+                  {eventBannerState?.triviaWinnerName && (
+                    <span className="font-mono text-xs" style={{ color: "var(--coin)" }}>
+                      Last Winner: {eventBannerState.triviaWinnerName} ({eventBannerState.triviaWinnerReward})
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                  <div className="sm:col-span-2 flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Select Player
+                    </label>
+                    <select
+                      value={triviaWinnerId}
+                      onChange={(e) => setTriviaWinnerId(e.target.value)}
+                      className="px-3 py-2 text-xs rounded-lg border"
+                      style={{ background: "var(--bg)", borderColor: "var(--border)", color: "var(--text)" }}
+                    >
+                      <option value="">Choose registered player…</option>
+                      {cards
+                        .filter((c) => c.name && !c.frozen)
+                        .sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} (#{c.id.slice(0, 6).toUpperCase()})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={triviaRewardAmt}
+                      onChange={(e) => setTriviaRewardAmt(e.target.value)}
+                      className="w-20 px-2.5 py-2 text-xs font-mono"
+                    />
+                    <select
+                      value={triviaRewardType}
+                      onChange={(e) => setTriviaRewardType(e.target.value as "coins" | "tickets")}
+                      className="flex-1 px-2 py-2 text-xs rounded-lg border"
+                      style={{ background: "var(--bg)", borderColor: "var(--border)", color: "var(--text)" }}
+                    >
+                      <option value="coins">Coins</option>
+                      <option value="tickets">Tickets</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={triviaAwarding || !triviaWinnerId}
+                    onClick={handleAwardTriviaWinner}
+                    className="btn btn-ok text-xs px-4"
+                    style={{ minHeight: "36px" }}
+                  >
+                    {triviaAwarding ? "Awarding…" : "🎉 Award Winner"}
+                  </button>
+                </div>
               </div>
             </section>
 
