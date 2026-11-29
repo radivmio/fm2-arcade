@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import {
   getCard,
@@ -8,12 +8,13 @@ import {
   computePlayerBadges,
   computePlayerQuests,
   claimPlayerQuest,
+  subscribeLeaderboard,
   ArcadeCard,
 } from "@/lib/cards";
 import { PASSPORT_STAMPS, PASSPORT_MILESTONES, getPassportProgress } from "@/lib/passport";
 import QrCameraScanner from "@/components/QrCameraScanner";
 
-const KIOSK_TABS = ["overview", "passport", "activity"] as const;
+const KIOSK_TABS = ["overview", "quests", "passport", "activity"] as const;
 type KioskTab = (typeof KIOSK_TABS)[number];
 
 function BadgesPanel({ card }: { card: ArcadeCard }) {
@@ -61,9 +62,11 @@ function BadgesPanel({ card }: { card: ArcadeCard }) {
 function QuestsPanel({
   card,
   onCardUpdated,
+  compact = false,
 }: {
   card: ArcadeCard;
   onCardUpdated: (updated: ArcadeCard) => void;
+  compact?: boolean;
 }) {
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [questMsg, setQuestMsg] = useState<string | null>(null);
@@ -88,7 +91,7 @@ function QuestsPanel({
 
   return (
     <div
-      className="p-4 rounded-xl flex flex-col gap-2.5"
+      className={`${compact ? "p-3 gap-2" : "p-4 gap-2.5"} rounded-xl flex flex-col`}
       style={{ background: "#0a0b10", border: "1px solid rgba(0, 240, 255, 0.2)" }}
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -113,14 +116,14 @@ function QuestsPanel({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${compact ? "gap-1.5" : "gap-2"}`}>
         {quests.map((q) => {
           const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
           const ready = q.completed && !q.claimed;
           return (
             <div
               key={q.id}
-              className="p-2.5 rounded-lg flex flex-col gap-1.5 border"
+              className={`${compact ? "p-2 gap-1" : "p-2.5 gap-1.5"} rounded-lg flex flex-col border`}
               style={{
                 background: ready ? "rgba(57, 255, 20, 0.08)" : "rgba(255,255,255,0.03)",
                 borderColor: ready
@@ -198,9 +201,35 @@ export default function PlayerPage() {
   const [profileTab, setProfileTab] = useState<"passport" | "activity">("passport");
   const [promoCode, setPromoCode] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
+  const [allCards, setAllCards] = useState<ArcadeCard[]>([]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const kioskTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const kioskListRef = useRef<HTMLUListElement | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeLeaderboard(setAllCards, 200);
+    return () => unsub();
+  }, []);
+
+  const sectionStanding = useMemo(() => {
+    const sec = card?.section?.trim();
+    if (!sec || allCards.length === 0) return null;
+    const totals = new Map<string, number>();
+    for (const c of allCards) {
+      const s = c.section?.trim();
+      if (!s) continue;
+      totals.set(s, (totals.get(s) ?? 0) + (c.tickets || 0));
+    }
+    const ranked = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+    const idx = ranked.findIndex(([s]) => s === sec);
+    if (idx === -1) return null;
+    return {
+      section: sec,
+      rank: idx + 1,
+      total: ranked.length,
+      tickets: ranked[idx][1],
+    };
+  }, [card?.section, allCards]);
 
   useEffect(() => {
     try {
@@ -385,7 +414,7 @@ export default function PlayerPage() {
   }
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className={kioskMode ? "h-dvh overflow-hidden flex flex-col" : "min-h-dvh flex flex-col"}>
       {toast && (
         <div
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
@@ -410,7 +439,7 @@ export default function PlayerPage() {
           borderColor: "var(--border)",
         }}
       >
-        <div className={`${kioskMode ? "max-w-none px-6 sm:px-10" : "max-w-5xl px-4 sm:px-6"} mx-auto py-3 flex items-center justify-between gap-3`}>
+        <div className={`${kioskMode ? "max-w-none px-5 sm:px-8 py-2" : "max-w-5xl px-4 sm:px-6 py-3"} mx-auto flex items-center justify-between gap-3`}>
           {!kioskMode ? (
             <Link
               href="/"
@@ -441,47 +470,47 @@ export default function PlayerPage() {
       </header>
 
       {kioskMode ? (
-        <main className="flex-1 flex flex-col md:flex-row items-center justify-center gap-8 lg:gap-14 px-6 sm:px-10 lg:px-16 py-6 w-full min-h-[calc(100dvh-64px)] animate-panel-in">
+        <main className="flex-1 min-h-0 flex flex-row items-center justify-center gap-5 lg:gap-10 px-4 sm:px-8 lg:px-12 py-3 w-full overflow-hidden animate-panel-in">
           {/* LEFT: Always-On Square Camera Station */}
-          <div className="w-full md:w-[42%] lg:w-[40%] max-w-[480px] flex flex-col items-center justify-center shrink-0 gap-3">
+          <div className="w-[38%] max-w-[400px] flex flex-col items-center justify-center shrink-0 gap-2">
             <QrCameraScanner
               isOpen={true}
               inline={true}
               continuous={true}
               cooldownMs={3500}
-              viewfinderClassName="aspect-square"
+              viewfinderClassName="aspect-square max-h-[62dvh]"
               onClose={toggleKioskMode}
               onScan={(code) => handleLookup(code)}
               title="Scan Your Arcade Pass"
             />
-            <p className="text-xs text-center font-mono" style={{ color: "var(--muted)" }}>
-              Hold your QR pass in front of the camera · Stats auto-hide in 5s
+            <p className="text-[11px] text-center font-mono" style={{ color: "var(--muted)" }}>
+              Hold QR pass to camera · Auto-clears in 5s
             </p>
           </div>
 
-          {/* RIGHT: 5-Second Auto-Dismiss Stats Display */}
-          <div className="w-full md:flex-1 max-w-2xl flex flex-col justify-center">
+          {/* RIGHT: 5-Second Auto-Dismiss Stats Display (Fits 16:9 & 4:3 with 0 scroll) */}
+          <div className="flex-1 min-w-0 max-w-2xl h-full flex flex-col justify-center overflow-hidden">
             {card ? (
               <section
                 key={card.id}
-                className="card-elevated p-6 sm:p-8 flex flex-col gap-5 animate-panel-in"
+                className="card-elevated p-4 sm:p-5 flex flex-col gap-3 max-h-full overflow-hidden animate-panel-in"
                 style={{
                   borderColor: "var(--primary)",
                 }}
               >
-                {/* Header: Name + View Tabs */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                {/* Header: Name + Section Rank + View Tabs */}
+                <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
                   <div className="min-w-0">
-                    <span className="label-caps" style={{ color: "var(--ok)" }}>
-                      Pass Verified
+                    <span className="label-caps" style={{ color: "var(--ok)", fontSize: "9px" }}>
+                      Pass Verified · ID #{card.id.slice(0, 8).toUpperCase()}
                     </span>
-                    <div className="flex items-center gap-2.5 flex-wrap mt-1">
-                      <h2 className="font-arcade text-3xl sm:text-5xl text-white truncate">
+                    <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                      <h2 className="font-arcade text-2xl sm:text-3xl lg:text-4xl text-white truncate">
                         {card.name || "Player"}
                       </h2>
                       {card.section && (
                         <span
-                          className="px-2.5 py-1 rounded text-xs font-bold"
+                          className="px-2 py-0.5 rounded text-[11px] font-bold"
                           style={{
                             background: "rgba(0, 240, 255, 0.14)",
                             border: "1px solid rgba(0, 240, 255, 0.4)",
@@ -489,12 +518,12 @@ export default function PlayerPage() {
                           }}
                         >
                           🏫 {card.section}
+                          {sectionStanding
+                            ? ` · #${sectionStanding.rank}/${sectionStanding.total} (${sectionStanding.tickets.toLocaleString()} tix)`
+                            : ""}
                         </span>
                       )}
                     </div>
-                    <p className="font-mono text-xs mt-1" style={{ color: "var(--dim)" }}>
-                      ID #{card.id.slice(0, 8).toUpperCase()}
-                    </p>
                   </div>
 
                   {/* Keyboard-navigable view switcher */}
@@ -505,6 +534,7 @@ export default function PlayerPage() {
                     {(
                       [
                         { id: "overview", label: "Overview" },
+                        { id: "quests", label: "Quests" },
                         { id: "passport", label: "Passport" },
                         { id: "activity", label: "Activity" },
                       ] as const
@@ -516,7 +546,7 @@ export default function PlayerPage() {
                           setKioskTab(tab.id);
                           resetKioskCountdown();
                         }}
-                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
                           kioskTab === tab.id ? "text-black" : "text-white/70 hover:text-white"
                         }`}
                         style={kioskTab === tab.id ? { background: "var(--primary)" } : undefined}
@@ -528,28 +558,28 @@ export default function PlayerPage() {
                 </div>
 
                 {kioskTab === "overview" ? (
-                  <>
+                  <div className="flex flex-col gap-2.5 min-h-0">
                     {/* Big Coins & Tickets */}
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-3">
                       <div
-                        className="p-4 sm:p-5 rounded-xl flex flex-col gap-1"
+                        className="p-3 sm:p-4 rounded-xl flex flex-col gap-0.5"
                         style={{ background: "#0a0b10", border: "1px solid rgba(255, 184, 0, 0.45)" }}
                       >
-                        <span className="label-caps" style={{ color: "var(--muted)" }}>
+                        <span className="label-caps" style={{ color: "var(--muted)", fontSize: "9px" }}>
                           Coins
                         </span>
-                        <span className="font-mono font-bold text-4xl sm:text-5xl glow-coin" style={{ color: "var(--coin)" }}>
+                        <span className="font-mono font-bold text-3xl sm:text-4xl glow-coin leading-none" style={{ color: "var(--coin)" }}>
                           {card.coins}
                         </span>
                       </div>
                       <div
-                        className="p-4 sm:p-5 rounded-xl flex flex-col gap-1"
+                        className="p-3 sm:p-4 rounded-xl flex flex-col gap-0.5"
                         style={{ background: "#0a0b10", border: "1px solid rgba(255, 0, 127, 0.45)" }}
                       >
-                        <span className="label-caps" style={{ color: "var(--muted)" }}>
+                        <span className="label-caps" style={{ color: "var(--muted)", fontSize: "9px" }}>
                           Tickets
                         </span>
-                        <span className="font-mono font-bold text-4xl sm:text-5xl glow-ticket" style={{ color: "var(--secondary)" }}>
+                        <span className="font-mono font-bold text-3xl sm:text-4xl glow-ticket leading-none" style={{ color: "var(--secondary)" }}>
                           {card.tickets}
                         </span>
                       </div>
@@ -560,12 +590,12 @@ export default function PlayerPage() {
                       const passport = getPassportProgress(card);
                       return (
                         <div
-                          className="px-4 py-3 rounded-xl flex items-center justify-between gap-3"
+                          className="px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3"
                           style={{ background: "#0a0b10", border: "1px solid rgba(0, 240, 255, 0.25)" }}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span>🎓</span>
-                            <span className="label-caps" style={{ color: "var(--primary)" }}>
+                            <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
                               Math Passport
                             </span>
                             <span className="text-xs truncate" style={{ color: "var(--muted)" }}>
@@ -581,16 +611,63 @@ export default function PlayerPage() {
                       );
                     })()}
 
-                    {/* Prizes Redeemed */}
+                    {/* Badges & Quests Summary Capsules */}
+                    {(() => {
+                      const badges = computePlayerBadges(card);
+                      const unlockedBadges = badges.filter((b) => b.unlocked);
+                      const quests = computePlayerQuests(card);
+                      const doneQuests = quests.filter((q) => q.completed).length;
+                      const readyQuests = quests.filter((q) => q.completed && !q.claimed).length;
+                      return (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div
+                            className="px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2"
+                            style={{ background: "#0a0b10", border: "1px solid rgba(255, 184, 0, 0.25)" }}
+                          >
+                            <div className="min-w-0">
+                              <span className="label-caps block" style={{ color: "var(--coin)", fontSize: "9px" }}>
+                                🏅 Badges
+                              </span>
+                              <span className="text-xs text-white truncate block">
+                                {unlockedBadges.length > 0
+                                  ? unlockedBadges.map((b) => b.icon).join(" ")
+                                  : "None yet"}
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--coin)" }}>
+                              {unlockedBadges.length}/{badges.length}
+                            </span>
+                          </div>
+                          <div
+                            className="px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2"
+                            style={{ background: "#0a0b10", border: "1px solid rgba(0, 240, 255, 0.25)" }}
+                          >
+                            <div className="min-w-0">
+                              <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "9px" }}>
+                                🎯 Quests
+                              </span>
+                              <span className="text-xs truncate block" style={{ color: readyQuests > 0 ? "var(--ok)" : "var(--muted)" }}>
+                                {readyQuests > 0 ? `${readyQuests} ready (→)` : "Press → to view"}
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--primary)" }}>
+                              {doneQuests}/{quests.length}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Prizes Redeemed (compact top 3) */}
                     {(() => {
                       const redeemedPrizes = (card.recentLogs ?? []).filter((l) => l.type === "redeem");
                       return (
                         <div
-                          className="p-4 rounded-xl flex flex-col gap-2"
+                          className="px-3.5 py-2.5 rounded-xl flex flex-col gap-1.5"
                           style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
                         >
                           <div className="flex items-center justify-between">
-                            <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                            <span className="label-caps" style={{ color: "var(--secondary)", fontSize: "9px" }}>
                               🎁 Prizes Redeemed
                             </span>
                             <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
@@ -598,13 +675,13 @@ export default function PlayerPage() {
                             </span>
                           </div>
                           {redeemedPrizes.length === 0 ? (
-                            <p className="text-xs sm:text-sm" style={{ color: "var(--dim)" }}>
+                            <p className="text-xs" style={{ color: "var(--dim)" }}>
                               No prizes redeemed yet — visit the Prize Counter!
                             </p>
                           ) : (
-                            <ul ref={kioskListRef} className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
-                              {redeemedPrizes.map((p) => (
-                                <li key={p.id} className="flex items-center justify-between text-xs sm:text-sm">
+                            <ul className="flex flex-col gap-1">
+                              {redeemedPrizes.slice(0, 3).map((p) => (
+                                <li key={p.id} className="flex items-center justify-between text-xs">
                                   <span className="text-white font-semibold truncate">{p.label}</span>
                                   <span className="font-mono shrink-0 ml-2" style={{ color: "var(--secondary)" }}>
                                     {Math.abs(p.delta)} tix
@@ -616,13 +693,11 @@ export default function PlayerPage() {
                         </div>
                       );
                     })()}
-
-                    {/* Achievements & Badges */}
-                    <BadgesPanel card={card} />
-
-                    {/* Arcade Quests */}
-                    <QuestsPanel card={card} onCardUpdated={setCard} />
-                  </>
+                  </div>
+                ) : kioskTab === "quests" ? (
+                  <div className="min-h-0 overflow-hidden">
+                    <QuestsPanel card={card} onCardUpdated={setCard} compact />
+                  </div>
                 ) : kioskTab === "passport" ? (
                   /* Math Passport Stamps Tab */
                   (() => {
@@ -630,34 +705,34 @@ export default function PlayerPage() {
                     const collectedSet = new Set(passport.collectedIds);
                     return (
                       <div
-                        className="p-4 rounded-xl flex flex-col gap-3"
+                        className="p-3 rounded-xl flex flex-col gap-2 min-h-0 overflow-hidden"
                         style={{ background: "#0a0b10", border: "1px solid rgba(0, 240, 255, 0.25)" }}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="label-caps" style={{ color: "var(--primary)" }}>
+                          <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
                             🎓 Math Passport Stamps
                           </span>
                           <span className="font-mono text-xs font-bold" style={{ color: "var(--ok)" }}>
                             {passport.collectedCount} / {passport.totalCount} Collected
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-1.5">
                           {PASSPORT_STAMPS.map((stamp) => {
                             const has = collectedSet.has(stamp.id);
                             return (
                               <div
                                 key={stamp.id}
-                                className="p-2.5 rounded-lg flex items-center gap-2.5"
+                                className="p-2 rounded-lg flex items-center gap-2"
                                 style={{
                                   background: has ? "rgba(57, 255, 20, 0.08)" : "rgba(255, 255, 255, 0.02)",
                                   border: `1px solid ${has ? "rgba(57, 255, 20, 0.4)" : "rgba(255, 255, 255, 0.06)"}`,
                                   opacity: has ? 1 : 0.6,
                                 }}
                               >
-                                <span className="text-base shrink-0">{has ? "✅" : "⬜"}</span>
+                                <span className="text-sm shrink-0">{has ? "✅" : "⬜"}</span>
                                 <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-white truncate">{stamp.name}</p>
-                                  <p className="text-[10px] truncate" style={{ color: stamp.color }}>
+                                  <p className="text-[11px] font-semibold text-white truncate">{stamp.name}</p>
+                                  <p className="text-[9px] truncate" style={{ color: stamp.color }}>
                                     {stamp.mathConcept}
                                   </p>
                                 </div>
@@ -671,11 +746,11 @@ export default function PlayerPage() {
                 ) : (
                   /* Recent Activity Tab */
                   <div
-                    className="p-4 rounded-xl flex flex-col gap-2"
+                    className="p-3.5 rounded-xl flex flex-col gap-2 min-h-0 overflow-hidden"
                     style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="label-caps" style={{ color: "var(--primary)" }}>
+                      <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
                         Recent Activity
                       </span>
                       <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
@@ -683,13 +758,13 @@ export default function PlayerPage() {
                       </span>
                     </div>
                     {(card.recentLogs ?? []).length === 0 ? (
-                      <p className="text-xs sm:text-sm" style={{ color: "var(--dim)" }}>
+                      <p className="text-xs" style={{ color: "var(--dim)" }}>
                         No activity recorded yet.
                       </p>
                     ) : (
-                      <ul ref={kioskListRef} className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
-                        {(card.recentLogs ?? []).map((log) => (
-                          <li key={log.id} className="flex items-center justify-between text-xs sm:text-sm border-b pb-1.5" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                      <ul ref={kioskListRef} className="flex flex-col gap-1.5">
+                        {(card.recentLogs ?? []).slice(0, 8).map((log) => (
+                          <li key={log.id} className="flex items-center justify-between text-xs border-b pb-1" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
                             <span className="text-white font-medium truncate">{log.label}</span>
                             <span
                               className="font-mono shrink-0 ml-2"
@@ -707,10 +782,10 @@ export default function PlayerPage() {
                 )}
 
                 {/* Bottom Row: Auto-Dismiss Bar + Clear Button on the Right */}
-                <div className="flex items-center gap-4 pt-1">
-                  <div className="flex-1 flex flex-col gap-1.5">
+                <div className="flex items-center gap-3 pt-1 shrink-0">
+                  <div className="flex-1 flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px] font-mono" style={{ color: "var(--muted)" }}>
-                      <span>← → Switch View · ↑ ↓ Scroll · Space Clear</span>
+                      <span>← → Switch Tab · Space Clear</span>
                       <span>{kioskCountdown}s</span>
                     </div>
                     <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
@@ -730,8 +805,8 @@ export default function PlayerPage() {
                       setCard(null);
                       setCardId("");
                     }}
-                    className="btn btn-secondary text-xs px-4 shrink-0"
-                    style={{ minHeight: "38px" }}
+                    className="btn btn-secondary text-xs px-3.5 shrink-0"
+                    style={{ minHeight: "34px" }}
                   >
                     Clear ({kioskCountdown}s)
                   </button>
@@ -739,18 +814,18 @@ export default function PlayerPage() {
               </section>
             ) : (
               <div
-                className="card p-10 sm:p-16 flex flex-col items-center justify-center text-center gap-4"
+                className="card p-8 sm:p-12 flex flex-col items-center justify-center text-center gap-3"
                 style={{ borderStyle: "dashed", borderColor: "rgba(0, 240, 255, 0.25)" }}
               >
-                <span className="text-5xl">🎟️</span>
-                <h2 className="font-arcade text-2xl sm:text-3xl text-white">
+                <span className="text-4xl sm:text-5xl">🎟️</span>
+                <h2 className="font-arcade text-xl sm:text-3xl text-white">
                   Ready for Next Player
                 </h2>
-                <p className="text-sm sm:text-base max-w-md" style={{ color: "var(--muted)" }}>
-                  Present your QR pass to the camera on the left to check your name, coins, tickets, and redeemed prizes.
+                <p className="text-xs sm:text-sm max-w-md" style={{ color: "var(--muted)" }}>
+                  Present your QR pass to the camera on the left to check your coins, tickets, section rank, quests, and prizes.
                 </p>
-                <span className="font-mono text-xs px-3 py-1.5 rounded-full" style={{ background: "#0a0b10", color: "var(--dim)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                  ← → Switch View · ↑ ↓ Scroll · Esc Exit
+                <span className="font-mono text-[11px] px-3 py-1 rounded-full" style={{ background: "#0a0b10", color: "var(--dim)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                  ← → Switch Tab · Esc Exit
                 </span>
               </div>
             )}
