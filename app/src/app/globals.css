@@ -109,9 +109,11 @@ body::before {
   background-size: 20px 20px;
 }
 
-body > * {
-  position: relative;
-  z-index: 1;
+@layer base {
+  body > * {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 @media print {
