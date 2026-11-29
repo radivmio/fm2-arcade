@@ -619,7 +619,6 @@ export default function PlayerPage() {
 
                     {/* Achievements & Badges */}
                     <BadgesPanel card={card} />
-              <QuestsPanel card={card} onCardUpdated={setCard} />
 
                     {/* Arcade Quests */}
                     <QuestsPanel card={card} onCardUpdated={setCard} />
@@ -840,16 +839,35 @@ export default function PlayerPage() {
                       ID #{card.id.slice(0, 8).toUpperCase()}
                     </p>
                   </div>
-                  <span
-                    className="label-caps px-2.5 py-1 rounded shrink-0"
-                    style={{
-                      background: card.name ? "rgba(57, 255, 20, 0.14)" : "rgba(255, 184, 0, 0.14)",
-                      color: card.name ? "var(--ok)" : "var(--coin)",
-                      border: `1px solid ${card.name ? "rgba(57, 255, 20, 0.45)" : "rgba(255, 184, 0, 0.45)"}`,
-                    }}
-                  >
-                    {card.name ? "ACTIVE" : "UNREGISTERED"}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className="label-caps px-2.5 py-1 rounded"
+                      style={{
+                        background: card.name ? "rgba(57, 255, 20, 0.14)" : "rgba(255, 184, 0, 0.14)",
+                        color: card.name ? "var(--ok)" : "var(--coin)",
+                        border: `1px solid ${card.name ? "rgba(57, 255, 20, 0.45)" : "rgba(255, 184, 0, 0.45)"}`,
+                      }}
+                    >
+                      {card.name ? "ACTIVE" : "UNREGISTERED"}
+                    </span>
+                    <button
+                      type="button"
+                      id="player-clear-card"
+                      onClick={() => {
+                        setCard(null);
+                        setCardId("");
+                      }}
+                      className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                      style={{
+                        fontSize: "9px",
+                        background: "rgba(255, 77, 109, 0.14)",
+                        color: "var(--err)",
+                        border: "1px solid rgba(255, 77, 109, 0.4)",
+                      }}
+                    >
+                      ✕ Clear
+                    </button>
+                  </div>
                 </div>
 
                 {/* Segmented Balance Capsules */}

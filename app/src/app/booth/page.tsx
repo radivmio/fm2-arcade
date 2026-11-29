@@ -1179,13 +1179,34 @@ export default function BoothPage() {
           {/* Card balance preview (Solo) */}
           {playMode === "solo" && card && (
             <div className="p-3 rounded-lg flex flex-col gap-2 mt-1" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}>
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-base" style={{ color: "var(--text)" }}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-base truncate" style={{ color: "var(--text)" }}>
                   {card.name || "Unregistered Card"}
                 </span>
-                <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
-                  #{card.id.slice(0, 8).toUpperCase()}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                    #{card.id.slice(0, 8).toUpperCase()}
+                  </span>
+                  {playStep !== "outcome" && (
+                    <button
+                      type="button"
+                      id="booth-clear-card"
+                      onClick={() => {
+                        hapticTap();
+                        handleNextPlayer(false);
+                      }}
+                      className="label-caps px-2 py-0.5 rounded transition-all cursor-pointer active:scale-95"
+                      style={{
+                        fontSize: "9px",
+                        background: "rgba(255, 77, 109, 0.14)",
+                        color: "var(--err)",
+                        border: "1px solid rgba(255, 77, 109, 0.4)",
+                      }}
+                    >
+                      ✕ Clear
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="flex gap-3 pt-1 flex-wrap">
                 <div
