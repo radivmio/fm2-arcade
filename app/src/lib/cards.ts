@@ -289,17 +289,13 @@ export async function chargePlay(
     const analyticsUpdate: Record<string, unknown> = {
       totalPlays: increment(1),
       totalCoinsSpent: increment(cost),
-      games: {
-        [gameKey]: {
-          plays: increment(1),
-          coinsSpent: increment(cost),
-        },
-      },
+      [`games.${gameKey}.plays`]: increment(1),
+      [`games.${gameKey}.coinsSpent`]: increment(cost),
     };
     if (bonusTicketsTotal > 0) {
       analyticsUpdate.totalTicketsAwarded = increment(bonusTicketsTotal);
     }
-    await setDoc(doc(db, "system", "analytics"), analyticsUpdate, { merge: true });
+    await updateDoc(doc(db, "system", "analytics"), analyticsUpdate);
   } catch (err) {
     console.warn("Analytics charge log error:", err);
   }
@@ -341,17 +337,12 @@ export async function adjustTickets(
   if (delta > 0) {
     try {
       const gameKey = (label || "General").replace(/[.#$/[\]]/g, "_").split(":")[0].trim();
-      await setDoc(
+      await updateDoc(
         doc(db, "system", "analytics"),
         {
           totalTicketsAwarded: increment(delta),
-          games: {
-            [gameKey]: {
-              ticketsAwarded: increment(delta),
-            },
-          },
-        },
-        { merge: true }
+          [`games.${gameKey}.ticketsAwarded`]: increment(delta),
+        }
       );
     } catch (err) {
       console.warn("Analytics ticket award log error:", err);
@@ -986,6 +977,9 @@ export interface EventBanner {
   tickerText?: string; // Custom scrolling shoutout on Jumbotron
   triviaQuestion?: string; // Live Trivia / Challenge of the Hour on Jumbotron
   triviaHint?: string; // Reward / promo hint for Trivia
+  triviaWinnerName?: string; // Highlighted Trivia Winner on Jumbotron
+  triviaWinnerReward?: string; // e.g. "+50 coins" or "+100 tickets"
+  triviaWonAtIso?: string;
   flashLabel?: string; // Timed Flash Event title
   flashEndsAtIso?: string; // ISO timestamp when Flash Event ends
   awardsMode?: boolean; // Closing Ceremony Awards Mode on Jumbotron
@@ -1045,6 +1039,7 @@ export interface LuckyDrawState {
   winnerId: string;
   winnerName: string;
   prizeNote: string;
+  filterLabel?: string;
   drawnAtIso: string;
 }
 
@@ -1065,12 +1060,17 @@ export function subscribeLuckyDraw(onUpdate: (draw: LuckyDrawState | null) => vo
   );
 }
 
-export async function triggerLuckyDraw(winner: ArcadeCard, prizeNote = ""): Promise<LuckyDrawState> {
+export async function triggerLuckyDraw(
+  winner: ArcadeCard,
+  prizeNote = "",
+  filterLabel = ""
+): Promise<LuckyDrawState> {
   const payload: LuckyDrawState = {
     active: true,
     winnerId: winner.id,
     winnerName: winner.name || `#${winner.id.slice(0, 6).toUpperCase()}`,
     prizeNote: prizeNote.trim() || "Lucky Draw Winner!",
+    ...(filterLabel.trim() ? { filterLabel: filterLabel.trim() } : {}),
     drawnAtIso: new Date().toISOString(),
   };
   await setDoc(doc(db, "system", "luckyDraw"), payload);
@@ -1085,4 +1085,51 @@ export async function clearLuckyDraw(): Promise<void> {
     prizeNote: "",
     drawnAtIso: new Date().toISOString(),
   });
+}
+
+export interface PlayerBadge {
+  id: string;
+  icon: string;
+  name: string;
+  description: string;
+  color: string;
+  unlocked: boolean;
+}
+
+/**
+ * Compute achievement badges for a player card from its logs, played booths, and balances.
+ */
+export function computePlayerBadges(card: ArcadeCard): PlayerBadge[] {
+  const logs = card.recentLogs ?? [];
+  let plays = 0;
+  let wins = 0;
+  let redeems = 0;
+  let bestStreak = 0;
+  let curStreak = 0;
+
+  for (const log of logs) {
+    if (log.type === "charge") plays++;
+    else if (log.type === "win") {
+      wins++;
+      curStreak++;
+      if (curStreak > bestStreak) bestStreak = curStreak;
+    } else if (log.type === "loss") {
+      curStreak = 0;
+    } else if (log.type === "redeem") {
+      redeems++;
+    }
+  }
+
+  const boothsCount = (card.playedGames ?? []).length;
+  const passportComplete = (card.passportMilestones ?? []).includes("complete");
+
+  return [
+    { id: "first-play", icon: "🕹️", name: "First Play", description: "Played your first arcade booth", color: "var(--primary)", unlocked: plays >= 1 || boothsCount >= 1 },
+    { id: "first-win", icon: "🏆", name: "First Win", description: "Won tickets at any booth", color: "var(--ok)", unlocked: wins >= 1 },
+    { id: "hot-streak", icon: "🔥", name: "Hot Streak", description: "3+ wins in a row", color: "var(--coin)", unlocked: bestStreak >= 3 },
+    { id: "high-roller", icon: "💎", name: "High Roller", description: "Hold 300+ tickets", color: "var(--secondary)", unlocked: (card.tickets || 0) >= 300 },
+    { id: "booth-hopper", icon: "🧭", name: "Booth Hopper", description: "Try 5+ different booths", color: "var(--primary)", unlocked: boothsCount >= 5 },
+    { id: "math-master", icon: "🎓", name: "Math Master", description: "Complete the Math Passport", color: "var(--ok)", unlocked: passportComplete },
+    { id: "prize-hunter", icon: "🎁", name: "Prize Hunter", description: "Redeem a prize at the counter", color: "var(--secondary)", unlocked: redeems >= 1 },
+  ];
 }

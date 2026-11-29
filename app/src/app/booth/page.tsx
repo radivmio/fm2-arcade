@@ -86,6 +86,62 @@ export default function BoothPage() {
   const [keepCameraOpen, setKeepCameraOpen] = useState(false);
   const [happyHourMult, setHappyHourMult] = useState(1);
   const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
+  const [stationHistory, setStationHistory] = useState<{
+    id: string;
+    cardId: string;
+    playerName: string;
+    type: "charge" | "win";
+    amount: number;
+    label: string;
+    time: string;
+    undone?: boolean;
+  }[]>([]);
+
+  function pushStationHistory(
+    targetCard: ArcadeCard,
+    type: "charge" | "win",
+    amount: number,
+    label: string
+  ) {
+    setStationHistory((prev) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        cardId: targetCard.id,
+        playerName: targetCard.name || `#${targetCard.id.slice(0, 6).toUpperCase()}`,
+        type,
+        amount,
+        label,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      },
+      ...prev.slice(0, 4),
+    ]);
+  }
+
+  async function handleUndoStationEntry(entryId: string) {
+    const entry = stationHistory.find((e) => e.id === entryId);
+    if (!entry || entry.undone) return;
+    setLoading(true);
+    try {
+      if (entry.type === "charge") {
+        const { newBalance } = await adjustCoins(entry.cardId, entry.amount, `Undo charge: ${entry.label}`);
+        if (card?.id === entry.cardId) {
+          setCard((prev) => (prev ? { ...prev, coins: newBalance } : prev));
+        }
+        showToast(`Refunded +${entry.amount} coins to ${entry.playerName}.`, true);
+      } else {
+        const { newBalance } = await adjustTickets(entry.cardId, -entry.amount, `Undo outcome: ${entry.label}`);
+        if (card?.id === entry.cardId) {
+          setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
+        }
+        showToast(`Reversed ${entry.amount} tickets from ${entry.playerName}.`, true);
+      }
+      setStationHistory((prev) => prev.map((e) => (e.id === entryId ? { ...e, undone: true } : e)));
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Undo failed", false);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     const unsub = subscribeEventBanner((b) => {
@@ -173,6 +229,7 @@ export default function BoothPage() {
         playedGames: [...(prev.playedGames || []), game.id],
       } : prev));
       setLastAction({ type: "charge", amount: cost, prevCoins, prevTickets });
+      pushStationHistory(card, "charge", cost, game.label);
       setChargedBet(cost);
       setOutcomeResult(null);
       setPlayStep("outcome");
@@ -285,6 +342,7 @@ export default function BoothPage() {
         playedGames: [...(prev.playedGames || []), game.id]
       } : prev));
       setLastAction({ type: "charge", amount: cost, prevCoins, prevTickets });
+      pushStationHistory(card, "charge", cost, game.label);
       setChargedBet(cost);
       setPlayStep("outcome");
       playChargeSound();
@@ -337,6 +395,9 @@ export default function BoothPage() {
       const { newBalance } = await adjustTickets(card.id, boostedTickets, `${game.label}: ${finalLabel}`);
       setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
       setLastAction({ type: "win", amount: boostedTickets, prevCoins, prevTickets });
+      if (boostedTickets > 0) {
+        pushStationHistory(card, "win", boostedTickets, finalLabel);
+      }
       setOutcomeResult({ tickets: boostedTickets, label: finalLabel });
       setPlayStep("done");
 
@@ -1857,6 +1918,58 @@ export default function BoothPage() {
         )}
           </div>
         </div>
+
+        {/* Station Recent History & 1-Tap Undo */}
+        {stationHistory.length > 0 && (
+          <section className="card-elevated p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="label-caps" style={{ color: "var(--muted)" }}>
+                Station Recent History (1-Tap Undo)
+              </span>
+              <span className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                Last {stationHistory.length} actions
+              </span>
+            </div>
+            <ul className="divide-y" style={{ borderColor: "var(--border)" }}>
+              {stationHistory.map((item) => (
+                <li key={item.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span
+                      className="font-mono font-bold px-1.5 py-0.5 rounded text-[10px] shrink-0"
+                      style={{
+                        background: item.type === "charge" ? "rgba(255,184,0,0.14)" : "rgba(57,255,20,0.14)",
+                        color: item.type === "charge" ? "var(--coin)" : "var(--ok)",
+                      }}
+                    >
+                      {item.type === "charge" ? `-${item.amount}c` : `+${item.amount}tix`}
+                    </span>
+                    <span className={`font-semibold truncate ${item.undone ? "line-through opacity-50" : "text-white"}`}>
+                      {item.playerName}
+                    </span>
+                    <span className="truncate hidden sm:inline" style={{ color: "var(--dim)" }}>
+                      {item.label} · {item.time}
+                    </span>
+                  </div>
+                  {item.undone ? (
+                    <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim)" }}>
+                      Undone
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleUndoStationEntry(item.id)}
+                      className="btn btn-secondary text-[11px] px-2.5 py-1 shrink-0"
+                      style={{ minHeight: "28px" }}
+                    >
+                      ↩ Undo
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
 
       <QrCameraScanner

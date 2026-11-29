@@ -2,12 +2,54 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { getCard, redeemPromoCode, ArcadeCard } from "@/lib/cards";
+import { getCard, redeemPromoCode, computePlayerBadges, ArcadeCard } from "@/lib/cards";
 import { PASSPORT_STAMPS, PASSPORT_MILESTONES, getPassportProgress } from "@/lib/passport";
 import QrCameraScanner from "@/components/QrCameraScanner";
 
 const KIOSK_TABS = ["overview", "passport", "activity"] as const;
 type KioskTab = (typeof KIOSK_TABS)[number];
+
+function BadgesPanel({ card }: { card: ArcadeCard }) {
+  const badges = computePlayerBadges(card);
+  const unlockedCount = badges.filter((b) => b.unlocked).length;
+  return (
+    <div
+      className="p-4 rounded-xl flex flex-col gap-2.5"
+      style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="label-caps" style={{ color: "var(--coin)" }}>
+          🏅 Achievements &amp; Badges
+        </span>
+        <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+          {unlockedCount} / {badges.length} Unlocked
+        </span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {badges.map((b) => (
+          <div
+            key={b.id}
+            className="px-2.5 py-2 rounded-lg flex items-center gap-2 border"
+            style={{
+              background: b.unlocked ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.25)",
+              borderColor: b.unlocked ? b.color : "rgba(255,255,255,0.06)",
+              opacity: b.unlocked ? 1 : 0.45,
+            }}
+            title={b.description}
+          >
+            <span className="text-lg shrink-0" aria-hidden>{b.icon}</span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">{b.name}</p>
+              <p className="text-[10px] truncate" style={{ color: b.unlocked ? b.color : "var(--dim)" }}>
+                {b.unlocked ? "Unlocked" : b.description}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function PlayerPage() {
   const [cardId, setCardId] = useState("");
@@ -425,6 +467,9 @@ export default function PlayerPage() {
                         </div>
                       );
                     })()}
+
+                    {/* Achievements & Badges */}
+                    <BadgesPanel card={card} />
                   </>
                 ) : kioskTab === "passport" ? (
                   /* Math Passport Stamps Tab */
@@ -711,6 +756,7 @@ export default function PlayerPage() {
           {/* Right Column: Tabbed Math Passport & Recent Activity */}
           {card && (
             <div className="md:col-span-7 flex flex-col gap-4 animate-panel-in">
+              <BadgesPanel card={card} />
               <div
                 className="inline-flex rounded-xl p-1 gap-1 w-fit"
                 style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
