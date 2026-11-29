@@ -454,31 +454,51 @@ export default function PrizesPage() {
                 <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
                   Tickets Available
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap();
-                    setCard(null);
-                    setCardId("");
-                    setIsCameraOpen(true);
-                  }}
-                  className="label-caps mt-1.5 px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
-                  style={{
-                    fontSize: "9px",
-                    background: "rgba(0, 240, 255, 0.14)",
-                    color: "var(--primary)",
-                    border: "1px solid rgba(0, 240, 255, 0.4)",
-                  }}
-                >
-                  📷 Scan Next
-                </button>
+                <div className="flex items-center gap-1.5 mt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      setCard(null);
+                      setCardId("");
+                      setIsCameraOpen(true);
+                    }}
+                    className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                    style={{
+                      fontSize: "9px",
+                      background: "rgba(0, 240, 255, 0.14)",
+                      color: "var(--primary)",
+                      border: "1px solid rgba(0, 240, 255, 0.4)",
+                    }}
+                  >
+                    📷 Scan Next
+                  </button>
+                  <button
+                    type="button"
+                    id="prizes-clear-card"
+                    onClick={() => {
+                      hapticTap();
+                      setCard(null);
+                      setCardId("");
+                    }}
+                    className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                    style={{
+                      fontSize: "9px",
+                      background: "rgba(255, 77, 109, 0.14)",
+                      color: "var(--err)",
+                      border: "1px solid rgba(255, 77, 109, 0.4)",
+                    }}
+                  >
+                    ✕ Clear
+                  </button>
+                </div>
               </div>
             </div>
           )}
         </section>
 
-        {/* Live Ticket Auction (when active) */}
-        {auction?.active && !auction.settled && (
+        {/* Live Ticket Auction */}
+        {auction?.active && !auction.settled ? (
           <section
             className="card-elevated p-4 flex flex-col gap-3"
             style={{ borderColor: "rgba(255, 184, 0, 0.5)", background: "rgba(255, 184, 0, 0.05)" }}
@@ -574,6 +594,38 @@ export default function PrizesPage() {
                 </>
               );
             })()}
+          </section>
+        ) : (
+          <section
+            className="card-elevated p-4 flex items-center justify-between gap-3 flex-wrap"
+            style={{ borderColor: "rgba(255, 184, 0, 0.25)", background: "rgba(255, 184, 0, 0.03)" }}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="text-xl opacity-80">🔨</span>
+              <div>
+                <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                  Live Ticket Auction
+                </span>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  No auction running right now — Host can start one in{" "}
+                  <Link href="/admin" className="underline" style={{ color: "var(--coin)" }}>
+                    Admin → Events
+                  </Link>
+                  .
+                </p>
+              </div>
+            </div>
+            <span
+              className="label-caps px-2.5 py-1 rounded"
+              style={{
+                fontSize: "9px",
+                background: "rgba(255, 255, 255, 0.05)",
+                color: "var(--dim)",
+                border: "1px solid rgba(255, 255, 255, 0.1)",
+              }}
+            >
+              Standby
+            </span>
           </section>
         )}
 

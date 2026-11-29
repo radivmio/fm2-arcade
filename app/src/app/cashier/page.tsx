@@ -448,9 +448,25 @@ export default function CashierPage() {
               >
                 New player pass — enter name &amp; optional starting load in one step.
               </div>
-              <p className="text-xs font-mono" style={{ color: "var(--muted)" }}>
-                CARD #{cardId.slice(0, 8).toUpperCase()}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-mono" style={{ color: "var(--muted)" }}>
+                  CARD #{cardId.slice(0, 8).toUpperCase()}
+                </p>
+                <button
+                  type="button"
+                  id="cashier-cancel-register"
+                  onClick={() => reset(false)}
+                  className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                  style={{
+                    fontSize: "9px",
+                    background: "rgba(255, 77, 109, 0.14)",
+                    color: "var(--err)",
+                    border: "1px solid rgba(255, 77, 109, 0.4)",
+                  }}
+                >
+                  ✕ Cancel
+                </button>
+              </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="cashier-name" className="label-caps" style={{ color: "var(--muted)" }}>
                   Player Name
@@ -572,9 +588,25 @@ export default function CashierPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-panel-in">
               <section className="card-elevated p-5 flex flex-col justify-between gap-4">
                 <div>
-                  <span className="label-caps" style={{ color: "var(--primary)" }}>
-                    Active Player
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="label-caps" style={{ color: "var(--primary)" }}>
+                      Active Player
+                    </span>
+                    <button
+                      type="button"
+                      id="cashier-clear-card"
+                      onClick={() => reset(false)}
+                      className="label-caps px-2.5 py-1 rounded transition-all cursor-pointer active:scale-95"
+                      style={{
+                        fontSize: "9px",
+                        background: "rgba(255, 77, 109, 0.14)",
+                        color: "var(--err)",
+                        border: "1px solid rgba(255, 77, 109, 0.4)",
+                      }}
+                    >
+                      ✕ Clear Card
+                    </button>
+                  </div>
                   <div className="flex items-center gap-2 flex-wrap mt-1">
                     <p className="font-arcade text-2xl text-white">{card.name}</p>
                     {card.section && (
