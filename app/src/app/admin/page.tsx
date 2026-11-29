@@ -173,6 +173,43 @@ export default function AdminPage() {
     };
   }, []);
 
+  // Keyboard tab navigation (1-6, Left/Right arrows)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (
+        t instanceof HTMLInputElement ||
+        t instanceof HTMLTextAreaElement ||
+        t instanceof HTMLSelectElement ||
+        (t instanceof HTMLElement && t.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const num = Number(e.key);
+      if (num >= 1 && num <= ADMIN_TABS.length) {
+        e.preventDefault();
+        setActiveTab(ADMIN_TABS[num - 1].id);
+        return;
+      }
+
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        setActiveTab((prev) => {
+          const idx = ADMIN_TABS.findIndex((tab) => tab.id === prev);
+          const nextIdx =
+            e.key === "ArrowRight"
+              ? (idx + 1) % ADMIN_TABS.length
+              : (idx - 1 + ADMIN_TABS.length) % ADMIN_TABS.length;
+          return ADMIN_TABS[nextIdx].id;
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const dropPreviewRecipients = useMemo(
     () => selectBulkDropRecipients(cards, dropTarget, Number(dropTopN) || 5),
     [cards, dropTarget, dropTopN]
