@@ -872,8 +872,6 @@ export default function LeaderboardPage() {
             </div>
           </div>
 
-          <LiveBannerStrip grand />
-
           {/* ── Jackpot Alert Overlay ── */}
           {jackpotAlert && (
             <div className="fixed inset-x-0 top-20 z-50 flex justify-center px-4 animate-panel-in pointer-events-none">
@@ -892,9 +890,18 @@ export default function LeaderboardPage() {
             </div>
           )}
 
-          {/* ── Grand Event Spotlight (full-width hero; cycles every 6s if 2+ active) ── */}
+          {/* ── Grand Event Spotlight (full-width hero; auto-cycles every 6s if 2+ active) ── */}
           {(() => {
-            type SpotKind = "luckyDraw" | "auction" | "flashEvent" | "flashBounty" | "trivia";
+            type SpotKind =
+              | "luckyDraw"
+              | "auction"
+              | "flashEvent"
+              | "flashBounty"
+              | "trivia"
+              | "banner"
+              | "multiplier"
+              | "playDiscount"
+              | "prizeDiscount";
             const activeSpots: SpotKind[] = [];
             if (luckyDraw?.active) activeSpots.push("luckyDraw");
             if (liveAuction?.active && !liveAuction.settled) activeSpots.push("auction");
@@ -908,6 +915,18 @@ export default function LeaderboardPage() {
             }
             if (eventBanner?.triviaQuestion || eventBanner?.triviaWinnerName) {
               activeSpots.push("trivia");
+            }
+            if (eventBanner?.active && eventBanner.title.trim()) {
+              activeSpots.push("banner");
+            }
+            if ((eventBanner?.ticketMultiplier ?? 1) > 1) {
+              activeSpots.push("multiplier");
+            }
+            if ((eventBanner?.playDiscountPercent ?? 0) > 0) {
+              activeSpots.push("playDiscount");
+            }
+            if ((eventBanner?.prizeDiscountPercent ?? 0) > 0) {
+              activeSpots.push("prizeDiscount");
             }
 
             if (activeSpots.length === 0) return null;
@@ -1077,6 +1096,154 @@ export default function LeaderboardPage() {
                   <div className="flex items-center shrink-0">
                     <span className="font-mono font-bold text-xl" style={{ color: "var(--primary)" }}>
                       {secsLeft}s
+                    </span>
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            if (current === "banner" && eventBanner) {
+              const accentColor =
+                eventBanner.accent === "coin"
+                  ? "var(--coin)"
+                  : eventBanner.accent === "secondary"
+                  ? "var(--secondary)"
+                  : eventBanner.accent === "ok"
+                  ? "var(--ok)"
+                  : "var(--primary)";
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(16, 17, 22, 0.9))",
+                    borderColor: accentColor,
+                    boxShadow: `0 0 28px -8px ${accentColor}`,
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="w-3 h-3 rounded-full animate-pulse shrink-0" style={{ background: accentColor, boxShadow: `0 0 10px ${accentColor}` }} />
+                    <div className="min-w-0">
+                      <span className="label-caps block" style={{ color: accentColor, fontSize: "10px" }}>
+                        📣 Live Announcement
+                      </span>
+                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">{eventBanner.title}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center shrink-0 max-w-[45%] min-w-0">
+                    {eventBanner.subtitle && (
+                      <span className="font-mono text-sm font-bold truncate" style={{ color: accentColor }}>
+                        {eventBanner.subtitle}
+                      </span>
+                    )}
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            if (current === "multiplier" && eventBanner) {
+              const mult = eventBanner.ticketMultiplier ?? 1;
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(251, 113, 133, 0.22), rgba(245, 158, 11, 0.12))",
+                    borderColor: "var(--secondary)",
+                    boxShadow: "0 0 32px -6px rgba(251, 113, 133, 0.55)",
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="text-3xl shrink-0">⚡</span>
+                    <div className="min-w-0">
+                      <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "10px" }}>
+                        ⚡ Global Ticket Multiplier Active
+                      </span>
+                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                        HAPPY HOUR: {mult}× TICKETS ON ALL BOOTHS!
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center shrink-0">
+                    <span
+                      className="font-mono font-bold text-2xl sm:text-3xl px-3.5 py-1 rounded-lg"
+                      style={{ background: "#090a0d", color: "var(--secondary)", border: "1px solid rgba(251, 113, 133, 0.45)" }}
+                    >
+                      {mult}× TIX
+                    </span>
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            if (current === "playDiscount" && eventBanner) {
+              const pct = eventBanner.playDiscountPercent ?? 0;
+              const isFree = pct >= 100;
+              const color = isFree ? "var(--ok)" : "var(--coin)";
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: isFree
+                      ? "linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(16, 17, 22, 0.9))"
+                      : "linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(16, 17, 22, 0.9))",
+                    borderColor: color,
+                    boxShadow: `0 0 32px -6px ${color}`,
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="text-3xl shrink-0">{isFree ? "🎮" : "🪙"}</span>
+                    <div className="min-w-0">
+                      <span className="label-caps block" style={{ color, fontSize: "10px" }}>
+                        {isFree ? "🎮 Global Free Play Event" : "🪙 Global Booth Play Discount"}
+                      </span>
+                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                        {isFree ? "FREE PLAY ON ALL GAME BOOTHS!" : `${pct}% OFF ENTRY COST AT ALL BOOTHS!`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center shrink-0">
+                    <span
+                      className="font-mono font-bold text-xl sm:text-2xl px-3.5 py-1 rounded-lg"
+                      style={{ background: "#090a0d", color, border: `1px solid ${color}` }}
+                    >
+                      {isFree ? "0 COINS" : `-${pct}%`}
+                    </span>
+                    {dots}
+                  </div>
+                </div>
+              );
+            }
+
+            if (current === "prizeDiscount" && eventBanner) {
+              const pct = eventBanner.prizeDiscountPercent ?? 0;
+              return (
+                <div
+                  className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(251, 113, 133, 0.16))",
+                    borderColor: "var(--ok)",
+                    boxShadow: "0 0 32px -6px rgba(34, 197, 94, 0.5)",
+                  }}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="text-3xl shrink-0">🎁</span>
+                    <div className="min-w-0">
+                      <span className="label-caps block" style={{ color: "var(--ok)", fontSize: "10px" }}>
+                        🎁 Global Prize Counter Sale
+                      </span>
+                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                        {pct}% OFF ALL PRIZES AT THE PRIZE COUNTER!
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center shrink-0">
+                    <span
+                      className="font-mono font-bold text-xl sm:text-2xl px-3.5 py-1 rounded-lg"
+                      style={{ background: "#090a0d", color: "var(--ok)", border: "1px solid var(--ok)" }}
+                    >
+                      -{pct}% TIX
                     </span>
                     {dots}
                   </div>

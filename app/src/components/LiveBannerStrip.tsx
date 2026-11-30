@@ -10,8 +10,16 @@ const ACCENT_MAP: Record<BannerAccent, { color: string; bg: string; border: stri
   ok: { color: "var(--ok)", bg: "rgba(34, 197, 94, 0.08)", border: "rgba(34, 197, 94, 0.35)" },
 };
 
+interface StripSlide {
+  key: string;
+  accent: BannerAccent;
+  title: string;
+  subtitle?: string;
+}
+
 export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) {
   const [banner, setBanner] = useState<EventBanner | null>(null);
+  const [slideIdx, setSlideIdx] = useState(0);
 
   useEffect(() => {
     const unsub = subscribeEventBanner(setBanner);
@@ -21,35 +29,56 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
   const mult = banner?.ticketMultiplier ?? 1;
   const playDisc = banner?.playDiscountPercent ?? 0;
   const prizeDisc = banner?.prizeDiscountPercent ?? 0;
-  const hasMultiplier = mult > 1;
-  const hasPlayDisc = playDisc > 0;
-  const hasPrizeDisc = prizeDisc > 0;
-  const hasBanner = Boolean(banner?.active && banner.title.trim());
 
-  if (!banner || (!hasBanner && !hasMultiplier && !hasPlayDisc && !hasPrizeDisc)) return null;
+  const slides: StripSlide[] = [];
+  if (banner?.active && banner.title.trim()) {
+    slides.push({
+      key: "banner",
+      accent: banner.accent,
+      title: banner.title,
+      subtitle: banner.subtitle || undefined,
+    });
+  }
+  if (mult > 1) {
+    slides.push({
+      key: "multiplier",
+      accent: "secondary",
+      title: `⚡ HAPPY HOUR: ${mult}× Tickets on All Booths`,
+      subtitle: "Boosted ticket payouts active",
+    });
+  }
+  if (playDisc > 0) {
+    slides.push({
+      key: "playDisc",
+      accent: playDisc >= 100 ? "ok" : "coin",
+      title:
+        playDisc >= 100
+          ? "🎮 FREE PLAY ACTIVE ON ALL BOOTHS!"
+          : `🪙 ${playDisc}% OFF ALL GAME BOOTHS!`,
+      subtitle: "Global booth discount active",
+    });
+  }
+  if (prizeDisc > 0) {
+    slides.push({
+      key: "prizeDisc",
+      accent: "ok",
+      title: `🎁 PRIZE COUNTER SALE: ${prizeDisc}% OFF ALL PRIZES!`,
+      subtitle: "Discounted ticket redemption active",
+    });
+  }
 
-  const fallbackAccent: BannerAccent = hasMultiplier
-    ? "secondary"
-    : playDisc >= 100
-    ? "ok"
-    : hasPlayDisc
-    ? "coin"
-    : "secondary";
-  const theme = ACCENT_MAP[hasBanner ? banner.accent : fallbackAccent] ?? ACCENT_MAP.coin;
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const id = setInterval(() => {
+      setSlideIdx((i) => i + 1);
+    }, 5000);
+    return () => clearInterval(id);
+  }, [slides.length]);
 
-  const fallbackTitle =
-    playDisc >= 100
-      ? "FREE PLAY ACTIVE ON ALL BOOTHS!"
-      : hasPlayDisc && hasPrizeDisc
-      ? `ARCADE SALE: ${playDisc}% OFF BOOTHS · ${prizeDisc}% OFF PRIZES`
-      : hasPlayDisc
-      ? `HAPPY HOUR: ${playDisc}% OFF ALL GAME BOOTHS`
-      : hasPrizeDisc
-      ? `PRIZE COUNTER SALE: ${prizeDisc}% OFF ALL PRIZES`
-      : `HAPPY HOUR: ${mult}× Tickets on All Booths`;
+  if (slides.length === 0) return null;
 
-  const fallbackSubtitle =
-    hasPlayDisc || hasPrizeDisc ? "Active across all terminals" : "Boosted ticket payouts active";
+  const current = slides[slideIdx % slides.length];
+  const theme = ACCENT_MAP[current.accent] ?? ACCENT_MAP.coin;
 
   return (
     <div
@@ -61,57 +90,40 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
       }}
       role="status"
     >
-      <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
         <span
           className={`${grand ? "w-2.5 h-2.5" : "w-2 h-2"} rounded-full animate-pulse shrink-0`}
           style={{ background: theme.color }}
           aria-hidden
         />
-        {hasMultiplier && (
-          <span
-            className={`label-caps px-2.5 py-0.5 rounded shrink-0 ${grand ? "text-xs" : ""}`}
-            style={{
-              background: "rgba(251, 113, 133, 0.18)",
-              color: "var(--secondary)",
-              border: "1px solid rgba(251, 113, 133, 0.5)",
-            }}
-          >
-            ⚡ {mult}× TICKETS
-          </span>
-        )}
-        {hasPlayDisc && (
-          <span
-            className={`label-caps px-2.5 py-0.5 rounded shrink-0 ${grand ? "text-xs" : ""}`}
-            style={{
-              background: playDisc >= 100 ? "rgba(34, 197, 94, 0.18)" : "rgba(245, 158, 11, 0.18)",
-              color: playDisc >= 100 ? "var(--ok)" : "var(--coin)",
-              border: `1px solid ${playDisc >= 100 ? "rgba(34, 197, 94, 0.5)" : "rgba(245, 158, 11, 0.5)"}`,
-            }}
-          >
-            {playDisc >= 100 ? "🎮 FREE PLAY" : `🪙 ${playDisc}% OFF BOOTHS`}
-          </span>
-        )}
-        {hasPrizeDisc && (
-          <span
-            className={`label-caps px-2.5 py-0.5 rounded shrink-0 ${grand ? "text-xs" : ""}`}
-            style={{
-              background: "rgba(251, 113, 133, 0.18)",
-              color: "var(--secondary)",
-              border: "1px solid rgba(251, 113, 133, 0.5)",
-            }}
-          >
-            🎁 {prizeDisc}% OFF PRIZES
-          </span>
-        )}
         <span className={`font-arcade text-white truncate min-w-0 ${grand ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}>
-          {hasBanner ? banner.title : fallbackTitle}
+          {current.title}
         </span>
       </div>
-      {(hasBanner ? banner.subtitle : fallbackSubtitle) && (
-        <span className={`font-mono font-semibold truncate max-w-[40%] shrink-0 ${grand ? "text-xs sm:text-sm" : "text-xs"}`} style={{ color: theme.color }}>
-          {hasBanner ? banner.subtitle : fallbackSubtitle}
-        </span>
-      )}
+      <div className="flex items-center gap-3 shrink-0 max-w-[45%] min-w-0">
+        {current.subtitle && (
+          <span className={`font-mono font-semibold truncate ${grand ? "text-xs sm:text-sm" : "text-xs"}`} style={{ color: theme.color }}>
+            {current.subtitle}
+          </span>
+        )}
+        {slides.length > 1 && (
+          <div className="flex items-center gap-1.5 pl-2.5 border-l shrink-0" style={{ borderColor: "rgba(255,255,255,0.14)" }}>
+            {slides.map((s, idx) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => setSlideIdx(idx)}
+                className="relative w-2 h-2 rounded-full transition-[transform,background-color] cursor-pointer after:absolute after:inset-[-6px]"
+                style={{
+                  background: s.key === current.key ? "#ffffff" : "rgba(255,255,255,0.28)",
+                  transform: s.key === current.key ? "scale(1.3)" : "scale(1)",
+                }}
+                title={s.title}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

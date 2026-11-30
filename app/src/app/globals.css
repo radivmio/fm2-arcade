@@ -305,6 +305,14 @@ textarea:focus {
   background: #fbbf24;
 }
 
+.btn-ok {
+  background: var(--ok);
+  color: #090a0d;
+}
+.btn-ok:hover {
+  background: #4ade80;
+}
+
 .btn-danger {
   background: rgba(239, 68, 68, 0.12);
   border: 1px solid rgba(239, 68, 68, 0.4);
