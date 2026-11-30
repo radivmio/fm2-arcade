@@ -418,12 +418,18 @@ export default function PlayerPage() {
   }
 
   return (
-    <div className={kioskMode ? "h-dvh overflow-hidden flex flex-col" : "min-h-dvh flex flex-col"}>
+    <div
+      className={kioskMode ? "h-dvh overflow-hidden flex flex-col relative" : "min-h-dvh flex flex-col relative"}
+      style={{
+        backgroundImage:
+          "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(56, 189, 248, 0.14), transparent 70%)",
+      }}
+    >
       {toast && (
         <div
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
           style={{
-            background: toast.ok ? "rgba(57, 255, 20, 0.16)" : "rgba(255, 77, 109, 0.18)",
+            background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
             border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
             color: toast.ok ? "var(--ok)" : "var(--err)",
             maxWidth: "calc(100vw - 2rem)",
@@ -435,12 +441,12 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {/* Header */}
+      {/* Hardware Header */}
       <header
-        className="sticky top-0 z-30 border-b"
+        className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
-          background: "var(--bg)",
-          borderColor: "var(--border)",
+          background: "rgba(9, 10, 13, 0.88)",
+          borderColor: "rgba(56, 189, 248, 0.28)",
         }}
       >
         <div className={`${kioskMode ? "max-w-none px-5 sm:px-8 py-2" : "max-w-5xl px-4 sm:px-6 py-3"} mx-auto flex items-center justify-between gap-3`}>
@@ -448,24 +454,30 @@ export default function PlayerPage() {
             <Link
               href="/"
               className="btn btn-secondary text-xs px-3.5 shrink-0"
-              style={{ minHeight: "36px" }}
+              style={{ minHeight: "38px" }}
               id="player-back"
             >
               ← Hub
             </Link>
           ) : (
-            <span className="label-caps px-2.5 py-1 rounded border shrink-0" style={{ background: "var(--surface)", color: "var(--primary)", borderColor: "var(--border)" }}>
+            <span className="label-caps px-2.5 py-1 rounded-lg border shrink-0" style={{ background: "#090a0d", color: "var(--primary)", borderColor: "rgba(56, 189, 248, 0.35)" }}>
               Self-Check Kiosk
             </span>
           )}
-          <span className="font-arcade text-sm sm:text-base text-white min-w-0 truncate">
-            Player <span style={{ color: "var(--primary)" }}>{kioskMode ? "Stats TV" : "Profile"}</span>
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: "var(--primary)", boxShadow: "0 0 8px var(--primary)" }}
+            />
+            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
+              PLAYER <span style={{ color: "var(--primary)" }}>{kioskMode ? "STATS TV" : "PROFILE"}</span>
+            </span>
+          </div>
           <button
             type="button"
             onClick={toggleKioskMode}
-            className={`btn text-xs px-3 shrink-0 ${kioskMode ? "btn-primary" : "btn-secondary"}`}
-            style={{ minHeight: "36px" }}
+            className={`btn text-xs px-3 shrink-0 active:scale-[0.96] ${kioskMode ? "btn-primary" : "btn-secondary"}`}
+            style={{ minHeight: "38px" }}
             title="Toggle always-on Player Stats Kiosk TV Mode (auto-clears after 5s)"
           >
             {kioskMode ? "Exit Kiosk" : "Kiosk TV"}
@@ -839,22 +851,35 @@ export default function PlayerPage() {
       <main className="flex-1 flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-5xl w-full mx-auto gap-6 animate-panel-in">
         <div className={`flex flex-col gap-6 ${card ? "md:grid md:grid-cols-12 md:items-start" : "max-w-md w-full mx-auto"}`}>
           <div className={`flex flex-col gap-5 ${card ? "md:col-span-5" : ""}`}>
-            {/* Card Scan Panel */}
-            <section className="card-elevated p-5 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
+            {/* Card Scan Hardware Chassis */}
+            <section
+              className="rounded-2xl overflow-hidden shadow-2xl"
+              style={{
+                background: "linear-gradient(180deg, #111927 0%, #101116 100%)",
+                border: "1px solid rgba(56, 189, 248, 0.35)",
+              }}
+            >
+              <div
+                className="px-5 py-3 flex items-center justify-between border-b"
+                style={{
+                  background: "rgba(56, 189, 248, 0.08)",
+                  borderColor: "rgba(56, 189, 248, 0.22)",
+                }}
+              >
                 <span className="label-caps" style={{ color: "var(--primary)" }}>
-                  Scan Player Pass
+                  🪪 Pass Reader Terminal
                 </span>
-                <span className="text-xs" style={{ color: "var(--muted)" }}>
+                <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>
                   QR or Pass ID
                 </span>
               </div>
 
+              <div className="p-5 flex flex-col gap-4">
               <button
                 type="button"
                 onClick={() => setIsCameraOpen(true)}
-                className="btn btn-primary w-full cyber-bevel text-base font-bold"
-                style={{ minHeight: "52px" }}
+                className="btn btn-primary w-full text-base font-bold active:scale-[0.97]"
+                style={{ minHeight: "52px", boxShadow: "0 10px 28px -10px rgba(56, 189, 248, 0.55)" }}
                 id="player-camera-btn"
               >
                 <span>Scan Player Card QR</span>
@@ -882,16 +907,23 @@ export default function PlayerPage() {
                   type="button"
                   onClick={() => handleLookup()}
                   disabled={loading || !cardId.trim()}
-                  className="btn btn-secondary px-4 text-xs shrink-0"
+                  className="btn btn-secondary px-4 text-xs shrink-0 active:scale-[0.96]"
                 >
                   {loading ? "..." : "Look Up"}
                 </button>
+              </div>
               </div>
             </section>
 
             {/* Player Identity & Segmented Balance Capsules */}
             {card && (
-              <section className="card-elevated p-5 flex flex-col gap-4 animate-panel-in">
+              <section
+                className="rounded-2xl p-5 flex flex-col gap-4 animate-panel-in shadow-2xl"
+                style={{
+                  background: "linear-gradient(180deg, #161922 0%, #101116 100%)",
+                  border: "1px solid rgba(56, 189, 248, 0.3)",
+                }}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <span className="label-caps" style={{ color: "var(--muted)" }}>

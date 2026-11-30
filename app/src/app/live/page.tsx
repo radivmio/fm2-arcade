@@ -674,14 +674,20 @@ export default function LeaderboardPage() {
   }, [luckyDraw, tvMode, tvSound, cards]);
 
   return (
-    <div className={tvMode ? "h-dvh overflow-hidden flex flex-col" : "min-h-dvh flex flex-col"}>
-      {/* Header — hidden in TV/Jumbotron mode */}
+    <div
+      className={tvMode ? "h-dvh overflow-hidden flex flex-col relative" : "min-h-dvh flex flex-col relative"}
+      style={{
+        backgroundImage:
+          "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 158, 11, 0.13), transparent 70%)",
+      }}
+    >
+      {/* Hardware Header — hidden in TV/Jumbotron mode */}
       {!tvMode && (
       <header
-        className="sticky top-0 z-30 border-b shrink-0"
+        className="sticky top-0 z-30 border-b shrink-0 backdrop-blur-md"
         style={{
-          background: "var(--bg)",
-          borderColor: "var(--border)",
+          background: "rgba(9, 10, 13, 0.88)",
+          borderColor: "rgba(245, 158, 11, 0.28)",
         }}
       >
         <div className="max-w-5xl py-3 mx-auto px-4 sm:px-6 flex items-center justify-between gap-2">
@@ -689,31 +695,45 @@ export default function LeaderboardPage() {
             <Link
               href="/"
               className="btn btn-secondary text-xs px-3.5 shrink-0"
-              style={{ minHeight: "36px" }}
+              style={{ minHeight: "38px" }}
               id="leaderboard-back"
             >
               ← Hub
             </Link>
           ) : (
             <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ background: "var(--coin)", boxShadow: "0 0 8px var(--coin)" }}
+              />
               <span className="font-arcade text-xs sm:text-sm text-white truncate">
                 Probability <span style={{ color: "var(--primary)" }}>Arcade</span>
               </span>
             </div>
           )}
 
+          <div className="hidden sm:flex items-center gap-2 min-w-0">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: "var(--coin)", boxShadow: "0 0 8px var(--coin)" }}
+            />
+            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
+              LIVE <span style={{ color: "var(--coin)" }}>LEADERBOARD</span>
+            </span>
+          </div>
+
           <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
             <div
-              className="flex items-center gap-2 label-caps px-3 py-1.5 rounded border"
+              className="flex items-center gap-2 label-caps px-3 py-1.5 rounded-lg border"
               style={{
-                background: "var(--surface)",
+                background: "#090a0d",
                 color: "var(--ok)",
-                borderColor: "var(--border)",
+                borderColor: "rgba(34, 197, 94, 0.35)",
               }}
             >
               <span
                 className="inline-block w-2 h-2 rounded-full animate-pulse"
-                style={{ background: "var(--ok)" }}
+                style={{ background: "var(--ok)", boxShadow: "0 0 6px var(--ok)" }}
               />
               <span>Live</span>
             </div>
@@ -721,7 +741,7 @@ export default function LeaderboardPage() {
             <button
               type="button"
               onClick={toggleTvMode}
-              className="btn btn-secondary text-xs px-3"
+              className="btn btn-secondary text-xs px-3 active:scale-[0.96]"
               style={{ minHeight: "38px" }}
               title="TV / Projector Mode (auto-cycles & hides bars)"
             >
@@ -731,7 +751,7 @@ export default function LeaderboardPage() {
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="btn btn-secondary text-xs px-3"
+              className="btn btn-secondary text-xs px-3 active:scale-[0.96]"
               style={{ minHeight: "38px" }}
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen / Kiosk Mode"}
             >

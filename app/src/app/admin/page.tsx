@@ -806,11 +806,18 @@ export default function AdminPage() {
 
   return (
     <HostLock screenTitle="Admin Console" screenKey="admin">
+      <div
+        className="min-h-dvh flex flex-col relative"
+        style={{
+          backgroundImage:
+            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(192, 132, 252, 0.14), transparent 70%)",
+        }}
+      >
       {toast && (
         <div
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
           style={{
-            background: toast.ok ? "rgba(57, 255, 20, 0.16)" : "rgba(255, 77, 109, 0.18)",
+            background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
             border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
             color: toast.ok ? "var(--ok)" : "var(--err)",
             maxWidth: "calc(100vw - 2rem)",
@@ -822,12 +829,12 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Header */}
+      {/* Hardware Header */}
       <header
-        className="sticky top-[45px] z-30 border-b"
+        className="sticky top-[45px] z-30 border-b backdrop-blur-md"
         style={{
-          background: "var(--bg)",
-          borderColor: "var(--border)",
+          background: "rgba(9, 10, 13, 0.88)",
+          borderColor: "rgba(192, 132, 252, 0.3)",
         }}
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
@@ -839,15 +846,21 @@ export default function AdminPage() {
           >
             ← Hub
           </Link>
-          <span className="font-arcade text-sm sm:text-base text-white min-w-0 truncate">
-            Admin <span style={{ color: "var(--purple)" }}>Console</span>
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: "var(--purple)", boxShadow: "0 0 8px var(--purple)" }}
+            />
+            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
+              ADMIN <span style={{ color: "var(--purple)" }}>CONSOLE</span>
+            </span>
+          </div>
           <span
-            className="label-caps px-2.5 py-1 rounded shrink-0"
+            className="label-caps px-2.5 py-1 rounded-lg font-mono shrink-0"
             style={{
-              background: "rgba(157, 0, 255, 0.14)",
-              color: "#c97aff",
-              border: "1px solid rgba(157, 0, 255, 0.45)",
+              background: "#090a0d",
+              color: "#d59eff",
+              border: "1px solid rgba(192, 132, 252, 0.4)",
             }}
           >
             Host Control
@@ -855,7 +868,7 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <main className="min-h-dvh flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-6xl w-full mx-auto gap-6 animate-panel-in">
+      <main className="flex-1 flex flex-col px-4 sm:px-6 md:px-8 py-6 max-w-6xl w-full mx-auto gap-6 animate-panel-in">
         {/* Global Stats Overview */}
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {[
@@ -868,10 +881,10 @@ export default function AdminPage() {
           ].map((stat) => (
             <div
               key={stat.label}
-              className="p-3.5 rounded-lg flex flex-col gap-1"
+              className="p-3.5 rounded-xl flex flex-col gap-1"
               style={{
-                background: "#0a0b10",
-                border: "1px solid rgba(255, 255, 255, 0.08)",
+                background: "#090a0d",
+                border: "1px solid rgba(255, 255, 255, 0.1)",
               }}
             >
               <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -887,7 +900,7 @@ export default function AdminPage() {
         {/* Admin Tab Switcher */}
         <div
           className="flex flex-wrap gap-1.5 p-1.5 rounded-xl w-fit max-w-full"
-          style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+          style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.1)" }}
         >
           {ADMIN_TABS.map((t) => {
             const active = activeTab === t.id;
@@ -2527,6 +2540,7 @@ export default function AdminPage() {
           </>
         )}
       </main>
+      </div>
     </HostLock>
   );
 }

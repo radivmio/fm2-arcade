@@ -72,21 +72,28 @@ export default function GameCatalogClient() {
           return (
             <article
               key={game.id}
-              className="card overflow-hidden flex flex-col justify-between transition-colors hover:border-[#3a4154]"
-              style={{ opacity: status === "break" ? 0.78 : 1 }}
+              className="rounded-2xl overflow-hidden flex flex-col justify-between shadow-xl transition-transform hover:-translate-y-0.5"
+              style={{
+                background: "linear-gradient(180deg, #161922 0%, #101116 100%)",
+                border: `1px solid ${game.color}44`,
+                opacity: status === "break" ? 0.78 : 1,
+              }}
             >
-              <div className="h-1 w-full" style={{ backgroundColor: game.color }} />
+              <div className="h-1.5 w-full" style={{ backgroundColor: game.color }} />
 
               <div className="p-5 flex flex-col gap-3 flex-1">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: game.color }} />
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ background: game.color, boxShadow: `0 0 8px ${game.color}` }}
+                    />
                     <h2 className="font-arcade text-lg text-white truncate">{game.name}</h2>
                   </div>
 
                   <span
-                    className="font-mono font-bold text-xs px-2.5 py-1 rounded border shrink-0"
-                    style={{ background: "var(--bg)", color: "var(--coin)", borderColor: "var(--border)" }}
+                    className="font-mono font-bold text-xs px-2.5 py-1 rounded-md border shrink-0"
+                    style={{ background: "#090a0d", color: "var(--coin)", borderColor: "rgba(245, 158, 11, 0.35)" }}
                   >
                     {game.cost} COINS
                   </span>
@@ -110,7 +117,7 @@ export default function GameCatalogClient() {
                   {mathConcept && (
                     <span
                       className="label-caps px-2 py-0.5 rounded border"
-                      style={{ fontSize: "10px", background: "var(--bg)", color: game.color, borderColor: "var(--border)" }}
+                      style={{ fontSize: "10px", background: "#090a0d", color: game.color, borderColor: `${game.color}40` }}
                     >
                       {mathConcept}
                     </span>
@@ -118,7 +125,7 @@ export default function GameCatalogClient() {
                   {oncePerCard && (
                     <span
                       className="label-caps px-2 py-0.5 rounded border"
-                      style={{ fontSize: "10px", background: "var(--bg)", color: "var(--secondary)", borderColor: "var(--border)" }}
+                      style={{ fontSize: "10px", background: "#090a0d", color: "var(--secondary)", borderColor: "rgba(251, 113, 133, 0.4)" }}
                     >
                       1× Per Card
                     </span>
@@ -134,7 +141,7 @@ export default function GameCatalogClient() {
 
               <div
                 className="px-5 py-3 border-t flex items-center justify-between text-xs"
-                style={{ borderColor: "var(--border)", background: "var(--bg)" }}
+                style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#090a0d" }}
               >
                 <div className="flex items-center gap-2">
                   <span className="label-caps" style={{ color: "var(--dim)" }}>Grand Win</span>
@@ -142,7 +149,7 @@ export default function GameCatalogClient() {
                     +{game.rewards.grand} TIX
                   </span>
                 </div>
-                <span className="label-caps" style={{ color: "var(--dim)" }}>#{game.id.toUpperCase()}</span>
+                <span className="label-caps font-mono" style={{ color: "var(--dim)" }}>#{game.id.toUpperCase()}</span>
               </div>
             </article>
           );
