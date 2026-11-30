@@ -658,6 +658,36 @@ export default function PrizesPage() {
           {/* STEP 2: BROWSE & REDEEM */}
           {step === "browse" && card && (
             <div className="flex flex-col gap-5 animate-panel-in">
+              {/* Low Stock Alert Banner (browse step) */}
+              {lowStockAlerts.length > 0 && (
+                <section
+                  className="rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 border"
+                  style={{
+                    background: "rgba(245, 158, 11, 0.08)",
+                    borderColor: "rgba(245, 158, 11, 0.35)",
+                  }}
+                >
+                  <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                    ⚠️ Showcase Alerts
+                  </span>
+                  <div className="flex flex-wrap gap-1.5 text-xs font-mono">
+                    {lowStockAlerts.map((a) => (
+                      <span
+                        key={a.id}
+                        className="px-2 py-0.5 rounded border"
+                        style={{
+                          background: "#090a0d",
+                          borderColor: a.rem === 0 ? "var(--err)" : "var(--coin)",
+                          color: a.rem === 0 ? "var(--err)" : "var(--coin)",
+                        }}
+                      >
+                        {a.icon} {a.name}: {a.rem === 0 ? "SOLD OUT" : `${a.rem} left`}
+                      </span>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {/* Ticket Counter LED Display */}
               <section
                 className="rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"

@@ -10,6 +10,7 @@ import {
   formatRewardSummary,
   updateCardSection,
   subscribeSections,
+  renameCard,
   ArcadeCard,
   subscribeAnalytics,
   subscribeInventory,
@@ -70,6 +71,9 @@ export default function CashierPage() {
   const [rechargeLog, setRechargeLog] = useState<RechargeEntry[]>([]);
   const [promoCode, setPromoCode] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
+  const [renamingPlayer, setRenamingPlayer] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -250,6 +254,24 @@ export default function CashierPage() {
       showToast(e instanceof Error ? e.message : "Failed to redeem promo code", false);
     } finally {
       setPromoLoading(false);
+    }
+  }
+
+  async function handleRenamePlayer() {
+    if (!card || !renameValue.trim()) return;
+    setRenameSaving(true);
+    try {
+      await renameCard(card.id, renameValue);
+      setCard((prev) => (prev ? { ...prev, name: renameValue.trim() } : prev));
+      hapticSuccess();
+      showToast(`Player renamed to "${renameValue.trim()}".`, true);
+      setRenamingPlayer(false);
+      setRenameValue("");
+    } catch (e: unknown) {
+      hapticError();
+      showToast(e instanceof Error ? e.message : "Rename failed", false);
+    } finally {
+      setRenameSaving(false);
     }
   }
 
@@ -669,7 +691,45 @@ export default function CashierPage() {
                       >
                         {editingSection ? "Done" : "Edit section"}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          setRenamingPlayer((v) => !v);
+                          setRenameValue(card.name || "");
+                        }}
+                        className="text-[11px] underline cursor-pointer"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        {renamingPlayer ? "Cancel rename" : "✏️ Rename"}
+                      </button>
                     </div>
+                    {renamingPlayer && (
+                      <div className="flex items-center gap-1.5 mt-2">
+                        <input
+                          type="text"
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleRenamePlayer();
+                            if (e.key === "Escape") { setRenamingPlayer(false); setRenameValue(""); }
+                          }}
+                          autoFocus
+                          placeholder="New player name…"
+                          className="px-2 py-1 text-sm rounded flex-1 min-w-0"
+                          style={{ background: "var(--bg)", border: "1px solid var(--coin)", color: "var(--text)" }}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRenamePlayer}
+                          disabled={renameSaving || !renameValue.trim()}
+                          className="btn text-xs px-3 py-1 shrink-0"
+                          style={{ minHeight: "32px", background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.35)" }}
+                        >
+                          {renameSaving ? "…" : "Save"}
+                        </button>
+                      </div>
+                    )}
                     <p className="text-xs font-mono mt-0.5" style={{ color: "var(--dim)" }}>
                       ID #{cardId.slice(0, 8).toUpperCase()}
                     </p>

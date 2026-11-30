@@ -1554,6 +1554,37 @@ export default function LeaderboardPage() {
 
                 return (
                   <div className="card overflow-hidden flex-1 min-h-0 flex flex-col p-2.5">
+                    {/* Low-stock alert strip */}
+                    {prizeRows.some((p) => p.remaining <= 3) && (
+                      <div
+                        className="mb-2 px-3 py-1.5 rounded-lg flex flex-wrap items-center gap-2"
+                        style={{
+                          background: "rgba(245, 158, 11, 0.09)",
+                          border: "1px solid rgba(245, 158, 11, 0.4)",
+                        }}
+                      >
+                        <span className="label-caps shrink-0" style={{ color: "var(--coin)", fontSize: "9px" }}>
+                          ⚠️ Running Low
+                        </span>
+                        <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                          {prizeRows
+                            .filter((p) => p.remaining <= 3)
+                            .map((p) => (
+                              <span
+                                key={p.id}
+                                className="px-1.5 py-0.5 rounded"
+                                style={{
+                                  background: "#090a0d",
+                                  color: p.remaining === 0 ? "var(--err)" : "var(--coin)",
+                                  border: `1px solid ${p.remaining === 0 ? "var(--err)" : "rgba(245,158,11,0.5)"}`,
+                                }}
+                              >
+                                {p.icon} {p.name}: {p.remaining === 0 ? "SOLD OUT" : `${p.remaining} left`}
+                              </span>
+                            ))}
+                        </div>
+                      </div>
+                    )}
                     <AutoScrollBox className="flex-1 min-h-0">
                       <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {prizeRows.map((p, idx) => {

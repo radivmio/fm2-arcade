@@ -17,6 +17,7 @@ import {
   executeBulkDrop,
   freezeCard,
   unfreezeCard,
+  renameCard,
   subscribeEventBanner,
   setEventBanner,
   subscribeLuckyDraw,
@@ -75,6 +76,9 @@ export default function AdminPage() {
   const [sortBy, setSortBy] = useState<SortOption>("recent");
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [renamingCardId, setRenamingCardId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
 
   // Dynamic Promos & Bulk Drops state
   const [promos, setPromos] = useState<PromoCode[]>([]);
@@ -711,6 +715,22 @@ export default function AdminPage() {
       showToast(e instanceof Error ? e.message : "Action failed", false);
     } finally {
       setActionLoadingId(null);
+    }
+  }
+
+  async function handleRenameCard(id: string) {
+    const val = renameValue.trim();
+    if (!val) return;
+    setRenameSaving(true);
+    try {
+      await renameCard(id, val);
+      showToast(`Player renamed to "${val}".`, true);
+      setRenamingCardId(null);
+      setRenameValue("");
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Rename failed", false);
+    } finally {
+      setRenameSaving(false);
     }
   }
 
@@ -2479,8 +2499,41 @@ export default function AdminPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-semibold max-w-[200px]">
-                        {c.name ? (
+                      <td className="px-4 py-3 font-semibold max-w-[220px]">
+                        {renamingCardId === c.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={renameValue}
+                              onChange={(e) => setRenameValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") handleRenameCard(c.id);
+                                if (e.key === "Escape") { setRenamingCardId(null); setRenameValue(""); }
+                              }}
+                              autoFocus
+                              placeholder="New name…"
+                              className="px-2 py-1 text-xs rounded flex-1 min-w-0"
+                              style={{ background: "var(--bg)", border: "1px solid var(--primary)", color: "var(--text)" }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleRenameCard(c.id)}
+                              disabled={renameSaving || !renameValue.trim()}
+                              className="btn text-[11px] px-2 py-1 shrink-0"
+                              style={{ minHeight: "28px", background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.35)" }}
+                            >
+                              {renameSaving ? "…" : "Save"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setRenamingCardId(null); setRenameValue(""); }}
+                              className="text-[11px] px-1.5 py-1 rounded cursor-pointer"
+                              style={{ color: "var(--muted)" }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ) : c.name ? (
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="text-white truncate" title={c.name}>{c.name}</span>
                             {c.section && (
@@ -2517,17 +2570,30 @@ export default function AdminPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleFreeze(c)}
-                          disabled={actionLoadingId === c.id}
-                          className={`btn text-xs px-3 py-1 ${
-                            c.frozen ? "btn-secondary" : "btn-danger"
-                          }`}
-                          style={{ minHeight: "32px" }}
-                        >
-                          {actionLoadingId === c.id ? "…" : c.frozen ? "Unfreeze" : "Freeze"}
-                        </button>
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenamingCardId(c.id);
+                              setRenameValue(c.name || "");
+                            }}
+                            className="btn btn-secondary text-xs px-3 py-1"
+                            style={{ minHeight: "32px" }}
+                          >
+                            ✏️ Rename
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFreeze(c)}
+                            disabled={actionLoadingId === c.id}
+                            className={`btn text-xs px-3 py-1 ${
+                              c.frozen ? "btn-secondary" : "btn-danger"
+                            }`}
+                            style={{ minHeight: "32px" }}
+                          >
+                            {actionLoadingId === c.id ? "…" : c.frozen ? "Unfreeze" : "Freeze"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -2574,18 +2640,66 @@ export default function AdminPage() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFreeze(c)}
-                      disabled={actionLoadingId === c.id}
-                      className={`btn text-xs px-3 py-1 shrink-0 ${
-                        c.frozen ? "btn-secondary" : "btn-danger"
-                      }`}
-                      style={{ minHeight: "34px" }}
-                    >
-                      {actionLoadingId === c.id ? "…" : c.frozen ? "Unfreeze" : "Freeze"}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingCardId(renamingCardId === c.id ? null : c.id);
+                          setRenameValue(c.name || "");
+                        }}
+                        className="btn btn-secondary text-xs px-2.5 py-1"
+                        style={{ minHeight: "34px" }}
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFreeze(c)}
+                        disabled={actionLoadingId === c.id}
+                        className={`btn text-xs px-3 py-1 shrink-0 ${
+                          c.frozen ? "btn-secondary" : "btn-danger"
+                        }`}
+                        style={{ minHeight: "34px" }}
+                      >
+                        {actionLoadingId === c.id ? "…" : c.frozen ? "Unfreeze" : "Freeze"}
+                      </button>
+                    </div>
                   </div>
+
+                  {renamingCardId === c.id && (
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <input
+                        type="text"
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleRenameCard(c.id);
+                          if (e.key === "Escape") { setRenamingCardId(null); setRenameValue(""); }
+                        }}
+                        autoFocus
+                        placeholder="New name…"
+                        className="px-2 py-1 text-xs rounded flex-1 min-w-0"
+                        style={{ background: "var(--bg)", border: "1px solid var(--primary)", color: "var(--text)" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRenameCard(c.id)}
+                        disabled={renameSaving || !renameValue.trim()}
+                        className="btn text-[11px] px-2 py-1 shrink-0"
+                        style={{ minHeight: "28px", background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.35)" }}
+                      >
+                        {renameSaving ? "…" : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setRenamingCardId(null); setRenameValue(""); }}
+                        className="text-[11px] px-1.5 py-1 rounded cursor-pointer"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
 
                   <div
                     className="flex items-center justify-between gap-2 flex-wrap border-t pt-2.5"

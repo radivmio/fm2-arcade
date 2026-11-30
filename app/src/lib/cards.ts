@@ -293,6 +293,15 @@ export async function registerCard(id: string, name: string, section?: string): 
 }
 
 /**
+ * Rename a player card's display name.
+ */
+export async function renameCard(id: string, newName: string): Promise<void> {
+  const clean = newName.trim();
+  if (!clean) throw new Error("Name cannot be empty.");
+  await updateDoc(doc(db, colName("cards"), id), { name: clean });
+}
+
+/**
  * Update a card's section (and ensure it's in the persistent sections list).
  */
 export async function updateCardSection(id: string, section: string): Promise<void> {
