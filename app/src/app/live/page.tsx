@@ -291,6 +291,38 @@ export default function LeaderboardPage() {
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [showKeybinds, setShowKeybinds] = useState(false);
 
+  // ── Spotlight kinds — computed at component scope so the timer useEffect can see them ──
+  type SpotKind =
+    | "luckyDraw"
+    | "auction"
+    | "flashEvent"
+    | "flashBounty"
+    | "trivia"
+    | "banner"
+    | "multiplier"
+    | "playDiscount"
+    | "prizeDiscount";
+
+  const activeSpots = useMemo<SpotKind[]>(() => {
+    const spots: SpotKind[] = [];
+    if (luckyDraw?.active) spots.push("luckyDraw");
+    if (liveAuction?.active && !liveAuction.settled) spots.push("auction");
+    if (flashRemainingSec > 0 && eventBanner?.flashLabel) spots.push("flashEvent");
+    if (
+      flashBounty?.active &&
+      flashBounty.remainingClaims > 0 &&
+      new Date(flashBounty.endsAtIso).getTime() > nowMs
+    ) {
+      spots.push("flashBounty");
+    }
+    if (eventBanner?.triviaQuestion || eventBanner?.triviaWinnerName) spots.push("trivia");
+    if (eventBanner?.active && eventBanner.title.trim()) spots.push("banner");
+    if ((eventBanner?.ticketMultiplier ?? 1) > 1) spots.push("multiplier");
+    if ((eventBanner?.playDiscountPercent ?? 0) > 0) spots.push("playDiscount");
+    if ((eventBanner?.prizeDiscountPercent ?? 0) > 0) spots.push("prizeDiscount");
+    return spots;
+  }, [luckyDraw, liveAuction, flashRemainingSec, eventBanner, flashBounty, nowMs]);
+
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -326,14 +358,17 @@ export default function LeaderboardPage() {
         return JUMBOTRON_SLIDES[(idx + 1) % JUMBOTRON_SLIDES.length];
       });
     }, 13000);
+    return () => clearInterval(id);
+  }, [tvMode, autoCycle]);
+
+  // Spotlight auto-cycle: only tick when 2+ events are active
+  useEffect(() => {
+    if (!tvMode || !autoCycle || activeSpots.length <= 1) return;
     const spotId = setInterval(() => {
       setSpotlightIdx((prev) => prev + 1);
     }, 6000);
-    return () => {
-      clearInterval(id);
-      clearInterval(spotId);
-    };
-  }, [tvMode, autoCycle]);
+    return () => clearInterval(spotId);
+  }, [tvMode, autoCycle, activeSpots.length]);
 
   useEffect(() => {
     const unsubscribe = subscribeLeaderboard((updated) => {
@@ -892,43 +927,6 @@ export default function LeaderboardPage() {
 
           {/* ── Grand Event Spotlight (full-width hero; auto-cycles every 6s if 2+ active) ── */}
           {(() => {
-            type SpotKind =
-              | "luckyDraw"
-              | "auction"
-              | "flashEvent"
-              | "flashBounty"
-              | "trivia"
-              | "banner"
-              | "multiplier"
-              | "playDiscount"
-              | "prizeDiscount";
-            const activeSpots: SpotKind[] = [];
-            if (luckyDraw?.active) activeSpots.push("luckyDraw");
-            if (liveAuction?.active && !liveAuction.settled) activeSpots.push("auction");
-            if (flashRemainingSec > 0 && eventBanner?.flashLabel) activeSpots.push("flashEvent");
-            if (
-              flashBounty?.active &&
-              flashBounty.remainingClaims > 0 &&
-              new Date(flashBounty.endsAtIso).getTime() > nowMs
-            ) {
-              activeSpots.push("flashBounty");
-            }
-            if (eventBanner?.triviaQuestion || eventBanner?.triviaWinnerName) {
-              activeSpots.push("trivia");
-            }
-            if (eventBanner?.active && eventBanner.title.trim()) {
-              activeSpots.push("banner");
-            }
-            if ((eventBanner?.ticketMultiplier ?? 1) > 1) {
-              activeSpots.push("multiplier");
-            }
-            if ((eventBanner?.playDiscountPercent ?? 0) > 0) {
-              activeSpots.push("playDiscount");
-            }
-            if ((eventBanner?.prizeDiscountPercent ?? 0) > 0) {
-              activeSpots.push("prizeDiscount");
-            }
-
             if (activeSpots.length === 0) return null;
             const current = activeSpots[spotlightIdx % activeSpots.length];
 
@@ -1292,7 +1290,7 @@ export default function LeaderboardPage() {
           })()}
 
           {/* ── Compact Meta Strip: Community Goal + Record To Beat + Rivalry ── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 shrink-0">
+          <div className="flex flex-col gap-2 shrink-0">
             {(() => {
               const goalTarget = eventBanner?.communityGoalTarget ?? 500;
               if (goalTarget <= 0) return null;

@@ -1394,13 +1394,46 @@ export default function AdminPage() {
 
               {/* Community Goal & Scrolling Ticker */}
               <div className="pt-4 border-t flex flex-col gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
-                <div>
-                  <span className="label-caps" style={{ color: "var(--ok)" }}>
-                    🔥 Community Goal & Jumbotron Ticker
-                  </span>
-                  <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
-                    Shows a shared plays thermometer and a scrolling news ticker on the Jumbotron TV.
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="label-caps" style={{ color: "var(--ok)" }}>
+                      🔥 Community Goal & Jumbotron Ticker
+                    </span>
+                    <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
+                      Shows a shared plays thermometer and a scrolling news ticker on the Jumbotron TV.
+                    </p>
+                  </div>
+                  {(eventBannerState?.communityGoalTarget ?? 500) > 0 ? (
+                    <button
+                      type="button"
+                      disabled={bannerSaving}
+                      onClick={async () => {
+                        setGoalTarget("0");
+                        await saveBannerPatch({ communityGoalTarget: 0 }, "Community Goal removed from Jumbotron TV.");
+                      }}
+                      className="btn btn-ghost text-xs px-3 py-1.5 shrink-0"
+                      style={{ minHeight: "32px", borderColor: "rgba(239,68,68,0.4)", color: "var(--err)" }}
+                    >
+                      Remove Goal
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={bannerSaving}
+                      onClick={async () => {
+                        const target = Math.max(1, Number(goalTarget) || 500);
+                        setGoalTarget(String(target));
+                        await saveBannerPatch(
+                          { communityGoalTarget: target, communityGoalReward: goalReward.trim() || "Unlocks 2× Tickets!" },
+                          `Community Goal (${target} plays) added to Jumbotron TV!`
+                        );
+                      }}
+                      className="btn btn-ok text-xs px-3 py-1.5 shrink-0"
+                      style={{ minHeight: "32px" }}
+                    >
+                      + Put Goal on TV
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="flex flex-col gap-1">
