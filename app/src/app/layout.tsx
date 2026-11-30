@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import GlobalKeybinds from "@/components/GlobalKeybinds";
+import TestModeBar from "@/components/TestModeBar";
 
 export const metadata: Metadata = {
   title: "Probability Arcade",
@@ -36,6 +37,7 @@ export default function RootLayout({
         <AuthProvider>
           <GlobalKeybinds />
           {children}
+          <TestModeBar />
         </AuthProvider>
       </body>
     </html>

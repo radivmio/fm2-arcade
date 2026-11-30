@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import {
   getCard,
@@ -26,6 +26,7 @@ import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
 import LiveBannerStrip from "@/components/LiveBannerStrip";
 import gamesData from "@/data/games.json";
+import { useCatalog } from "@/lib/useCatalog";
 import {
   playTapSound,
   playTabSound,
@@ -42,7 +43,7 @@ import {
   hapticError,
 } from "@/lib/audio";
 
-const games = gamesData.map((g) => ({
+const DEFAULT_GAMES = gamesData.map((g) => ({
   id: g.id,
   label: g.name,
   color: g.color,
@@ -73,10 +74,25 @@ const BOOTH_STEPS: { key: PlayStep; label: string }[] = [
 ];
 
 export default function BoothPage() {
+  const { games: catalogGames } = useCatalog();
+  const games = useMemo(
+    () =>
+      catalogGames.map((g) => ({
+        id: g.id,
+        label: g.name,
+        color: g.color,
+        cost: g.cost,
+        description: g.description,
+        rewards: g.rewards,
+        multipliers: (g as { multipliers?: number[] }).multipliers ?? [1.5, 2, 3, 5, 10],
+        oncePerCard: (g as { oncePerCard?: boolean }).oncePerCard ?? false,
+      })),
+    [catalogGames]
+  );
   const [selectedGame, setSelectedGame] = useState(0);
   const [cardId, setCardId] = useState("");
   const [card, setCard] = useState<ArcadeCard | null>(null);
-  const [bet, setBet] = useState(String(games[0]?.cost ?? "50"));
+  const [bet, setBet] = useState(String(DEFAULT_GAMES[0]?.cost ?? "50"));
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [lastAction, setLastAction] = useState<{

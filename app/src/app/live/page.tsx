@@ -22,8 +22,7 @@ import {
   LiveAuctionState,
   FlashBounty,
 } from "@/lib/cards";
-import gamesData from "@/data/games.json";
-import rewardsData from "@/data/rewards.json";
+import { useCatalog } from "@/lib/useCatalog";
 import EventCountdown from "@/components/EventCountdown";
 import LiveBannerStrip from "@/components/LiveBannerStrip";
 import BoothTelemetryHUD from "@/components/BoothTelemetryHUD";
@@ -260,6 +259,7 @@ function AutoScrollBox({
 }
 
 export default function LeaderboardPage() {
+  const { games: gamesData, rewards: rewardsData } = useCatalog();
   const [cards, setCards] = useState<ArcadeCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [metric, setMetric] = useState<MetricFilter>("tickets");

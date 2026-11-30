@@ -18,6 +18,31 @@ import {
   writeBatch,
 } from "firebase/firestore";
 
+// ─── Test Mode (Isolated Mock Collections) ────────────────────────
+const TEST_MODE_KEY = "arcade_test_mode";
+
+export function isTestMode(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(TEST_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setTestMode(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (enabled) window.localStorage.setItem(TEST_MODE_KEY, "1");
+    else window.localStorage.removeItem(TEST_MODE_KEY);
+  } catch {}
+  window.location.reload();
+}
+
+function colName(name: "cards" | "system" | "promos" | "drops"): string {
+  return isTestMode() ? `test_${name}` : name;
+}
+
 // ─── Types ────────────────────────────────────────────────────────
 
 export interface GameAnalyticsItem {
@@ -224,7 +249,7 @@ function appendLog(
 
 /** Fetch a card by ID from Firestore. */
 export async function getCard(id: string): Promise<ArcadeCard | null> {
-  const snap = await getDoc(doc(db, "cards", id));
+  const snap = await getDoc(doc(db, colName("cards"), id));
   if (!snap.exists()) return null;
   return { id: snap.id, ...snap.data() } as ArcadeCard;
 }
@@ -233,7 +258,7 @@ export async function getCard(id: string): Promise<ArcadeCard | null> {
  * Create a blank (unregistered) card document in Firestore.
  */
 export async function createBlankCard(id: string): Promise<void> {
-  await setDoc(doc(db, "cards", id), {
+  await setDoc(doc(db, colName("cards"), id), {
     name: null,
     coins: 0,
     tickets: 0,
@@ -261,7 +286,7 @@ export async function registerCard(id: string, name: string, section?: string): 
   if (cleanSection) {
     payload.section = cleanSection;
   }
-  await updateDoc(doc(db, "cards", id), payload);
+  await updateDoc(doc(db, colName("cards"), id), payload);
   if (cleanSection) {
     await addSectionToList(cleanSection);
   }
@@ -272,7 +297,7 @@ export async function registerCard(id: string, name: string, section?: string): 
  */
 export async function updateCardSection(id: string, section: string): Promise<void> {
   const cleanSection = section.trim();
-  await updateDoc(doc(db, "cards", id), { section: cleanSection });
+  await updateDoc(doc(db, colName("cards"), id), { section: cleanSection });
   if (cleanSection) {
     await addSectionToList(cleanSection);
   }
@@ -284,7 +309,7 @@ export async function updateCardSection(id: string, section: string): Promise<vo
 export async function addSectionToList(section: string): Promise<void> {
   const clean = section.trim();
   if (!clean) return;
-  await setDoc(doc(db, "system", "sections"), { list: arrayUnion(clean) }, { merge: true });
+  await setDoc(doc(db, colName("system"), "sections"), { list: arrayUnion(clean) }, { merge: true });
 }
 
 /**
@@ -292,7 +317,7 @@ export async function addSectionToList(section: string): Promise<void> {
  */
 export function subscribeSections(onUpdate: (sections: string[]) => void): () => void {
   return onSnapshot(
-    doc(db, "system", "sections"),
+    doc(db, colName("system"), "sections"),
     (snap) => {
       if (!snap.exists()) {
         onUpdate([]);
@@ -325,7 +350,7 @@ export async function rechargeCard(
     throw new Error("Peso amount must be greater than 0.");
   }
   const coins = Math.round(pesoAmount * 50);
-  const cardRef = doc(db, "cards", id);
+  const cardRef = doc(db, colName("cards"), id);
   const { newBalance } = await runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found. Check the QR and scan again.");
@@ -348,7 +373,7 @@ export async function rechargeCard(
   // Update real-time system analytics
   try {
     await setDoc(
-      doc(db, "system", "analytics"),
+      doc(db, colName("system"), "analytics"),
       {
         totalRechargedPesos: increment(pesoAmount),
         totalRechargedCoins: increment(coins),
@@ -452,7 +477,7 @@ export async function chargePlay(
     }
   }
 
-  await updateDoc(doc(db, "cards", id), updatePayload);
+  await updateDoc(doc(db, colName("cards"), id), updatePayload);
 
   // Update real-time system analytics
   try {
@@ -466,7 +491,7 @@ export async function chargePlay(
     if (bonusTicketsTotal > 0) {
       analyticsUpdate.totalTicketsAwarded = increment(bonusTicketsTotal);
     }
-    await updateDoc(doc(db, "system", "analytics"), analyticsUpdate);
+    await updateDoc(doc(db, colName("system"), "analytics"), analyticsUpdate);
   } catch (err) {
     console.warn("Analytics charge log error:", err);
   }
@@ -502,14 +527,14 @@ export async function adjustTickets(
   });
   const recentLogs = appendLog(card.recentLogs, log);
 
-  await updateDoc(doc(db, "cards", id), { tickets: newBalance, recentLogs });
+  await updateDoc(doc(db, colName("cards"), id), { tickets: newBalance, recentLogs });
 
   // Update real-time system analytics for ticket changes
   if (delta > 0) {
     try {
       const gameKey = (label || "General").replace(/[.#$/[\]]/g, "_").split(":")[0].trim();
       await updateDoc(
-        doc(db, "system", "analytics"),
+        doc(db, colName("system"), "analytics"),
         {
           totalTicketsAwarded: increment(delta),
           [`games.${gameKey}.ticketsAwarded`]: increment(delta),
@@ -521,7 +546,7 @@ export async function adjustTickets(
   } else if (delta < 0) {
     try {
       await setDoc(
-        doc(db, "system", "analytics"),
+        doc(db, colName("system"), "analytics"),
         { totalTicketsRedeemed: increment(Math.abs(delta)) },
         { merge: true }
       );
@@ -554,7 +579,7 @@ export async function adjustCoins(
   });
   const recentLogs = appendLog(card.recentLogs, log);
 
-  await updateDoc(doc(db, "cards", id), { coins: newBalance, recentLogs });
+  await updateDoc(doc(db, colName("cards"), id), { coins: newBalance, recentLogs });
 
   return { newBalance };
 }
@@ -568,7 +593,7 @@ export function subscribeLeaderboard(
   onUpdate: (cards: ArcadeCard[]) => void,
   maxResults = 100
 ): () => void {
-  const q = query(collection(db, "cards"));
+  const q = query(collection(db, colName("cards")));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -597,7 +622,7 @@ export function subscribeLeaderboard(
 export function subscribeInventory(
   onUpdate: (inventory: Record<string, number>) => void
 ): () => void {
-  const invRef = doc(db, "system", "inventory");
+  const invRef = doc(db, colName("system"), "inventory");
   return onSnapshot(
     invRef,
     async (snap) => {
@@ -640,8 +665,8 @@ export async function redeemPrizeAtomic(
   if (!Number.isFinite(cost) || cost <= 0) {
     throw new Error("Ticket cost must be greater than 0.");
   }
-  const cardRef = doc(db, "cards", cardId);
-  const invRef = doc(db, "system", "inventory");
+  const cardRef = doc(db, colName("cards"), cardId);
+  const invRef = doc(db, colName("system"), "inventory");
 
   const { newBalance, newStock } = await runTransaction(db, async (tx) => {
     const cardSnap = await tx.get(cardRef);
@@ -679,7 +704,7 @@ export async function redeemPrizeAtomic(
 
   try {
     await setDoc(
-      doc(db, "system", "analytics"),
+      doc(db, colName("system"), "analytics"),
       { totalTicketsRedeemed: increment(cost) },
       { merge: true }
     );
@@ -694,7 +719,7 @@ export async function redeemPrizeAtomic(
  * Decrement prize stock count by delta (default 1). Clamped to 0.
  */
 export async function decrementStock(prizeId: string, delta = 1): Promise<number> {
-  const invRef = doc(db, "system", "inventory");
+  const invRef = doc(db, colName("system"), "inventory");
   const snap = await getDoc(invRef);
   let currentStock = 0;
   let fullData: Record<string, number> = {};
@@ -719,7 +744,7 @@ export async function decrementStock(prizeId: string, delta = 1): Promise<number
  * Set exact prize stock count. Clamped to minimum 0.
  */
 export async function setPrizeStock(prizeId: string, newStock: number): Promise<number> {
-  const invRef = doc(db, "system", "inventory");
+  const invRef = doc(db, colName("system"), "inventory");
   const snap = await getDoc(invRef);
   let fullData: Record<string, number> = {};
 
@@ -741,7 +766,7 @@ export async function setPrizeStock(prizeId: string, newStock: number): Promise<
  * Restock a prize by adding amount.
  */
 export async function restockPrize(prizeId: string, amount: number): Promise<number> {
-  const invRef = doc(db, "system", "inventory");
+  const invRef = doc(db, colName("system"), "inventory");
   const snap = await getDoc(invRef);
   let fullData: Record<string, number> = {};
 
@@ -767,7 +792,7 @@ export function subscribeAnalytics(
   onUpdate: (analytics: Partial<ArcadeAnalytics>) => void
 ): () => void {
   return onSnapshot(
-    doc(db, "system", "analytics"),
+    doc(db, colName("system"), "analytics"),
     (snap) => {
       if (snap.exists()) {
         onUpdate(snap.data() as Partial<ArcadeAnalytics>);
@@ -789,7 +814,7 @@ export function subscribeCardCounts(
   onUpdate: (counts: { total: number; registered: number }) => void
 ): () => void {
   return onSnapshot(
-    collection(db, "cards"),
+    collection(db, colName("cards")),
     (snapshot) => {
       let registered = 0;
       snapshot.forEach((doc) => {
@@ -807,12 +832,12 @@ export function subscribeCardCounts(
 
 /** Freeze a card (prevent use at booth/prizes/player). */
 export async function freezeCard(id: string): Promise<void> {
-  await updateDoc(doc(db, "cards", id), { frozen: true });
+  await updateDoc(doc(db, colName("cards"), id), { frozen: true });
 }
 
 /** Unfreeze a previously frozen card. */
 export async function unfreezeCard(id: string): Promise<void> {
-  await updateDoc(doc(db, "cards", id), { frozen: false });
+  await updateDoc(doc(db, colName("cards"), id), { frozen: false });
 }
 
 /**
@@ -823,7 +848,7 @@ export function subscribeAllCards(
   onUpdate: (cards: ArcadeCard[]) => void
 ): () => void {
   return onSnapshot(
-    collection(db, "cards"),
+    collection(db, colName("cards")),
     (snapshot) => {
       const cards: ArcadeCard[] = [];
       snapshot.forEach((snap) => {
@@ -881,7 +906,7 @@ export interface CreatePromoInput {
 /** Real-time subscription to all dynamic promo codes in Firestore. */
 export function subscribePromos(onUpdate: (promos: PromoCode[]) => void): () => void {
   return onSnapshot(
-    collection(db, "promos"),
+    collection(db, colName("promos")),
     (snapshot) => {
       const list: PromoCode[] = [];
       snapshot.forEach((snap) => {
@@ -946,7 +971,7 @@ export async function createPromoCode(input: CreatePromoInput): Promise<void> {
       ? Math.floor(input.maxUses)
       : null;
 
-  const promoRef = doc(db, "promos", normalized);
+  const promoRef = doc(db, colName("promos"), normalized);
   const existing = await getDoc(promoRef);
   if (existing.exists()) {
     throw new Error(`Promo code "${normalized}" already exists.`);
@@ -984,12 +1009,12 @@ export async function createPromoCode(input: CreatePromoInput): Promise<void> {
 
 /** Toggle a promo code active/paused. */
 export async function togglePromoActive(code: string, active: boolean): Promise<void> {
-  await updateDoc(doc(db, "promos", code), { active });
+  await updateDoc(doc(db, colName("promos"), code), { active });
 }
 
 /** Delete a promo code permanently. */
 export async function deletePromoCode(code: string): Promise<void> {
-  await deleteDoc(doc(db, "promos", code));
+  await deleteDoc(doc(db, colName("promos"), code));
 }
 
 /**
@@ -1021,8 +1046,8 @@ export async function redeemPromoCode(
   const normalized = rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   if (!normalized) throw new Error("Enter a promo code first.");
 
-  const promoRef = doc(db, "promos", normalized);
-  const cardRef = doc(db, "cards", cardId);
+  const promoRef = doc(db, colName("promos"), normalized);
+  const cardRef = doc(db, colName("cards"), cardId);
 
   const result = await runTransaction(db, async (tx) => {
     const promoSnap = await tx.get(promoRef);
@@ -1164,7 +1189,7 @@ export async function redeemPromoCode(
       const analyticsPatch: Record<string, unknown> = {};
       if (result.addedCoins > 0) analyticsPatch.totalRechargedCoins = increment(result.addedCoins);
       if (result.addedTickets > 0) analyticsPatch.totalTicketsAwarded = increment(result.addedTickets);
-      await setDoc(doc(db, "system", "analytics"), analyticsPatch, { merge: true });
+      await setDoc(doc(db, colName("system"), "analytics"), analyticsPatch, { merge: true });
     } catch (err) {
       console.warn("Analytics promo log error:", err);
     }
@@ -1194,7 +1219,7 @@ export interface BulkDropRecord {
 /** Real-time subscription to recent Bulk Drops history. */
 export function subscribeBulkDrops(onUpdate: (drops: BulkDropRecord[]) => void): () => void {
   return onSnapshot(
-    collection(db, "drops"),
+    collection(db, colName("drops")),
     (snapshot) => {
       const list: BulkDropRecord[] = [];
       snapshot.forEach((snap) => {
@@ -1272,7 +1297,7 @@ export async function executeBulkDrop(
           label: `Drop: ${dropLabel}`,
           timestamp: nowIso,
         });
-        batch.update(doc(db, "cards", card.id), {
+        batch.update(doc(db, colName("cards"), card.id), {
           [rewardType]: newBalance,
           recentLogs: appendLog(card.recentLogs, log),
         });
@@ -1296,7 +1321,7 @@ export async function executeBulkDrop(
           label: `Drop: ${voucher.label}`,
           timestamp: nowIso,
         });
-        batch.update(doc(db, "cards", card.id), {
+        batch.update(doc(db, colName("cards"), card.id), {
           vouchers: [...(card.vouchers ?? []), voucher],
           recentLogs: appendLog(card.recentLogs, log),
         });
@@ -1320,13 +1345,13 @@ export async function executeBulkDrop(
     dropDoc.gameId = options.gameId;
     if (options.gameName) dropDoc.gameName = options.gameName;
   }
-  await setDoc(doc(db, "drops", dropId), dropDoc);
+  await setDoc(doc(db, colName("drops"), dropId), dropDoc);
 
   if (isCurrency) {
     try {
       const totalAmount = amount * recipients.length;
       await setDoc(
-        doc(db, "system", "analytics"),
+        doc(db, colName("system"), "analytics"),
         rewardType === "coins"
           ? { totalRechargedCoins: increment(totalAmount) }
           : { totalTicketsAwarded: increment(totalAmount) },
@@ -1349,7 +1374,7 @@ export async function grantCardReward(
   spec: RewardSpec,
   source: string
 ): Promise<{ voucher?: CardVoucher; newCoins?: number; newTickets?: number }> {
-  const cardRef = doc(db, "cards", cardId);
+  const cardRef = doc(db, colName("cards"), cardId);
   const res = await runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found.");
@@ -1402,7 +1427,7 @@ export async function grantCardReward(
   if (spec.type === "coins" || spec.type === "tickets") {
     try {
       await setDoc(
-        doc(db, "system", "analytics"),
+        doc(db, colName("system"), "analytics"),
         spec.type === "coins"
           ? { totalRechargedCoins: increment(Math.round(spec.amount)) }
           : { totalTicketsAwarded: increment(Math.round(spec.amount)) },
@@ -1424,7 +1449,7 @@ export async function consumeCardVoucher(
   voucherId: string,
   usedLabel?: string
 ): Promise<CardVoucher[]> {
-  const cardRef = doc(db, "cards", cardId);
+  const cardRef = doc(db, colName("cards"), cardId);
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found.");
@@ -1480,7 +1505,7 @@ export function subscribeBoothStatuses(
   onUpdate: (statuses: Record<string, BoothStatus>) => void
 ): () => void {
   return onSnapshot(
-    doc(db, "system", "boothStatus"),
+    doc(db, colName("system"), "boothStatus"),
     (snap) => {
       onUpdate(snap.exists() ? (snap.data() as Record<string, BoothStatus>) : {});
     },
@@ -1492,12 +1517,12 @@ export function subscribeBoothStatuses(
 }
 
 export async function setBoothStatus(gameId: string, status: BoothStatus): Promise<void> {
-  await setDoc(doc(db, "system", "boothStatus"), { [gameId]: status }, { merge: true });
+  await setDoc(doc(db, colName("system"), "boothStatus"), { [gameId]: status }, { merge: true });
 }
 
 export function subscribeEventBanner(onUpdate: (banner: EventBanner | null) => void): () => void {
   return onSnapshot(
-    doc(db, "system", "eventBanner"),
+    doc(db, colName("system"), "eventBanner"),
     (snap) => {
       if (snap.exists()) {
         onUpdate(snap.data() as EventBanner);
@@ -1514,7 +1539,7 @@ export function subscribeEventBanner(onUpdate: (banner: EventBanner | null) => v
 
 export async function setEventBanner(banner: EventBanner): Promise<void> {
   await setDoc(
-    doc(db, "system", "eventBanner"),
+    doc(db, colName("system"), "eventBanner"),
     {
       ...banner,
       updatedAt: serverTimestamp(),
@@ -1534,7 +1559,7 @@ export interface LuckyDrawState {
 
 export function subscribeLuckyDraw(onUpdate: (draw: LuckyDrawState | null) => void): () => void {
   return onSnapshot(
-    doc(db, "system", "luckyDraw"),
+    doc(db, colName("system"), "luckyDraw"),
     (snap) => {
       if (snap.exists()) {
         onUpdate(snap.data() as LuckyDrawState);
@@ -1562,12 +1587,12 @@ export async function triggerLuckyDraw(
     ...(filterLabel.trim() ? { filterLabel: filterLabel.trim() } : {}),
     drawnAtIso: new Date().toISOString(),
   };
-  await setDoc(doc(db, "system", "luckyDraw"), payload);
+  await setDoc(doc(db, colName("system"), "luckyDraw"), payload);
   return payload;
 }
 
 export async function clearLuckyDraw(): Promise<void> {
-  await setDoc(doc(db, "system", "luckyDraw"), {
+  await setDoc(doc(db, colName("system"), "luckyDraw"), {
     active: false,
     winnerId: "",
     winnerName: "",
@@ -1632,7 +1657,7 @@ export function subscribeBoothQueues(
   onUpdate: (queues: Record<string, BoothQueue>) => void
 ): () => void {
   return onSnapshot(
-    doc(db, "system", "boothQueue"),
+    doc(db, colName("system"), "boothQueue"),
     (snap) => {
       onUpdate(snap.exists() ? (snap.data() as Record<string, BoothQueue>) : {});
     },
@@ -1644,7 +1669,7 @@ export function subscribeBoothQueues(
 }
 
 export async function setBoothQueue(gameId: string, queue: BoothQueue): Promise<void> {
-  await setDoc(doc(db, "system", "boothQueue"), { [gameId]: queue }, { merge: true });
+  await setDoc(doc(db, colName("system"), "boothQueue"), { [gameId]: queue }, { merge: true });
 }
 
 // ─── v2.0: Live Ticket Auction ───────────────────────────────────
@@ -1668,7 +1693,7 @@ export function subscribeLiveAuction(
   onUpdate: (auction: LiveAuctionState | null) => void
 ): () => void {
   return onSnapshot(
-    doc(db, "system", "auction"),
+    doc(db, colName("system"), "auction"),
     (snap) => {
       onUpdate(snap.exists() ? (snap.data() as LiveAuctionState) : null);
     },
@@ -1701,7 +1726,7 @@ export async function startLiveAuction(opts: {
     settled: false,
     bidCount: 0,
   };
-  await setDoc(doc(db, "system", "auction"), payload);
+  await setDoc(doc(db, colName("system"), "auction"), payload);
 }
 
 export async function placeAuctionBid(
@@ -1713,8 +1738,8 @@ export async function placeAuctionBid(
     throw new Error("Bid must be greater than 0.");
   }
 
-  const cardRef = doc(db, "cards", cardId);
-  const auctionRef = doc(db, "system", "auction");
+  const cardRef = doc(db, colName("cards"), cardId);
+  const auctionRef = doc(db, colName("system"), "auction");
 
   return runTransaction(db, async (tx) => {
     const [cardSnap, auctionSnap] = await Promise.all([tx.get(cardRef), tx.get(auctionRef)]);
@@ -1753,8 +1778,8 @@ export async function placeAuctionBid(
 }
 
 export async function settleLiveAuction(): Promise<{ winnerName: string; amount: number }> {
-  const auctionRef = doc(db, "system", "auction");
-  const invRef = doc(db, "system", "inventory");
+  const auctionRef = doc(db, colName("system"), "auction");
+  const invRef = doc(db, colName("system"), "inventory");
 
   return runTransaction(db, async (tx) => {
     const auctionSnap = await tx.get(auctionRef);
@@ -1766,7 +1791,7 @@ export async function settleLiveAuction(): Promise<{ winnerName: string; amount:
       return { winnerName: "No bids", amount: 0 };
     }
 
-    const cardRef = doc(db, "cards", auction.highestBidderId);
+    const cardRef = doc(db, colName("cards"), auction.highestBidderId);
     const cardSnap = await tx.get(cardRef);
     if (!cardSnap.exists()) throw new Error("Winning player card not found.");
     const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
@@ -1805,7 +1830,7 @@ export async function settleLiveAuction(): Promise<{ winnerName: string; amount:
 
     try {
       await setDoc(
-        doc(db, "system", "analytics"),
+        doc(db, colName("system"), "analytics"),
         { totalTicketsRedeemed: increment(auction.currentBid) },
         { merge: true }
       );
@@ -1819,7 +1844,7 @@ export async function settleLiveAuction(): Promise<{ winnerName: string; amount:
 
 export async function cancelLiveAuction(): Promise<void> {
   await setDoc(
-    doc(db, "system", "auction"),
+    doc(db, colName("system"), "auction"),
     { active: false, settled: true },
     { merge: true }
   );
@@ -1845,7 +1870,7 @@ export function subscribeMysteryConfig(
   onUpdate: (cfg: MysteryCrateConfig) => void
 ): () => void {
   return onSnapshot(
-    doc(db, "system", "mysteryCrate"),
+    doc(db, colName("system"), "mysteryCrate"),
     (snap) => {
       if (snap.exists()) {
         const d = snap.data() as Partial<MysteryCrateConfig>;
@@ -1866,7 +1891,7 @@ export function subscribeMysteryConfig(
 }
 
 export async function saveMysteryConfig(cfg: MysteryCrateConfig): Promise<void> {
-  await setDoc(doc(db, "system", "mysteryCrate"), {
+  await setDoc(doc(db, colName("system"), "mysteryCrate"), {
     costTickets: Math.max(10, Math.round(cfg.costTickets)),
     mode: cfg.mode,
     selectedPrizeIds: cfg.selectedPrizeIds,
@@ -1883,8 +1908,8 @@ export async function openMysteryCrate(
     throw new Error("Mystery pool is empty. Select at least one prize or reward.");
   }
   const picked = pool[Math.floor(Math.random() * pool.length)];
-  const cardRef = doc(db, "cards", cardId);
-  const invRef = doc(db, "system", "inventory");
+  const cardRef = doc(db, colName("cards"), cardId);
+  const invRef = doc(db, colName("system"), "inventory");
 
   const effectiveCost = freeVoucherId ? 0 : costTickets;
 
@@ -1974,7 +1999,7 @@ export async function openMysteryCrate(
   if (effectiveCost > 0) {
     try {
       await setDoc(
-        doc(db, "system", "analytics"),
+        doc(db, colName("system"), "analytics"),
         { totalTicketsRedeemed: increment(effectiveCost) },
         { merge: true }
       );
@@ -2146,7 +2171,7 @@ export async function claimPlayerQuest(
   cardId: string,
   questId: string
 ): Promise<{ rewardCoins: number; rewardTickets: number; title: string }> {
-  const cardRef = doc(db, "cards", cardId);
+  const cardRef = doc(db, colName("cards"), cardId);
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found.");
@@ -2217,7 +2242,7 @@ export function subscribeFlashBounty(
   onUpdate: (bounty: FlashBounty | null) => void
 ): () => void {
   return onSnapshot(
-    doc(db, "system", "flashBounty"),
+    doc(db, colName("system"), "flashBounty"),
     (snap) => {
       onUpdate(snap.exists() ? (snap.data() as FlashBounty) : null);
     },
@@ -2254,11 +2279,11 @@ export async function startFlashBounty(opts: {
   if (opts.bonusVoucher && opts.bonusVoucher.type !== "coins" && opts.bonusVoucher.type !== "tickets") {
     payload.bonusVoucher = opts.bonusVoucher;
   }
-  await setDoc(doc(db, "system", "flashBounty"), payload);
+  await setDoc(doc(db, colName("system"), "flashBounty"), payload);
 }
 
 export async function clearFlashBounty(): Promise<void> {
-  await setDoc(doc(db, "system", "flashBounty"), {
+  await setDoc(doc(db, colName("system"), "flashBounty"), {
     active: false,
     gameId: "",
     gameName: "",
@@ -2280,8 +2305,8 @@ export async function tryClaimFlashBounty(
   bonusVoucherLabel?: string;
   gameName: string;
 } | null> {
-  const bountyRef = doc(db, "system", "flashBounty");
-  const cardRef = doc(db, "cards", cardId);
+  const bountyRef = doc(db, colName("system"), "flashBounty");
+  const cardRef = doc(db, colName("cards"), cardId);
 
   return runTransaction(db, async (tx) => {
     const [bSnap, cSnap] = await Promise.all([tx.get(bountyRef), tx.get(cardRef)]);
@@ -2362,4 +2387,121 @@ export async function tryClaimFlashBounty(
       gameName: bounty.gameName,
     };
   });
+}
+
+// ─── Test Mode Mock Data Seeder ───────────────────────────────────
+
+export async function seedTestMockData(): Promise<number> {
+  if (!isTestMode()) {
+    throw new Error("Mock data can only be seeded while Test Mode is active.");
+  }
+  const samples = [
+    { id: "TEST-01", name: "Mock Alice", section: "10-Euler", coins: 400, tickets: 620 },
+    { id: "TEST-02", name: "Mock Bob", section: "10-Gauss", coins: 250, tickets: 310 },
+    { id: "TEST-03", name: "Mock Charlie", section: "10-Pascal", coins: 520, tickets: 950 },
+    { id: "TEST-04", name: "Mock Dana", section: "10-Euler", coins: 180, tickets: 140 },
+    { id: "TEST-05", name: "Mock Eli", section: "10-Gauss", coins: 300, tickets: 480 },
+  ];
+  const nowIso = new Date().toISOString();
+  const batch = writeBatch(db);
+  for (const s of samples) {
+    batch.set(
+      doc(db, colName("cards"), s.id),
+      {
+        id: s.id,
+        name: s.name,
+        section: s.section,
+        coins: s.coins,
+        tickets: s.tickets,
+        vouchers: [],
+        recentLogs: [
+          makeLog({
+            type: "recharge",
+            currency: "coins",
+            delta: s.coins,
+            balanceAfter: s.coins,
+            label: "Mock starter coins",
+            timestamp: nowIso,
+          }),
+        ],
+        createdAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }
+  await batch.commit();
+  return samples.length;
+}
+
+// ─── Dynamic Game & Prize Catalog Overrides ───────────────────────
+
+export interface GameOverride {
+  name?: string;
+  cost?: number;
+  description?: string;
+  mathConcept?: string;
+  oncePerCard?: boolean;
+  rewards?: {
+    grand?: number;
+    minor?: number;
+    loss?: number;
+  };
+}
+
+export interface RewardOverride {
+  name?: string;
+  cost?: number;
+  icon?: string;
+  category?: string;
+  description?: string;
+}
+
+export interface CatalogOverrides {
+  games?: Record<string, GameOverride>;
+  rewards?: Record<string, RewardOverride>;
+}
+
+export function subscribeCatalogOverrides(
+  onUpdate: (overrides: CatalogOverrides) => void
+): () => void {
+  return onSnapshot(
+    doc(db, colName("system"), "catalog"),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate((snap.data() as CatalogOverrides) ?? {});
+      } else {
+        onUpdate({});
+      }
+    },
+    (err) => {
+      console.warn("Catalog overrides subscription error:", err);
+      onUpdate({});
+    }
+  );
+}
+
+export async function saveGameOverride(
+  gameId: string,
+  override: GameOverride
+): Promise<void> {
+  await setDoc(
+    doc(db, colName("system"), "catalog"),
+    { games: { [gameId]: override } },
+    { merge: true }
+  );
+}
+
+export async function saveRewardOverride(
+  rewardId: string,
+  override: RewardOverride
+): Promise<void> {
+  await setDoc(
+    doc(db, colName("system"), "catalog"),
+    { rewards: { [rewardId]: override } },
+    { merge: true }
+  );
+}
+
+export async function resetCatalogOverrides(): Promise<void> {
+  await setDoc(doc(db, colName("system"), "catalog"), { games: {}, rewards: {} });
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import gamesData from "@/data/games.json";
+import { useCatalog } from "@/lib/useCatalog";
 import { subscribeBoothStatuses, BoothStatus, subscribeBoothQueues, BoothQueue } from "@/lib/cards";
 
 const STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
@@ -17,6 +17,7 @@ const QUEUE_META: Record<BoothQueue, { label: string; color: string; bg: string;
 };
 
 export default function GameCatalogClient() {
+  const { games: gamesData } = useCatalog();
   const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
   const [boothQueues, setBoothQueues] = useState<Record<string, BoothQueue>>({});
 

@@ -49,9 +49,11 @@ import gamesData from "@/data/games.json";
 import rewardsData from "@/data/rewards.json";
 import BoothTelemetryHUD from "@/components/BoothTelemetryHUD";
 import { RewardSelector } from "@/components/RewardSelector";
+import CatalogEditor from "@/components/CatalogEditor";
+import { useCatalog } from "@/lib/useCatalog";
 
 type SortOption = "name" | "coins" | "tickets" | "status" | "recent";
-type AdminTab = "cards" | "analytics" | "promos" | "drops" | "events" | "export";
+type AdminTab = "cards" | "analytics" | "promos" | "drops" | "events" | "catalog" | "export";
 
 const ADMIN_TABS: { id: AdminTab; label: string; bg: string; color: string; border: string }[] = [
   { id: "cards", label: "Cards & Players", bg: "rgba(157, 0, 255, 0.16)", color: "#d59eff", border: "rgba(157, 0, 255, 0.45)" },
@@ -59,6 +61,7 @@ const ADMIN_TABS: { id: AdminTab; label: string; bg: string; color: string; bord
   { id: "promos", label: "Promo Codes", bg: "rgba(57, 255, 20, 0.14)", color: "var(--ok)", border: "rgba(57, 255, 20, 0.45)" },
   { id: "drops", label: "Bulk Drops", bg: "rgba(255, 184, 0, 0.16)", color: "var(--coin)", border: "rgba(255, 184, 0, 0.45)" },
   { id: "events", label: "Events & Live", bg: "rgba(0, 240, 255, 0.16)", color: "var(--primary)", border: "rgba(0, 240, 255, 0.45)" },
+  { id: "catalog", label: "Games & Prizes", bg: "rgba(245, 158, 11, 0.16)", color: "var(--coin)", border: "rgba(245, 158, 11, 0.45)" },
   { id: "export", label: "CSV Export", bg: "rgba(255, 0, 127, 0.14)", color: "var(--secondary)", border: "rgba(255, 0, 127, 0.45)" },
 ];
 
@@ -1095,13 +1098,13 @@ export default function AdminPage() {
                             )}
                           </td>
                           <td className="py-2.5 pr-4 max-w-[180px] truncate" style={{ color: "var(--muted)" }} title={p.label}>{p.label}</td>
-                          <td className="py-2.5 pr-4 font-mono font-bold" style={{ color: (p.rewardType ?? p.currency) === "coins" ? "var(--coin)" : (p.rewardType ?? p.currency) === "tickets" ? "var(--secondary)" : "var(--primary)" }}>
+                          <td className="py-2.5 pr-4 font-mono font-bold max-w-[220px] truncate" title={formatRewardSummary(p)} style={{ color: (p.rewardType ?? p.currency) === "coins" ? "var(--coin)" : (p.rewardType ?? p.currency) === "tickets" ? "var(--secondary)" : "var(--primary)" }}>
                             {formatRewardSummary(p)}
                           </td>
-                          <td className="py-2.5 pr-4 font-mono">
+                          <td className="py-2.5 pr-4 font-mono whitespace-nowrap">
                             {p.uses} / {p.maxUses ?? "∞"}
                           </td>
-                          <td className="py-2.5 pr-4">
+                          <td className="py-2.5 pr-4 whitespace-nowrap">
                             <span
                               className="label-caps px-2 py-0.5 rounded"
                               style={{
@@ -1112,38 +1115,40 @@ export default function AdminPage() {
                               {p.active ? "Active" : "Paused"}
                             </span>
                           </td>
-                          <td className="py-2.5 text-right space-x-2">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  await togglePromoActive(p.code, !p.active);
-                                  showToast(`Promo ${p.code} ${!p.active ? "resumed" : "paused"}.`, true);
-                                } catch (e: unknown) {
-                                  showToast(e instanceof Error ? e.message : "Failed to update promo", false);
-                                }
-                              }}
-                              className="btn btn-secondary text-xs px-2.5"
-                              style={{ minHeight: "30px" }}
-                            >
-                              {p.active ? "Pause" : "Resume"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (!window.confirm(`Delete promo code "${p.code}" permanently?`)) return;
-                                try {
-                                  await deletePromoCode(p.code);
-                                  showToast(`Deleted promo ${p.code}.`, true);
-                                } catch (e: unknown) {
-                                  showToast(e instanceof Error ? e.message : "Failed to delete promo", false);
-                                }
-                              }}
-                              className="btn btn-danger text-xs px-2.5"
-                              style={{ minHeight: "30px" }}
-                            >
-                              Delete
-                            </button>
+                          <td className="py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2 flex-nowrap">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await togglePromoActive(p.code, !p.active);
+                                    showToast(`Promo ${p.code} ${!p.active ? "resumed" : "paused"}.`, true);
+                                  } catch (e: unknown) {
+                                    showToast(e instanceof Error ? e.message : "Failed to update promo", false);
+                                  }
+                                }}
+                                className="btn btn-secondary text-xs px-2.5"
+                                style={{ minHeight: "30px" }}
+                              >
+                                {p.active ? "Pause" : "Resume"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!window.confirm(`Delete promo code "${p.code}" permanently?`)) return;
+                                  try {
+                                    await deletePromoCode(p.code);
+                                    showToast(`Deleted promo ${p.code}.`, true);
+                                  } catch (e: unknown) {
+                                    showToast(e instanceof Error ? e.message : "Failed to delete promo", false);
+                                  }
+                                }}
+                                className="btn btn-danger text-xs px-2.5"
+                                style={{ minHeight: "30px" }}
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -2139,6 +2144,8 @@ export default function AdminPage() {
             </section>
           </div>
         )}
+
+        {activeTab === "catalog" && <CatalogEditor onToast={showToast} />}
 
         {activeTab === "export" && (
           <div className="flex flex-col gap-6 animate-panel-in">

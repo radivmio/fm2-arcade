@@ -25,7 +25,7 @@ import {
 } from "@/lib/cards";
 import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
-import prizesData from "@/data/rewards.json";
+import { useCatalog } from "@/lib/useCatalog";
 import {
   hapticSuccess,
   hapticError,
@@ -59,8 +59,6 @@ interface RedemptionReceipt {
   detail?: string;
 }
 
-const prizes: PrizeItem[] = prizesData;
-
 const PRIZE_STEPS: { key: PrizeStep; label: string }[] = [
   { key: "scan", label: "Scan Pass" },
   { key: "browse", label: "Showcase" },
@@ -68,6 +66,7 @@ const PRIZE_STEPS: { key: PrizeStep; label: string }[] = [
 ];
 
 export default function PrizesPage() {
+  const { rewards: prizes } = useCatalog();
   const [step, setStep] = useState<PrizeStep>("scan");
   const [activeTab, setActiveTab] = useState<PrizeTab>("prizes");
   const [lastReceipt, setLastReceipt] = useState<RedemptionReceipt | null>(null);
