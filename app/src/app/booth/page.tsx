@@ -62,11 +62,11 @@ interface GroupPlayer {
 }
 
 const BOOTH_STEPS: { key: PlayStep; label: string }[] = [
-  { key: "game-select", label: "Game" },
-  { key: "scan", label: "Scan" },
-  { key: "bet", label: "Bet" },
-  { key: "outcome", label: "Outcome" },
-  { key: "done", label: "Done" },
+  { key: "game-select", label: "Cabinet" },
+  { key: "scan", label: "Player" },
+  { key: "bet", label: "Coin In" },
+  { key: "outcome", label: "Score" },
+  { key: "done", label: "Result" },
 ];
 
 export default function BoothPage() {
@@ -85,14 +85,12 @@ export default function BoothPage() {
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isCustomBet, setIsCustomBet] = useState(false);
 
-  // Step state: game-select -> scan -> bet -> outcome -> done
   const [playStep, setPlayStep] = useState<PlayStep>("game-select");
   const [chargedBet, setChargedBet] = useState<number | null>(null);
   const [outcomeResult, setOutcomeResult] = useState<{ tickets: number; label: string } | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // Outcome / Rewards states
   const [outcomeMode, setOutcomeMode] = useState<OutcomeMode>("tiers");
   const [selectedMultiplier, setSelectedMultiplier] = useState<number | null>(2);
   const [isCustomMultiplier, setIsCustomMultiplier] = useState(false);
@@ -121,7 +119,6 @@ export default function BoothPage() {
     undone?: boolean;
   }[]>([]);
 
-  // Group Mode States
   const [playMode, setPlayMode] = useState<PlayMode>("solo");
   const [groupPlayers, setGroupPlayers] = useState<GroupPlayer[]>([]);
   const [groupChargedCost, setGroupChargedCost] = useState<number | null>(null);
@@ -515,7 +512,6 @@ export default function BoothPage() {
     }
   }
 
-  // ── Group Mode Operations ──────────────────────────────────────────
   function handleRemoveGroupPlayer(id: string) {
     playTapSound();
     scannedGroupIdsRef.current.delete(id);
@@ -703,12 +699,17 @@ export default function BoothPage() {
 
   return (
     <HostLock screenTitle="Game Booth" screenKey="booth">
-      <>
+      <div
+        className="min-h-dvh flex flex-col relative"
+        style={{
+          backgroundImage: `radial-gradient(ellipse 80% 40% at 50% 0%, ${game.color}22, transparent 70%)`,
+        }}
+      >
         {toast && (
           <div
             className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
             style={{
-              background: toast.ok ? "rgba(57, 255, 20, 0.16)" : "rgba(255, 77, 109, 0.18)",
+              background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
               border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
               color: toast.ok ? "var(--ok)" : "var(--err)",
               maxWidth: "calc(100vw - 2rem)",
@@ -720,12 +721,12 @@ export default function BoothPage() {
           </div>
         )}
 
-        {/* Header */}
+        {/* Cabinet Header */}
         <header
-          className="sticky top-[45px] z-30 border-b"
+          className="sticky top-[45px] z-30 border-b backdrop-blur-md"
           style={{
-            background: "var(--bg)",
-            borderColor: "var(--border)",
+            background: "rgba(9, 10, 13, 0.88)",
+            borderColor: `${game.color}44`,
           }}
         >
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
@@ -737,9 +738,15 @@ export default function BoothPage() {
             >
               ← Hub
             </Link>
-            <span className="font-arcade text-sm sm:text-base text-white truncate">
-              Game <span style={{ color: "var(--primary)" }}>Booth</span>
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ background: game.color, boxShadow: `0 0 10px ${game.color}` }}
+              />
+              <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
+                ARCADE <span style={{ color: "var(--primary)" }}>CABINET</span>
+              </span>
+            </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
@@ -748,11 +755,11 @@ export default function BoothPage() {
                   setSoundOn(next);
                   setSoundEnabled(next);
                 }}
-                className="label-caps px-2.5 py-1.5 rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] hover:opacity-90 active:scale-[0.96] flex items-center gap-1.5 cursor-pointer"
+                className="label-caps px-2.5 py-1.5 rounded-lg transition-[transform,background-color,border-color,color,opacity] hover:opacity-90 active:scale-[0.96] flex items-center gap-1.5 cursor-pointer"
                 style={{
                   fontSize: "10px",
-                  background: soundOn ? "rgba(57, 255, 20, 0.12)" : "rgba(255, 255, 255, 0.04)",
-                  border: `1px solid ${soundOn ? "rgba(57, 255, 20, 0.4)" : "rgba(255, 255, 255, 0.1)"}`,
+                  background: soundOn ? "rgba(34, 197, 94, 0.14)" : "rgba(255, 255, 255, 0.04)",
+                  border: `1px solid ${soundOn ? "rgba(34, 197, 94, 0.4)" : "rgba(255, 255, 255, 0.1)"}`,
                   color: soundOn ? "var(--ok)" : "var(--muted)",
                 }}
                 title={soundOn ? "Mute arcade sound effects" : "Enable arcade sound effects"}
@@ -761,12 +768,12 @@ export default function BoothPage() {
                 <span className="hidden sm:inline">{soundOn ? "On" : "Muted"}</span>
               </button>
               <span
-                className="label-caps px-2.5 py-1.5 rounded hidden sm:inline-block"
+                className="label-caps px-2.5 py-1.5 rounded-lg hidden sm:inline-block"
                 style={{
                   fontSize: "10px",
                   background: "#0a0b10",
                   color: "var(--muted)",
-                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                  border: "1px solid rgba(255, 255, 255, 0.1)",
                 }}
               >
                 #{selectedGame + 1}/{games.length}
@@ -775,53 +782,76 @@ export default function BoothPage() {
           </div>
         </header>
 
-        <main className="min-h-dvh flex flex-col px-4 sm:px-6 md:px-8 py-5 max-w-4xl w-full mx-auto gap-5 animate-panel-in">
+        <main className="flex-1 flex flex-col px-4 sm:px-6 md:px-8 py-5 max-w-4xl w-full mx-auto gap-5 animate-panel-in">
           <LiveBannerStrip />
 
-          {/* Step Indicator Strip */}
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2 text-xs font-mono flex-wrap">
+          {/* Cabinet LED Sequence Rail */}
+          <div className="max-w-xl w-full mx-auto flex items-center justify-between gap-1.5 px-1">
             {BOOTH_STEPS.map((s, idx) => {
               const isComplete = idx < stepIndex;
               const isActive = idx === stepIndex;
               return (
-                <div key={s.key} className="flex items-center gap-1.5 sm:gap-2">
-                  <div
-                    className="px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-[background-color,border-color,color]"
-                    style={{
-                      background: isActive
-                        ? "rgba(0, 240, 255, 0.14)"
-                        : isComplete
-                        ? "rgba(57, 255, 20, 0.1)"
-                        : "rgba(255, 255, 255, 0.04)",
-                      border: `1px solid ${
-                        isActive
-                          ? "var(--primary)"
+                <div key={s.key} className="flex items-center flex-1 last:flex-none gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div
+                      className="w-6 h-6 sm:w-7 sm:h-7 rounded-md flex items-center justify-center font-mono text-[11px] font-bold transition-[background-color,border-color,color,box-shadow]"
+                      style={{
+                        background: isActive
+                          ? game.color
                           : isComplete
-                          ? "rgba(57, 255, 20, 0.35)"
-                          : "rgba(255, 255, 255, 0.08)"
-                      }`,
-                      color: isActive
-                        ? "var(--primary)"
-                        : isComplete
-                        ? "var(--ok)"
-                        : "var(--dim)",
-                    }}
-                  >
-                    <span className="font-bold">{isComplete ? "✓" : `${idx + 1}.`}</span>
-                    <span>{s.label}</span>
+                          ? "rgba(34, 197, 94, 0.18)"
+                          : "#111318",
+                        border: `1px solid ${
+                          isActive
+                            ? game.color
+                            : isComplete
+                            ? "var(--ok)"
+                            : "rgba(255,255,255,0.12)"
+                        }`,
+                        color: isActive ? "#090a0d" : isComplete ? "var(--ok)" : "var(--dim)",
+                        boxShadow: isActive ? `0 0 14px -2px ${game.color}` : "none",
+                      }}
+                    >
+                      {isComplete ? "✓" : idx + 1}
+                    </div>
+                    <span
+                      className="label-caps hidden sm:inline"
+                      style={{
+                        fontSize: "9px",
+                        color: isActive ? "#fff" : isComplete ? "var(--ok)" : "var(--dim)",
+                      }}
+                    >
+                      {s.label}
+                    </span>
                   </div>
                   {idx < BOOTH_STEPS.length - 1 && (
-                    <span style={{ color: "var(--dim)" }}>→</span>
+                    <div
+                      className="h-0.5 flex-1 rounded-full"
+                      style={{
+                        background: isComplete ? "var(--ok)" : "rgba(255, 255, 255, 0.08)",
+                      }}
+                    />
                   )}
                 </div>
               );
             })}
           </div>
 
-          {/* Top Summary Bar (Steps 1–4) */}
+          {/* Cabinet Marquee Bar (Steps 1–4) */}
           {playStep !== "game-select" && (
-            <section className="card-elevated overflow-hidden">
-              <div className="h-1 w-full" style={{ backgroundColor: game.color }} aria-hidden />
+            <section
+              className="rounded-2xl overflow-hidden shadow-xl"
+              style={{
+                background: "#0d0f15",
+                border: `2px solid ${game.color}55`,
+                boxShadow: `0 12px 30px -16px ${game.color}66`,
+              }}
+            >
+              <div
+                className="h-1.5 w-full"
+                style={{ background: `linear-gradient(90deg, ${game.color}, var(--primary), ${game.color})` }}
+                aria-hidden
+              />
               <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="font-arcade text-sm sm:text-base text-white truncate">
@@ -830,9 +860,9 @@ export default function BoothPage() {
                   <span
                     className="font-mono text-[11px] font-bold px-2 py-0.5 rounded shrink-0"
                     style={{
-                      background: "#0a0b10",
+                      background: "#090a0d",
                       color: "var(--coin)",
-                      border: "1px solid rgba(255, 184, 0, 0.35)",
+                      border: "1px solid rgba(245, 158, 11, 0.4)",
                     }}
                   >
                     {game.cost}c
@@ -848,10 +878,10 @@ export default function BoothPage() {
                       style={{
                         background: "rgba(255, 255, 255, 0.06)",
                         color: "var(--muted)",
-                        border: "1px solid rgba(255, 255, 255, 0.1)",
+                        border: "1px solid rgba(255, 255, 255, 0.12)",
                       }}
                     >
-                      Change
+                      Switch
                     </button>
                   )}
                   {boothLocked && (
@@ -864,10 +894,10 @@ export default function BoothPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   {playMode === "solo" && card && (
                     <span
-                      className="text-xs font-mono px-2.5 py-1 rounded flex items-center gap-1.5"
+                      className="text-xs font-mono px-2.5 py-1 rounded-lg flex items-center gap-1.5"
                       style={{
-                        background: "#0a0b10",
-                        border: "1px solid rgba(255, 255, 255, 0.1)",
+                        background: "#090a0d",
+                        border: "1px solid rgba(255, 255, 255, 0.12)",
                         color: "var(--text)",
                       }}
                     >
@@ -877,10 +907,10 @@ export default function BoothPage() {
                   )}
                   {playMode === "group" && groupPlayers.length > 0 && (
                     <span
-                      className="text-xs font-mono px-2.5 py-1 rounded"
+                      className="text-xs font-mono px-2.5 py-1 rounded-lg"
                       style={{
-                        background: "rgba(57, 255, 20, 0.12)",
-                        border: "1px solid rgba(57, 255, 20, 0.35)",
+                        background: "rgba(34, 197, 94, 0.12)",
+                        border: "1px solid rgba(34, 197, 94, 0.35)",
                         color: "var(--ok)",
                       }}
                     >
@@ -894,10 +924,10 @@ export default function BoothPage() {
                       playTapSound();
                       setControlsOpen((o) => !o);
                     }}
-                    className="text-xs font-mono px-2.5 py-1 rounded cursor-pointer active:scale-[0.96] flex items-center gap-1.5"
+                    className="text-xs font-mono px-2.5 py-1 rounded-lg cursor-pointer active:scale-[0.96] flex items-center gap-1.5"
                     style={{
-                      background: controlsOpen ? "rgba(0, 240, 255, 0.14)" : "#0a0b10",
-                      border: `1px solid ${controlsOpen ? "var(--primary)" : "rgba(255, 255, 255, 0.12)"}`,
+                      background: controlsOpen ? "rgba(56, 189, 248, 0.15)" : "#090a0d",
+                      border: `1px solid ${controlsOpen ? "var(--primary)" : "rgba(255, 255, 255, 0.14)"}`,
                       color: timerRunning ? "var(--ok)" : "var(--primary)",
                     }}
                   >
@@ -914,11 +944,10 @@ export default function BoothPage() {
                 </div>
               </div>
 
-              {/* Expandable Quick Booth Controls (Timer, Line Status, Queue) */}
               {controlsOpen && (
                 <div
                   className="px-4 py-3 border-t flex flex-col gap-3 animate-panel-in"
-                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#090a0d" }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -927,9 +956,9 @@ export default function BoothPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(57,255,20,0.16)", border: "rgba(57,255,20,0.45)" },
-                          { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin)", bg: "rgba(255,184,0,0.16)", border: "rgba(255,184,0,0.45)" },
-                          { id: "break" as BoothStatus, label: "⏸ Break", color: "var(--err)", bg: "rgba(255,60,80,0.16)", border: "rgba(255,60,80,0.45)" },
+                          { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(34,197,94,0.16)", border: "rgba(34,197,94,0.45)" },
+                          { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin)", bg: "rgba(245,158,11,0.16)", border: "rgba(245,158,11,0.45)" },
+                          { id: "break" as BoothStatus, label: "⏸ Break", color: "var(--err)", bg: "rgba(239,68,68,0.16)", border: "rgba(239,68,68,0.45)" },
                         ]
                       ).map((opt) => {
                         const active = currentStatus === opt.id;
@@ -940,7 +969,7 @@ export default function BoothPage() {
                             onClick={() => void setBoothStatus(game.id, opt.id)}
                             className="px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer active:scale-[0.96]"
                             style={{
-                              background: active ? opt.bg : "var(--bg)",
+                              background: active ? opt.bg : "var(--surface)",
                               color: active ? opt.color : "var(--dim)",
                               border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
                             }}
@@ -959,9 +988,9 @@ export default function BoothPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          { id: "empty" as BoothQueue, label: "✨ No Line", color: "var(--ok)", bg: "rgba(57,255,20,0.14)", border: "rgba(57,255,20,0.4)" },
-                          { id: "short" as BoothQueue, label: "👥 Short", color: "var(--coin)", bg: "rgba(255,184,0,0.14)", border: "rgba(255,184,0,0.4)" },
-                          { id: "long" as BoothQueue, label: "⏳ Long", color: "var(--err)", bg: "rgba(255,60,80,0.14)", border: "rgba(255,60,80,0.4)" },
+                          { id: "empty" as BoothQueue, label: "✨ No Line", color: "var(--ok)", bg: "rgba(34,197,94,0.14)", border: "rgba(34,197,94,0.4)" },
+                          { id: "short" as BoothQueue, label: "👥 Short", color: "var(--coin)", bg: "rgba(245,158,11,0.14)", border: "rgba(245,158,11,0.4)" },
+                          { id: "long" as BoothQueue, label: "⏳ Long", color: "var(--err)", bg: "rgba(239,68,68,0.14)", border: "rgba(239,68,68,0.4)" },
                         ]
                       ).map((opt) => {
                         const active = (boothQueues[game.id] ?? "empty") === opt.id;
@@ -972,7 +1001,7 @@ export default function BoothPage() {
                             onClick={() => void setBoothQueue(game.id, opt.id)}
                             className="px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer active:scale-[0.96]"
                             style={{
-                              background: active ? opt.bg : "var(--bg)",
+                              background: active ? opt.bg : "var(--surface)",
                               color: active ? opt.color : "var(--dim)",
                               border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
                             }}
@@ -1000,8 +1029,8 @@ export default function BoothPage() {
                           }}
                           className="px-2 py-0.5 rounded text-[11px] font-mono cursor-pointer active:scale-[0.96]"
                           style={{
-                            background: timerPreset === sec ? "rgba(0,240,255,0.14)" : "transparent",
-                            border: `1px solid ${timerPreset === sec ? "rgba(0,240,255,0.4)" : "rgba(255,255,255,0.1)"}`,
+                            background: timerPreset === sec ? "rgba(56,189,248,0.14)" : "transparent",
+                            border: `1px solid ${timerPreset === sec ? "rgba(56,189,248,0.4)" : "rgba(255,255,255,0.1)"}`,
                             color: timerPreset === sec ? "var(--primary)" : "var(--dim)",
                           }}
                         >
@@ -1016,9 +1045,9 @@ export default function BoothPage() {
                         }}
                         className="px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer active:scale-[0.96]"
                         style={{
-                          background: timerRunning ? "rgba(255,184,0,0.18)" : "rgba(57,255,20,0.18)",
+                          background: timerRunning ? "rgba(245,158,11,0.18)" : "rgba(34,197,94,0.18)",
                           color: timerRunning ? "var(--coin)" : "var(--ok)",
-                          border: `1px solid ${timerRunning ? "rgba(255,184,0,0.45)" : "rgba(57,255,20,0.45)"}`,
+                          border: `1px solid ${timerRunning ? "rgba(245,158,11,0.45)" : "rgba(34,197,94,0.45)"}`,
                         }}
                       >
                         {timerRunning ? "Pause" : "Start"}
@@ -1045,13 +1074,12 @@ export default function BoothPage() {
             </section>
           )}
 
-          {/* Flash Bounty Banner */}
           {hasFlashBounty && flashBounty && (
             <div
               className="px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2"
               style={{
-                background: "rgba(255, 184, 0, 0.14)",
-                border: "1px solid rgba(255, 184, 0, 0.45)",
+                background: "rgba(245, 158, 11, 0.14)",
+                border: "1px solid rgba(245, 158, 11, 0.45)",
                 color: "var(--coin)",
               }}
             >
@@ -1062,17 +1090,24 @@ export default function BoothPage() {
             </div>
           )}
 
-          {/* STEP 0: GAME SELECT */}
+          {/* STEP 0: CABINET SELECT */}
           {playStep === "game-select" && (
-            <section className="card-elevated p-5 flex flex-col gap-4 animate-panel-in">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
+            <section
+              className="rounded-2xl overflow-hidden shadow-2xl animate-panel-in"
+              style={{
+                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                border: `2px solid ${game.color}55`,
+              }}
+            >
+              <div
+                className="px-5 py-3.5 flex items-center justify-between gap-2 border-b"
+                style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.08)" }}
+              >
                 <div>
-                  <span className="label-caps" style={{ color: "var(--primary)" }}>
-                    Step 1 · Select Station Game
+                  <span className="label-caps" style={{ color: game.color }}>
+                    Cabinet Select
                   </span>
-                  <h2 className="font-arcade text-lg text-white mt-0.5">
-                    Choose Booth Game
-                  </h2>
+                  <h2 className="font-arcade text-lg text-white">Choose Arcade Station</h2>
                 </div>
                 <button
                   type="button"
@@ -1086,114 +1121,128 @@ export default function BoothPage() {
                       localStorage.setItem("arcade_booth_selected_game", game.id);
                     } catch {}
                   }}
-                  className="label-caps px-3 py-1.5 rounded transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
+                  className="label-caps px-3 py-1.5 rounded-lg transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
                   style={{
                     fontSize: "10px",
-                    background: boothLocked ? "rgba(255, 184, 0, 0.16)" : "rgba(255, 255, 255, 0.05)",
+                    background: boothLocked ? "rgba(245, 158, 11, 0.16)" : "rgba(255, 255, 255, 0.05)",
                     color: boothLocked ? "var(--coin)" : "var(--muted)",
-                    border: `1px solid ${boothLocked ? "rgba(255, 184, 0, 0.45)" : "rgba(255, 255, 255, 0.1)"}`,
+                    border: `1px solid ${boothLocked ? "rgba(245, 158, 11, 0.45)" : "rgba(255, 255, 255, 0.1)"}`,
                   }}
                 >
-                  {boothLocked ? "🔒 Locked to Game" : "🔓 Lock Booth"}
+                  {boothLocked ? "🔒 Locked" : "🔓 Lock Cabinet"}
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                {games.map((g, i) => {
-                  const isDisabled = boothLocked && i !== selectedGame;
-                  return (
-                    <button
-                      key={g.label}
-                      id={`booth-game-${i + 1}`}
-                      disabled={isDisabled}
-                      onClick={() => {
-                        if (boothLocked) return;
-                        playTapSound();
-                        hapticTap();
-                        setSelectedGame(i);
-                        setBet(String(g.cost));
-                        setIsCustomBet(false);
-                        setSelectedMultiplier(g.multipliers[1] ?? g.multipliers[0] ?? 2);
-                        setIsCustomMultiplier(false);
-                        setSelectedTicketAmount(g.rewards.grand || 30);
-                        setIsCustomTicket(false);
-                        try {
-                          localStorage.setItem("arcade_booth_selected_game", g.id);
-                        } catch {}
-                      }}
-                      className="px-3 py-3 rounded-lg text-xs font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] text-left cursor-pointer active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed"
-                      style={{
-                        background: i === selectedGame ? `${g.color}22` : "#0a0b10",
-                        border: `1px solid ${i === selectedGame ? g.color : "rgba(255, 255, 255, 0.08)"}`,
-                        boxShadow: i === selectedGame ? `0 0 14px -3px ${g.color}66` : "none",
-                        color: i === selectedGame ? "#ffffff" : "var(--muted)",
-                      }}
-                    >
-                      <span className="block truncate font-arcade text-xs">{g.label}</span>
-                      <span className="flex items-center justify-between gap-1 text-[10px] opacity-80 font-mono mt-1">
-                        <span style={{ color: i === selectedGame ? g.color : "var(--dim)" }}>{g.cost}c</span>
-                        {g.oncePerCard && (
-                          <span
-                            className="px-1 rounded font-bold"
-                            style={{
-                              background: "rgba(255, 0, 127, 0.16)",
-                              color: "var(--secondary)",
-                              border: "1px solid rgba(255, 0, 127, 0.45)",
-                            }}
-                          >
-                            1×
+              <div className="p-5 flex flex-col gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                  {games.map((g, i) => {
+                    const isDisabled = boothLocked && i !== selectedGame;
+                    const active = i === selectedGame;
+                    return (
+                      <button
+                        key={g.label}
+                        id={`booth-game-${i + 1}`}
+                        disabled={isDisabled}
+                        onClick={() => {
+                          if (boothLocked) return;
+                          playTapSound();
+                          hapticTap();
+                          setSelectedGame(i);
+                          setBet(String(g.cost));
+                          setIsCustomBet(false);
+                          setSelectedMultiplier(g.multipliers[1] ?? g.multipliers[0] ?? 2);
+                          setIsCustomMultiplier(false);
+                          setSelectedTicketAmount(g.rewards.grand || 30);
+                          setIsCustomTicket(false);
+                          try {
+                            localStorage.setItem("arcade_booth_selected_game", g.id);
+                          } catch {}
+                        }}
+                        className="rounded-xl overflow-hidden text-left cursor-pointer active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-[transform,border-color,box-shadow]"
+                        style={{
+                          background: active ? `${g.color}1c` : "#090a0d",
+                          border: `1px solid ${active ? g.color : "rgba(255, 255, 255, 0.08)"}`,
+                          borderBottom: `3px solid ${active ? g.color : "rgba(255,255,255,0.05)"}`,
+                          boxShadow: active ? `0 8px 20px -8px ${g.color}88` : "none",
+                        }}
+                      >
+                        <div className="h-1.5 w-full" style={{ background: g.color }} />
+                        <div className="p-3">
+                          <span className="block truncate font-arcade text-xs text-white">
+                            {g.label}
                           </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Selected Game Preview */}
-              <div
-                className="p-4 rounded-xl flex flex-col gap-2"
-                style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-arcade text-base text-white">{game.label}</span>
-                  <span className="font-mono text-xs font-bold" style={{ color: "var(--coin)" }}>
-                    {game.cost} COINS
-                  </span>
+                          <span className="flex items-center justify-between gap-1 text-[10px] font-mono mt-1">
+                            <span style={{ color: active ? g.color : "var(--dim)" }}>{g.cost}c</span>
+                            {g.oncePerCard && (
+                              <span
+                                className="px-1 rounded font-bold"
+                                style={{
+                                  background: "rgba(251, 113, 133, 0.16)",
+                                  color: "var(--secondary)",
+                                }}
+                              >
+                                1×
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                {game.description && (
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                    {game.description}
-                  </p>
-                )}
-                <div className="flex items-center gap-3 text-xs font-mono pt-1">
-                  <span style={{ color: "var(--ok)" }}>Grand: {game.rewards.grand} tix</span>
-                  <span style={{ color: "var(--dim)" }}>·</span>
-                  <span style={{ color: "var(--primary)" }}>Minor: {game.rewards.minor} tix</span>
-                </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  playTapSound();
-                  setPlayStep("scan");
-                }}
-                className="btn btn-primary w-full cyber-bevel font-bold text-base active:scale-[0.96]"
-                style={{ minHeight: "52px" }}
-              >
-                Open {game.label} Booth →
-              </button>
+                {/* Selected Cabinet Marquee Card */}
+                <div
+                  className="p-4 rounded-xl flex flex-col gap-2"
+                  style={{
+                    background: "#090a0d",
+                    border: `1px solid ${game.color}44`,
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-arcade text-base text-white">{game.label}</span>
+                    <span className="font-mono text-xs font-bold" style={{ color: "var(--coin)" }}>
+                      {game.cost} COINS
+                    </span>
+                  </div>
+                  {game.description && (
+                    <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
+                      {game.description}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-3 text-xs font-mono pt-1">
+                    <span style={{ color: "var(--ok)" }}>Grand: {game.rewards.grand} tix</span>
+                    <span style={{ color: "var(--dim)" }}>·</span>
+                    <span style={{ color: "var(--primary)" }}>Minor: {game.rewards.minor} tix</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapSound();
+                    setPlayStep("scan");
+                  }}
+                  className="w-full rounded-xl py-4 font-arcade text-base font-bold cursor-pointer active:scale-[0.96] transition-[transform,filter]"
+                  style={{
+                    minHeight: "54px",
+                    background: `linear-gradient(135deg, ${game.color}, #0284c7)`,
+                    color: "#090a0d",
+                    borderBottom: "4px solid rgba(0,0,0,0.45)",
+                  }}
+                >
+                  Power On {game.label} →
+                </button>
+              </div>
             </section>
           )}
 
           {/* STEP 1: SCAN PLAYER */}
           {playStep === "scan" && (
             <div className="flex flex-col gap-4 max-w-xl w-full mx-auto animate-panel-in">
-              {/* Mode Switcher */}
               <div
-                className="grid grid-cols-2 gap-1 p-1 rounded-lg"
-                style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                className="grid grid-cols-2 gap-1.5 p-1.5 rounded-xl"
+                style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.08)" }}
               >
                 <button
                   type="button"
@@ -1203,14 +1252,14 @@ export default function BoothPage() {
                     setGroupPlayers([]);
                     scannedGroupIdsRef.current.clear();
                   }}
-                  className="py-2.5 px-3 rounded text-xs font-bold transition-[transform,background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
+                  className="py-2.5 px-3 rounded-lg text-xs font-bold transition-[background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: playMode === "solo" ? "rgba(0, 240, 255, 0.14)" : "transparent",
+                    background: playMode === "solo" ? "rgba(56, 189, 248, 0.16)" : "transparent",
                     color: playMode === "solo" ? "var(--primary)" : "var(--muted)",
-                    border: playMode === "solo" ? "1px solid rgba(0, 240, 255, 0.45)" : "1px solid transparent",
+                    border: playMode === "solo" ? "1px solid rgba(56, 189, 248, 0.45)" : "1px solid transparent",
                   }}
                 >
-                  <span>Solo Mode</span>
+                  <span>🕹️ Solo Player</span>
                 </button>
                 <button
                   type="button"
@@ -1220,18 +1269,18 @@ export default function BoothPage() {
                     setCard(null);
                     scannedGroupIdsRef.current.clear();
                   }}
-                  className="py-2.5 px-3 rounded text-xs font-bold transition-[transform,background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
+                  className="py-2.5 px-3 rounded-lg text-xs font-bold transition-[background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: playMode === "group" ? "rgba(57, 255, 20, 0.14)" : "transparent",
+                    background: playMode === "group" ? "rgba(34, 197, 94, 0.16)" : "transparent",
                     color: playMode === "group" ? "var(--ok)" : "var(--muted)",
-                    border: playMode === "group" ? "1px solid rgba(57, 255, 20, 0.45)" : "1px solid transparent",
+                    border: playMode === "group" ? "1px solid rgba(34, 197, 94, 0.45)" : "1px solid transparent",
                   }}
                 >
-                  <span>Group Play</span>
+                  <span>👥 Group Match</span>
                   {groupPlayers.length > 0 && (
                     <span
                       className="font-mono text-[10px] px-1.5 rounded-full font-bold"
-                      style={{ background: "var(--ok)", color: "#0a0b10" }}
+                      style={{ background: "var(--ok)", color: "#090a0d" }}
                     >
                       {groupPlayers.length}
                     </span>
@@ -1239,16 +1288,20 @@ export default function BoothPage() {
                 </button>
               </div>
 
-              <section className="card-elevated p-5 flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="label-caps" style={{ color: "var(--primary)" }}>
-                      Step 2 · {playMode === "group" ? "Queue Group Cards" : "Scan Player"}
-                    </span>
-                    <h2 className="font-arcade text-lg text-white mt-0.5">
-                      {playMode === "group" ? "Add Players to Match" : "Scan Player Card"}
-                    </h2>
-                  </div>
+              <section
+                className="rounded-2xl overflow-hidden shadow-2xl"
+                style={{
+                  background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                  border: `1px solid ${game.color}55`,
+                }}
+              >
+                <div
+                  className="px-5 py-3 flex items-center justify-between border-b"
+                  style={{ background: `${game.color}14`, borderColor: `${game.color}33` }}
+                >
+                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                    {playMode === "group" ? "Player Slot · Multi-Scan" : "Player Slot · Card Reader"}
+                  </span>
                   {playMode === "solo" && (
                     <button
                       type="button"
@@ -1258,12 +1311,12 @@ export default function BoothPage() {
                         setKeepCameraOpen((v) => !v);
                         setIsCameraOpen(false);
                       }}
-                      className="label-caps px-2.5 py-1.5 rounded transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
+                      className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
                       style={{
                         fontSize: "9px",
-                        background: keepCameraOpen ? "rgba(0, 240, 255, 0.16)" : "rgba(255, 255, 255, 0.05)",
+                        background: keepCameraOpen ? "rgba(56, 189, 248, 0.2)" : "rgba(255, 255, 255, 0.05)",
                         color: keepCameraOpen ? "var(--primary)" : "var(--muted)",
-                        border: `1px solid ${keepCameraOpen ? "rgba(0, 240, 255, 0.45)" : "rgba(255, 255, 255, 0.1)"}`,
+                        border: `1px solid ${keepCameraOpen ? "var(--primary)" : "rgba(255, 255, 255, 0.12)"}`,
                       }}
                     >
                       {keepCameraOpen ? "📷 Always-On: ON" : "📷 Keep Camera Open"}
@@ -1271,134 +1324,149 @@ export default function BoothPage() {
                   )}
                 </div>
 
-                {playMode === "solo" && keepCameraOpen ? (
-                  <QrCameraScanner
-                    isOpen={true}
-                    inline={true}
-                    continuous={true}
-                    onClose={() => setKeepCameraOpen(false)}
-                    onScan={(code) => {
-                      if (card && card.id === code) return;
-                      handleLookup(code);
-                    }}
-                    title="Booth — Always-On Scanner"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTapSound();
-                      setIsCameraOpen(true);
-                    }}
-                    className="btn btn-primary w-full cyber-bevel text-base font-bold active:scale-[0.96]"
-                    style={{ minHeight: "54px" }}
-                    id="booth-camera-btn"
-                  >
-                    <span>📷 {playMode === "group" ? "Scan Players (Continuous)" : "Scan Player Card QR"}</span>
-                  </button>
-                )}
+                <div className="p-5 flex flex-col gap-4">
+                  {playMode === "solo" && keepCameraOpen ? (
+                    <QrCameraScanner
+                      isOpen={true}
+                      inline={true}
+                      continuous={true}
+                      onClose={() => setKeepCameraOpen(false)}
+                      onScan={(code) => {
+                        if (card && card.id === code) return;
+                        handleLookup(code);
+                      }}
+                      title="Booth — Always-On Scanner"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapSound();
+                        setIsCameraOpen(true);
+                      }}
+                      className="w-full rounded-xl py-4 px-5 font-arcade text-base font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
+                      style={{
+                        minHeight: "56px",
+                        background: "linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)",
+                        color: "#090a0d",
+                        borderBottom: "4px solid #0369a1",
+                      }}
+                      id="booth-camera-btn"
+                    >
+                      <span>📷 {playMode === "group" ? "Scan Players (Continuous)" : "Scan Player Card QR"}</span>
+                    </button>
+                  )}
 
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
-                  <span className="text-xs uppercase font-semibold" style={{ color: "var(--muted)" }}>
-                    or enter ID
-                  </span>
-                  <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
-                </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+                    <span className="text-xs uppercase font-semibold" style={{ color: "var(--muted)" }}>
+                      or enter ID
+                    </span>
+                    <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+                  </div>
 
-                <div className="flex gap-2">
-                  <input
-                    id="booth-card-id"
-                    type="text"
-                    value={cardId}
-                    onChange={(e) => setCardId(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleLookup()}
-                    placeholder="Card ID / Scan result"
-                    className="flex-1 min-w-0"
-                  />
-                  <button
-                    onClick={() => handleLookup()}
-                    disabled={loading || !cardId.trim()}
-                    className="btn btn-secondary px-4 text-sm font-semibold shrink-0 active:scale-[0.96]"
-                  >
-                    {loading ? "…" : playMode === "group" ? "Add" : "Look Up"}
-                  </button>
-                </div>
+                  <div className="flex gap-2">
+                    <input
+                      id="booth-card-id"
+                      type="text"
+                      value={cardId}
+                      onChange={(e) => setCardId(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleLookup()}
+                      placeholder="Card ID / Scan result"
+                      className="flex-1 min-w-0"
+                    />
+                    <button
+                      onClick={() => handleLookup()}
+                      disabled={loading || !cardId.trim()}
+                      className="btn btn-secondary px-4 text-sm font-semibold shrink-0 active:scale-[0.96]"
+                    >
+                      {loading ? "…" : playMode === "group" ? "Add" : "Look Up"}
+                    </button>
+                  </div>
 
-                {/* Group Roster in Step 1 */}
-                {playMode === "group" && (
-                  <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono uppercase font-bold" style={{ color: "var(--ok)" }}>
-                        Roster ({groupPlayers.length} Players)
-                      </span>
-                      {groupPlayers.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleResetGroup}
-                          className="text-xs font-semibold cursor-pointer"
-                          style={{ color: "var(--err)" }}
-                        >
-                          Clear All
-                        </button>
+                  {playMode === "group" && (
+                    <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono uppercase font-bold" style={{ color: "var(--ok)" }}>
+                          Roster ({groupPlayers.length} Players)
+                        </span>
+                        {groupPlayers.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleResetGroup}
+                            className="text-xs font-semibold cursor-pointer"
+                            style={{ color: "var(--err)" }}
+                          >
+                            Clear All
+                          </button>
+                        )}
+                      </div>
+
+                      {groupPlayers.length === 0 ? (
+                        <p className="text-xs text-center py-4" style={{ color: "var(--muted)" }}>
+                          Scan at least 1 player card to begin a group match.
+                        </p>
+                      ) : (
+                        <>
+                          <ul className="divide-y max-h-56 overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                            {groupPlayers.map((p, idx) => (
+                              <li key={p.card.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold text-white truncate">
+                                  #{idx + 1} {p.card.name || "Player"}
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="font-mono font-bold" style={{ color: "var(--coin)" }}>
+                                    {p.card.coins}c
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveGroupPlayer(p.card.id)}
+                                    className="text-red-400 hover:text-red-300 px-1 cursor-pointer"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setPlayStep("bet");
+                            }}
+                            className="btn btn-primary w-full font-bold active:scale-[0.96]"
+                            style={{ minHeight: "48px" }}
+                          >
+                            Proceed to Coin In ({groupPlayers.length} Players) →
+                          </button>
+                        </>
                       )}
                     </div>
-
-                    {groupPlayers.length === 0 ? (
-                      <p className="text-xs text-center py-4" style={{ color: "var(--muted)" }}>
-                        Scan at least 1 player card to begin a group match.
-                      </p>
-                    ) : (
-                      <>
-                        <ul className="divide-y max-h-56 overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                          {groupPlayers.map((p, idx) => (
-                            <li key={p.card.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-white truncate">
-                                #{idx + 1} {p.card.name || "Player"}
-                              </span>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-mono font-bold" style={{ color: "var(--coin)" }}>
-                                  {p.card.coins}c
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveGroupPlayer(p.card.id)}
-                                  className="text-red-400 hover:text-red-300 px-1 cursor-pointer"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playTapSound();
-                            setPlayStep("bet");
-                          }}
-                          className="btn btn-primary w-full font-bold active:scale-[0.96]"
-                          style={{ minHeight: "48px" }}
-                        >
-                          Proceed to Bet ({groupPlayers.length} Players) →
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
               </section>
             </div>
           )}
 
-          {/* STEP 2: BET / CHARGE */}
+          {/* STEP 2: COIN IN / BET */}
           {playStep === "bet" && (playMode === "group" ? groupPlayers.length > 0 : Boolean(card)) && (
-            <section className="card-elevated p-5 flex flex-col gap-4 max-w-xl w-full mx-auto animate-panel-in">
-              <div className="flex items-center justify-between gap-2">
+            <section
+              className="rounded-2xl overflow-hidden max-w-xl w-full mx-auto shadow-2xl animate-panel-in"
+              style={{
+                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                border: `1px solid ${game.color}55`,
+              }}
+            >
+              <div
+                className="px-5 py-3 flex items-center justify-between gap-2 border-b"
+                style={{ background: `${game.color}14`, borderColor: `${game.color}33` }}
+              >
                 <div>
                   <span className="label-caps" style={{ color: "var(--coin)" }}>
-                    Step 3 · Entry Cost / Bet
+                    Coin Slot · Entry Wager
                   </span>
-                  <h2 className="font-arcade text-lg text-white mt-0.5">
+                  <h2 className="font-arcade text-lg text-white">
                     {playMode === "group" ? `Charge ${groupPlayers.length} Players` : `Charge ${card?.name || "Player"}`}
                   </h2>
                 </div>
@@ -1415,168 +1483,191 @@ export default function BoothPage() {
                 </button>
               </div>
 
-              {/* Preset amounts */}
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {[25, 50, 60, 75, 80, 100, 120, 150, 200, 250].map((amount) => {
-                  const isActive = !isCustomBet && bet === String(amount);
-                  return (
-                    <button
-                      key={amount}
-                      id={`booth-bet-${amount}`}
-                      onClick={() => {
-                        playTapSound();
-                        setIsCustomBet(false);
-                        setBet(String(amount));
-                      }}
-                      className="rounded py-2.5 text-sm font-bold transition-[transform,background-color,border-color,color,box-shadow] cursor-pointer active:scale-[0.96]"
-                      style={{
-                        background: isActive ? `${game.color}22` : "#0a0b10",
-                        border: `1px solid ${isActive ? game.color : "rgba(255,255,255,0.08)"}`,
-                        boxShadow: isActive ? `0 0 10px -3px ${game.color}66` : "none",
-                        color: isActive ? game.color : "var(--muted)",
-                        fontFamily: "var(--font-mono)",
-                      }}
-                    >
-                      {amount}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Custom amount toggle */}
-              <button
-                id="booth-bet-custom-toggle"
-                onClick={() => {
-                  playTapSound();
-                  setIsCustomBet(!isCustomBet);
-                  if (!isCustomBet) setBet("");
-                }}
-                className="rounded py-2 text-xs font-semibold transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
-                style={{
-                  background: isCustomBet ? `${game.color}18` : "transparent",
-                  border: `1px solid ${isCustomBet ? game.color : "rgba(255,255,255,0.1)"}`,
-                  color: isCustomBet ? game.color : "var(--muted)",
-                }}
-              >
-                {isCustomBet ? "✦ Custom Amount" : "Custom Amount…"}
-              </button>
-
-              {isCustomBet && (
-                <input
-                  id="booth-bet-custom"
-                  type="number"
-                  min={1}
-                  value={bet}
-                  onChange={(e) => setBet(e.target.value)}
-                  placeholder="Enter custom amount"
-                  className="w-full"
-                  style={{ borderColor: game.color }}
-                  autoFocus
-                />
-              )}
-
-              {/* Solo Charge */}
-              {playMode === "solo" && card && (
-                <>
-                  <div className="flex items-center gap-3 pt-1">
-                    <div className="flex-1 flex items-baseline gap-2">
-                      <span className="text-xs font-semibold" style={{ color: "var(--muted)" }}>Charging:</span>
-                      <span className="font-mono font-bold text-2xl" style={{ color: "var(--coin)", lineHeight: 1 }}>
-                        {bet || "0"}
-                      </span>
-                      <span className="text-sm" style={{ color: "var(--muted)" }}>coins</span>
-                    </div>
-                    <button
-                      id="booth-charge-btn"
-                      onClick={handleCharge}
-                      disabled={
-                        loading ||
-                        !bet ||
-                        parseInt(bet, 10) <= 0 ||
-                        card.coins < parseInt(bet || "0", 10) ||
-                        (game.oncePerCard && card.playedGames?.includes(game.id))
-                      }
-                      className="btn btn-primary cyber-bevel px-6 font-bold shrink-0 active:scale-[0.96]"
-                      style={{ minHeight: "48px" }}
-                    >
-                      {loading ? "Charging…" : "Charge Play →"}
-                    </button>
-                  </div>
-
-                  {bet && parseInt(bet, 10) > 0 && card.coins < parseInt(bet || "0", 10) && (() => {
-                    const deficit = parseInt(bet, 10) - card.coins;
-                    const pesosNeeded = Math.ceil(deficit / 50);
+              <div className="p-5 flex flex-col gap-4">
+                {/* Tactile Push-Button Grid */}
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  {[25, 50, 60, 75, 80, 100, 120, 150, 200, 250].map((amount) => {
+                    const isActive = !isCustomBet && bet === String(amount);
                     return (
-                      <p className="text-xs font-semibold" style={{ color: "var(--err)" }}>
-                        ⚠ Short {deficit} coins (needs {bet}, has {card.coins}) — top up ₱{pesosNeeded} at Cashier.
-                      </p>
+                      <button
+                        key={amount}
+                        id={`booth-bet-${amount}`}
+                        onClick={() => {
+                          playTapSound();
+                          setIsCustomBet(false);
+                          setBet(String(amount));
+                        }}
+                        className="rounded-xl py-3 text-sm font-bold transition-[transform,background-color,border-color,color,box-shadow] cursor-pointer active:scale-[0.96]"
+                        style={{
+                          background: isActive ? `${game.color}28` : "#090a0d",
+                          border: `1px solid ${isActive ? game.color : "rgba(255,255,255,0.1)"}`,
+                          borderBottom: `4px solid ${isActive ? game.color : "#050608"}`,
+                          boxShadow: isActive ? `0 6px 16px -6px ${game.color}` : "none",
+                          color: isActive ? "#fff" : "var(--muted)",
+                          fontFamily: "var(--font-mono)",
+                        }}
+                      >
+                        {amount}
+                      </button>
                     );
-                  })()}
+                  })}
+                </div>
 
-                  <div className="pt-2 border-t flex justify-end" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                <button
+                  id="booth-bet-custom-toggle"
+                  onClick={() => {
+                    playTapSound();
+                    setIsCustomBet(!isCustomBet);
+                    if (!isCustomBet) setBet("");
+                  }}
+                  className="rounded-lg py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
+                  style={{
+                    background: isCustomBet ? `${game.color}18` : "transparent",
+                    border: `1px solid ${isCustomBet ? game.color : "rgba(255,255,255,0.1)"}`,
+                    color: isCustomBet ? game.color : "var(--muted)",
+                  }}
+                >
+                  {isCustomBet ? "✦ Custom Amount" : "Custom Amount…"}
+                </button>
+
+                {isCustomBet && (
+                  <input
+                    id="booth-bet-custom"
+                    type="number"
+                    min={1}
+                    value={bet}
+                    onChange={(e) => setBet(e.target.value)}
+                    placeholder="Enter custom amount"
+                    className="w-full"
+                    style={{ borderColor: game.color }}
+                    autoFocus
+                  />
+                )}
+
+                {playMode === "solo" && card && (
+                  <>
+                    <div
+                      className="p-3.5 rounded-xl flex items-center justify-between gap-3"
+                      style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
+                    >
+                      <div>
+                        <span className="label-caps block" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                          Inserting
+                        </span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-mono font-bold text-3xl leading-none" style={{ color: "var(--coin)" }}>
+                            {bet || "0"}
+                          </span>
+                          <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>COINS</span>
+                        </div>
+                      </div>
+                      <button
+                        id="booth-charge-btn"
+                        onClick={handleCharge}
+                        disabled={
+                          loading ||
+                          !bet ||
+                          parseInt(bet, 10) <= 0 ||
+                          card.coins < parseInt(bet || "0", 10) ||
+                          (game.oncePerCard && card.playedGames?.includes(game.id))
+                        }
+                        className="rounded-xl px-6 py-3 font-arcade text-sm font-bold shrink-0 cursor-pointer active:scale-[0.96] disabled:opacity-45"
+                        style={{
+                          minHeight: "50px",
+                          background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
+                          color: "#090a0d",
+                          borderBottom: "4px solid #92400e",
+                        }}
+                      >
+                        {loading ? "Charging…" : "Insert Coins →"}
+                      </button>
+                    </div>
+
+                    {bet && parseInt(bet, 10) > 0 && card.coins < parseInt(bet || "0", 10) && (() => {
+                      const deficit = parseInt(bet, 10) - card.coins;
+                      const pesosNeeded = Math.ceil(deficit / 50);
+                      return (
+                        <p className="text-xs font-semibold" style={{ color: "var(--err)" }}>
+                          ⚠ Short {deficit} coins (needs {bet}, has {card.coins}) — top up ₱{pesosNeeded} at Cashier.
+                        </p>
+                      );
+                    })()}
+
+                    <div className="pt-2 border-t flex justify-end" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                      <button
+                        type="button"
+                        id="booth-free-play-btn"
+                        onClick={() => {
+                          playTapSound();
+                          setChargedBet(0);
+                          setPlayStep("outcome");
+                          showToast("Free play initiated. No coins charged.", true);
+                        }}
+                        className="text-xs font-semibold hover:underline cursor-pointer"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        Skip Charge (Free / Promo Play) →
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {playMode === "group" && (
+                  <>
+                    <div
+                      className="p-3 rounded-xl flex items-center justify-between text-xs"
+                      style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
+                    >
+                      <div>
+                        <span style={{ color: "var(--muted)" }}>Per player:</span>
+                        <p className="font-mono font-bold text-sm" style={{ color: "var(--coin)" }}>
+                          {parseInt(bet, 10) || game.cost} coins
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span style={{ color: "var(--muted)" }}>Total Group Pool:</span>
+                        <p className="font-mono font-bold text-sm" style={{ color: "var(--primary)" }}>
+                          {groupPlayers.length * (parseInt(bet, 10) || game.cost)} coins
+                        </p>
+                      </div>
+                    </div>
                     <button
                       type="button"
-                      id="booth-free-play-btn"
-                      onClick={() => {
-                        playTapSound();
-                        setChargedBet(0);
-                        setPlayStep("outcome");
-                        showToast("Free play initiated. No coins charged.", true);
+                      onClick={handleGroupCharge}
+                      disabled={loading || groupPlayers.some((p) => p.card.coins < (parseInt(bet, 10) || game.cost))}
+                      className="w-full rounded-xl py-3.5 font-arcade text-base font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96] disabled:opacity-45"
+                      style={{
+                        background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
+                        color: "#090a0d",
+                        borderBottom: "4px solid #92400e",
                       }}
-                      className="text-xs font-semibold hover:underline cursor-pointer"
-                      style={{ color: "var(--muted)" }}
                     >
-                      Skip Charge (Free / Promo Play) →
+                      <span>⚡ Charge All ({groupPlayers.length} Players)</span>
                     </button>
-                  </div>
-                </>
-              )}
-
-              {/* Group Charge */}
-              {playMode === "group" && (
-                <>
-                  <div
-                    className="p-3 rounded-lg flex items-center justify-between text-xs"
-                    style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}
-                  >
-                    <div>
-                      <span style={{ color: "var(--muted)" }}>Per player:</span>
-                      <p className="font-mono font-bold text-sm" style={{ color: "var(--coin)" }}>
-                        {parseInt(bet, 10) || game.cost} coins
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span style={{ color: "var(--muted)" }}>Total Group Pool:</span>
-                      <p className="font-mono font-bold text-sm" style={{ color: "var(--primary)" }}>
-                        {groupPlayers.length * (parseInt(bet, 10) || game.cost)} coins
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleGroupCharge}
-                    disabled={loading || groupPlayers.some((p) => p.card.coins < (parseInt(bet, 10) || game.cost))}
-                    className="btn btn-primary w-full py-3.5 text-base font-bold flex items-center justify-center gap-2 glow-primary active:scale-[0.96]"
-                  >
-                    <span>⚡ Charge All ({groupPlayers.length} Players)</span>
-                  </button>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </section>
           )}
 
           {/* STEP 3: OUTCOME (SOLO) */}
           {playStep === "outcome" && playMode === "solo" && card && (
-            <section className="card-elevated p-5 flex flex-col gap-4 max-w-xl w-full mx-auto animate-panel-in">
+            <section
+              className="rounded-2xl overflow-hidden max-w-xl w-full mx-auto shadow-2xl animate-panel-in"
+              style={{
+                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                border: "1px solid rgba(56, 189, 248, 0.4)",
+              }}
+            >
               <div
-                className="p-3 rounded-lg flex flex-wrap items-center justify-between gap-2"
-                style={{ background: "rgba(0,240,255,0.08)", border: "1px solid var(--primary)" }}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b"
+                style={{ background: "rgba(56, 189, 248, 0.09)", borderColor: "rgba(56, 189, 248, 0.25)" }}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-bold truncate text-white">
-                      Play In Progress: {game.label}
+                      LIVE ROUND · {game.label}
                     </p>
                     <p className="text-xs font-mono" style={{ color: "var(--coin)" }}>
                       Wager: {chargedBet ?? 0} coins
@@ -1590,7 +1681,7 @@ export default function BoothPage() {
                   disabled={loading}
                   className="text-xs px-2.5 py-1 rounded font-semibold shrink-0 cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: "rgba(255,77,77,0.15)",
+                    background: "rgba(239,68,68,0.15)",
                     border: "1px solid var(--err)",
                     color: "var(--err)",
                   }}
@@ -1599,270 +1690,287 @@ export default function BoothPage() {
                 </button>
               </div>
 
-              <div className="flex items-center justify-between">
-                <span className="label-caps" style={{ color: "var(--ticket)" }}>
-                  Step 4 · Record Outcome
-                </span>
-                <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>
-                  Awards tickets to {card.name}
-                </span>
-              </div>
-
-              {/* Outcome mode selector tabs */}
-              <div className="grid grid-cols-3 gap-1 p-1 rounded" style={{ background: "var(--raised)" }}>
-                {(
-                  [
-                    { id: "tiers", label: "🏆 Tiers" },
-                    { id: "multiplier", label: "✖️ Multiplier" },
-                    { id: "custom", label: "🎟️ Pick Amount" },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    id={`outcome-tab-${t.id}`}
-                    onClick={() => {
-                      playTabSound();
-                      setOutcomeMode(t.id);
-                    }}
-                    className="py-2 px-2 text-xs font-bold rounded transition-[background-color,color] text-center cursor-pointer active:scale-[0.96]"
-                    style={{
-                      background: outcomeMode === t.id ? "var(--surface)" : "transparent",
-                      color: outcomeMode === t.id ? "var(--text)" : "var(--muted)",
-                    }}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              {outcomeMode === "tiers" && (
-                <div className="flex flex-col gap-2.5">
-                  <button
-                    id="booth-outcome-grand"
-                    onClick={() => handleOutcome(game.rewards.grand, "Grand Prize")}
-                    disabled={loading}
-                    className="btn btn-outcome rounded flex items-center justify-between px-5 font-bold active:scale-[0.96]"
-                    style={{ background: "var(--ok)", color: "var(--bg)", minHeight: "56px" }}
-                  >
-                    <span>🎉 Grand Prize</span>
-                    <span className="text-base font-arcade">+{game.rewards.grand} Tickets</span>
-                  </button>
-                  <button
-                    id="booth-outcome-minor"
-                    onClick={() => handleOutcome(game.rewards.minor, "Minor Prize")}
-                    disabled={loading}
-                    className="btn btn-outcome rounded flex items-center justify-between px-5 font-bold active:scale-[0.96]"
-                    style={{
-                      background: "var(--raised)",
-                      border: "2px solid var(--ok)",
-                      color: "var(--ok)",
-                      minHeight: "56px",
-                    }}
-                  >
-                    <span>⭐ Minor Prize</span>
-                    <span className="text-base font-arcade">+{game.rewards.minor} Tickets</span>
-                  </button>
+              <div className="p-5 flex flex-col gap-4">
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl" style={{ background: "#090a0d" }}>
+                  {(
+                    [
+                      { id: "tiers", label: "🏆 Tiers" },
+                      { id: "multiplier", label: "✖️ Multiplier" },
+                      { id: "custom", label: "🎟️ Pick Amount" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      id={`outcome-tab-${t.id}`}
+                      onClick={() => {
+                        playTabSound();
+                        setOutcomeMode(t.id);
+                      }}
+                      className="py-2 px-2 text-xs font-bold rounded-lg transition-[background-color,color] text-center cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: outcomeMode === t.id ? "var(--surface-2)" : "transparent",
+                        color: outcomeMode === t.id ? "#fff" : "var(--muted)",
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
-              )}
 
-              {outcomeMode === "multiplier" && (
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between text-xs px-1">
-                    <span style={{ color: "var(--muted)" }}>
-                      Bet: <strong className="font-mono text-sm" style={{ color: "var(--coin)" }}>{currentBet} coins</strong>
-                    </span>
-                    <span style={{ color: "var(--muted)" }}>
-                      Return: <strong className="font-mono text-sm" style={{ color: "var(--ticket)" }}>{multiplierTickets} tickets</strong>
-                    </span>
+                {outcomeMode === "tiers" && (
+                  <div className="flex flex-col gap-2.5">
+                    <button
+                      id="booth-outcome-grand"
+                      onClick={() => handleOutcome(game.rewards.grand, "Grand Prize")}
+                      disabled={loading}
+                      className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
+                        color: "#090a0d",
+                        borderBottom: "4px solid #14532d",
+                        minHeight: "58px",
+                      }}
+                    >
+                      <span>🎉 Grand Prize</span>
+                      <span className="text-base font-arcade">+{game.rewards.grand} Tickets</span>
+                    </button>
+                    <button
+                      id="booth-outcome-minor"
+                      onClick={() => handleOutcome(game.rewards.minor, "Minor Prize")}
+                      disabled={loading}
+                      className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: "#090a0d",
+                        border: "2px solid var(--ok)",
+                        borderBottom: "4px solid #166534",
+                        color: "var(--ok)",
+                        minHeight: "58px",
+                      }}
+                    >
+                      <span>⭐ Minor Prize</span>
+                      <span className="text-base font-arcade">+{game.rewards.minor} Tickets</span>
+                    </button>
                   </div>
+                )}
 
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {game.multipliers.map((m) => {
-                      const isSelected = !isCustomMultiplier && selectedMultiplier === m;
-                      const payout = Math.round(currentBet * m);
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          id={`booth-mult-${m}`}
-                          onClick={() => {
-                            playTapSound();
-                            setIsCustomMultiplier(false);
-                            setSelectedMultiplier(m);
-                          }}
-                          className="rounded py-2 px-1 flex flex-col items-center justify-center cursor-pointer active:scale-[0.96]"
-                          style={{
-                            background: isSelected ? "rgba(57,255,20,0.18)" : "#0a0b10",
-                            border: `1px solid ${isSelected ? "var(--ok)" : "rgba(255,255,255,0.08)"}`,
-                            color: isSelected ? "var(--ok)" : "var(--text)",
-                          }}
-                        >
-                          <span className="font-bold text-sm leading-tight">{m}x</span>
-                          <span
-                            className="font-mono leading-tight mt-0.5"
-                            style={{ fontSize: "10px", color: isSelected ? "var(--ok)" : "var(--muted)" }}
+                {outcomeMode === "multiplier" && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between text-xs px-1">
+                      <span style={{ color: "var(--muted)" }}>
+                        Bet: <strong className="font-mono text-sm" style={{ color: "var(--coin)" }}>{currentBet} coins</strong>
+                      </span>
+                      <span style={{ color: "var(--muted)" }}>
+                        Return: <strong className="font-mono text-sm" style={{ color: "var(--ticket)" }}>{multiplierTickets} tickets</strong>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {game.multipliers.map((m) => {
+                        const isSelected = !isCustomMultiplier && selectedMultiplier === m;
+                        const payout = Math.round(currentBet * m);
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            id={`booth-mult-${m}`}
+                            onClick={() => {
+                              playTapSound();
+                              setIsCustomMultiplier(false);
+                              setSelectedMultiplier(m);
+                            }}
+                            className="rounded-xl py-2.5 px-1 flex flex-col items-center justify-center cursor-pointer active:scale-[0.96]"
+                            style={{
+                              background: isSelected ? "rgba(34,197,94,0.18)" : "#090a0d",
+                              border: `1px solid ${isSelected ? "var(--ok)" : "rgba(255,255,255,0.1)"}`,
+                              borderBottom: `3px solid ${isSelected ? "var(--ok)" : "#050608"}`,
+                              color: isSelected ? "var(--ok)" : "var(--text)",
+                            }}
                           >
-                            +{payout}
+                            <span className="font-bold text-sm leading-tight">{m}x</span>
+                            <span
+                              className="font-mono leading-tight mt-0.5"
+                              style={{ fontSize: "10px", color: isSelected ? "var(--ok)" : "var(--muted)" }}
+                            >
+                              +{payout}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      id="booth-custom-mult-toggle"
+                      onClick={() => {
+                        playTapSound();
+                        setIsCustomMultiplier(!isCustomMultiplier);
+                        if (!isCustomMultiplier && !customMultiplier) setCustomMultiplier("2.5");
+                      }}
+                      className="rounded-lg py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: isCustomMultiplier ? "rgba(34,197,94,0.14)" : "transparent",
+                        border: `1px solid ${isCustomMultiplier ? "var(--ok)" : "rgba(255,255,255,0.1)"}`,
+                        color: isCustomMultiplier ? "var(--ok)" : "var(--muted)",
+                      }}
+                    >
+                      {isCustomMultiplier ? "✦ Custom Multiplier" : "Custom Multiplier…"}
+                    </button>
+
+                    {isCustomMultiplier && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="booth-custom-mult-input"
+                          type="number"
+                          step="0.1"
+                          min="0.1"
+                          placeholder="e.g. 2.5"
+                          value={customMultiplier}
+                          onChange={(e) => setCustomMultiplier(e.target.value)}
+                          className="flex-1 min-w-0 rounded px-3 py-2 text-sm outline-none font-mono"
+                          style={{ background: "#090a0d", border: "1px solid var(--ok)", color: "var(--text)" }}
+                          autoFocus
+                        />
+                        <div className="flex items-baseline gap-1 shrink-0 font-mono text-sm">
+                          <span style={{ color: "var(--muted)" }}>=</span>
+                          <span className="font-bold text-base" style={{ color: "var(--ticket)" }}>
+                            {multiplierTickets}
                           </span>
-                        </button>
-                      );
-                    })}
+                          <span className="text-xs" style={{ color: "var(--muted)" }}>tix</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      id="booth-award-multiplier-btn"
+                      onClick={() => handleOutcome(multiplierTickets, `${activeMultiplier}x Multiplier`)}
+                      disabled={loading || multiplierTickets <= 0}
+                      className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
+                        color: "#090a0d",
+                        borderBottom: "4px solid #14532d",
+                        minHeight: "56px",
+                      }}
+                    >
+                      <span>🎉 Award Multiplier Win</span>
+                      <span className="text-base font-arcade">+{multiplierTickets} Tickets</span>
+                    </button>
                   </div>
+                )}
 
-                  <button
-                    type="button"
-                    id="booth-custom-mult-toggle"
-                    onClick={() => {
-                      playTapSound();
-                      setIsCustomMultiplier(!isCustomMultiplier);
-                      if (!isCustomMultiplier && !customMultiplier) setCustomMultiplier("2.5");
-                    }}
-                    className="rounded py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
-                    style={{
-                      background: isCustomMultiplier ? "rgba(57,255,20,0.14)" : "transparent",
-                      border: `1px solid ${isCustomMultiplier ? "var(--ok)" : "rgba(255,255,255,0.1)"}`,
-                      color: isCustomMultiplier ? "var(--ok)" : "var(--muted)",
-                    }}
-                  >
-                    {isCustomMultiplier ? "✦ Custom Multiplier" : "Custom Multiplier…"}
-                  </button>
+                {outcomeMode === "custom" && (
+                  <div className="flex flex-col gap-3">
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {[20, 30, 50, 75, 100, 150, 200, 250, 300, 500].map((amt) => {
+                        const isSelected = !isCustomTicket && selectedTicketAmount === amt;
+                        return (
+                          <button
+                            key={amt}
+                            type="button"
+                            id={`booth-ticket-amt-${amt}`}
+                            onClick={() => {
+                              playTapSound();
+                              setIsCustomTicket(false);
+                              setSelectedTicketAmount(amt);
+                            }}
+                            className="rounded-xl py-2.5 text-sm font-bold cursor-pointer active:scale-[0.96]"
+                            style={{
+                              background: isSelected ? "rgba(251,113,133,0.18)" : "#090a0d",
+                              border: `1px solid ${isSelected ? "var(--ticket)" : "rgba(255,255,255,0.1)"}`,
+                              borderBottom: `3px solid ${isSelected ? "var(--ticket)" : "#050608"}`,
+                              color: isSelected ? "var(--ticket)" : "var(--muted)",
+                              fontFamily: "var(--font-mono)",
+                            }}
+                          >
+                            {amt}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  {isCustomMultiplier && (
-                    <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      id="booth-custom-ticket-toggle"
+                      onClick={() => {
+                        playTapSound();
+                        setIsCustomTicket(!isCustomTicket);
+                        if (!isCustomTicket) setCustomTicket("");
+                      }}
+                      className="rounded-lg py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: isCustomTicket ? "rgba(251,113,133,0.14)" : "transparent",
+                        border: `1px solid ${isCustomTicket ? "var(--ticket)" : "rgba(255,255,255,0.1)"}`,
+                        color: isCustomTicket ? "var(--ticket)" : "var(--muted)",
+                      }}
+                    >
+                      {isCustomTicket ? "✦ Custom Amount" : "Custom Amount…"}
+                    </button>
+
+                    {isCustomTicket && (
                       <input
-                        id="booth-custom-mult-input"
+                        id="booth-custom-ticket-input"
                         type="number"
-                        step="0.1"
-                        min="0.1"
-                        placeholder="e.g. 2.5"
-                        value={customMultiplier}
-                        onChange={(e) => setCustomMultiplier(e.target.value)}
-                        className="flex-1 min-w-0 rounded px-3 py-2 text-sm outline-none font-mono"
-                        style={{ background: "#0a0b10", border: "1px solid var(--ok)", color: "var(--text)" }}
+                        min="1"
+                        placeholder="Enter ticket amount"
+                        value={customTicket}
+                        onChange={(e) => setCustomTicket(e.target.value)}
+                        className="w-full rounded px-4 py-3 text-base outline-none font-mono"
+                        style={{ background: "#090a0d", border: "1px solid var(--ticket)", color: "var(--text)" }}
                         autoFocus
                       />
-                      <div className="flex items-baseline gap-1 shrink-0 font-mono text-sm">
-                        <span style={{ color: "var(--muted)" }}>=</span>
-                        <span className="font-bold text-base" style={{ color: "var(--ticket)" }}>
-                          {multiplierTickets}
-                        </span>
-                        <span className="text-xs" style={{ color: "var(--muted)" }}>tix</span>
-                      </div>
-                    </div>
-                  )}
+                    )}
 
-                  <button
-                    id="booth-award-multiplier-btn"
-                    onClick={() => handleOutcome(multiplierTickets, `${activeMultiplier}x Multiplier`)}
-                    disabled={loading || multiplierTickets <= 0}
-                    className="btn btn-outcome rounded flex items-center justify-between px-5 font-bold active:scale-[0.96]"
-                    style={{ background: "var(--ok)", color: "var(--bg)", minHeight: "56px" }}
-                  >
-                    <span>🎉 Award Multiplier Win</span>
-                    <span className="text-base font-arcade">+{multiplierTickets} Tickets</span>
-                  </button>
-                </div>
-              )}
-
-              {outcomeMode === "custom" && (
-                <div className="flex flex-col gap-3">
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {[20, 30, 50, 75, 100, 150, 200, 250, 300, 500].map((amt) => {
-                      const isSelected = !isCustomTicket && selectedTicketAmount === amt;
-                      return (
-                        <button
-                          key={amt}
-                          type="button"
-                          id={`booth-ticket-amt-${amt}`}
-                          onClick={() => {
-                            playTapSound();
-                            setIsCustomTicket(false);
-                            setSelectedTicketAmount(amt);
-                          }}
-                          className="rounded py-2 text-sm font-bold cursor-pointer active:scale-[0.96]"
-                          style={{
-                            background: isSelected ? "rgba(255,62,165,0.18)" : "#0a0b10",
-                            border: `1px solid ${isSelected ? "var(--ticket)" : "rgba(255,255,255,0.08)"}`,
-                            color: isSelected ? "var(--ticket)" : "var(--muted)",
-                            fontFamily: "var(--font-mono)",
-                          }}
-                        >
-                          {amt}
-                        </button>
-                      );
-                    })}
+                    <button
+                      id="booth-award-custom-btn"
+                      onClick={() => handleOutcome(activeCustomTickets, "Custom Prize")}
+                      disabled={loading || activeCustomTickets <= 0}
+                      className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: "linear-gradient(135deg, #fb7185 0%, #e11d48 100%)",
+                        color: "#fff",
+                        borderBottom: "4px solid #9f1239",
+                        minHeight: "56px",
+                      }}
+                    >
+                      <span>🎁 Award Tickets</span>
+                      <span className="text-base font-arcade">+{activeCustomTickets} Tickets</span>
+                    </button>
                   </div>
+                )}
 
-                  <button
-                    type="button"
-                    id="booth-custom-ticket-toggle"
-                    onClick={() => {
-                      playTapSound();
-                      setIsCustomTicket(!isCustomTicket);
-                      if (!isCustomTicket) setCustomTicket("");
-                    }}
-                    className="rounded py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
-                    style={{
-                      background: isCustomTicket ? "rgba(255,62,165,0.14)" : "transparent",
-                      border: `1px solid ${isCustomTicket ? "var(--ticket)" : "rgba(255,255,255,0.1)"}`,
-                      color: isCustomTicket ? "var(--ticket)" : "var(--muted)",
-                    }}
-                  >
-                    {isCustomTicket ? "✦ Custom Amount" : "Custom Amount…"}
-                  </button>
-
-                  {isCustomTicket && (
-                    <input
-                      id="booth-custom-ticket-input"
-                      type="number"
-                      min="1"
-                      placeholder="Enter ticket amount"
-                      value={customTicket}
-                      onChange={(e) => setCustomTicket(e.target.value)}
-                      className="w-full rounded px-4 py-3 text-base outline-none font-mono"
-                      style={{ background: "#0a0b10", border: "1px solid var(--ticket)", color: "var(--text)" }}
-                      autoFocus
-                    />
-                  )}
-
-                  <button
-                    id="booth-award-custom-btn"
-                    onClick={() => handleOutcome(activeCustomTickets, "Custom Prize")}
-                    disabled={loading || activeCustomTickets <= 0}
-                    className="btn btn-outcome rounded flex items-center justify-between px-5 font-bold active:scale-[0.96]"
-                    style={{ background: "var(--ticket)", color: "#0a0b10", minHeight: "56px" }}
-                  >
-                    <span>🎁 Award Tickets</span>
-                    <span className="text-base font-arcade">+{activeCustomTickets} Tickets</span>
-                  </button>
-                </div>
-              )}
-
-              <button
-                id="booth-outcome-loss"
-                onClick={() => handleOutcome(game.rewards.loss, "Loss")}
-                disabled={loading}
-                className="btn btn-outcome rounded flex items-center justify-center font-semibold active:scale-[0.96]"
-                style={{
-                  background: "var(--raised)",
-                  border: "2px solid var(--border)",
-                  color: "var(--muted)",
-                  minHeight: "48px",
-                }}
-              >
-                No luck this time ({game.rewards.loss} tickets)
-              </button>
+                <button
+                  id="booth-outcome-loss"
+                  onClick={() => handleOutcome(game.rewards.loss, "Loss")}
+                  disabled={loading}
+                  className="rounded-xl flex items-center justify-center font-semibold cursor-pointer active:scale-[0.96]"
+                  style={{
+                    background: "#090a0d",
+                    border: "1px solid var(--border)",
+                    borderBottom: "3px solid #050608",
+                    color: "var(--muted)",
+                    minHeight: "48px",
+                  }}
+                >
+                  No luck this time ({game.rewards.loss} tickets)
+                </button>
+              </div>
             </section>
           )}
 
           {/* STEP 3: OUTCOME (GROUP) */}
           {playStep === "outcome" && playMode === "group" && (
-            <section className="card-elevated p-5 flex flex-col gap-4 max-w-2xl w-full mx-auto animate-panel-in">
+            <section
+              className="rounded-2xl p-5 flex flex-col gap-4 max-w-2xl w-full mx-auto animate-panel-in"
+              style={{
+                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                border: "1px solid rgba(34, 197, 94, 0.4)",
+              }}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="label-caps" style={{ color: "var(--ok)" }}>
-                    Step 4 · Group Payouts
+                    Scoreboard · Group Payouts
                   </span>
                   <h3 className="font-arcade text-lg text-white mt-0.5">
                     Distribute Round Payouts
@@ -1873,7 +1981,7 @@ export default function BoothPage() {
                   onClick={handleGroupRefundAll}
                   disabled={loading}
                   className="text-xs font-bold px-2.5 py-1.5 rounded shrink-0 cursor-pointer active:scale-[0.96]"
-                  style={{ background: "rgba(255, 68, 68, 0.15)", color: "var(--err)", border: "1px solid var(--err)" }}
+                  style={{ background: "rgba(239, 68, 68, 0.15)", color: "var(--err)", border: "1px solid var(--err)" }}
                 >
                   ↩ Refund All
                 </button>
@@ -1887,10 +1995,10 @@ export default function BoothPage() {
                   return (
                     <div
                       key={p.card.id}
-                      className="p-3 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       style={{
-                        background: awarded ? "rgba(57,255,20,0.08)" : "#0a0b10",
-                        border: `1px solid ${awarded ? "rgba(57,255,20,0.4)" : "rgba(255,255,255,0.08)"}`,
+                        background: awarded ? "rgba(34,197,94,0.08)" : "#090a0d",
+                        border: `1px solid ${awarded ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.08)"}`,
                       }}
                     >
                       <div className="min-w-0">
@@ -1901,7 +2009,7 @@ export default function BoothPage() {
                           {awarded && (
                             <span
                               className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0"
-                              style={{ background: "var(--ok)", color: "#0a0b10" }}
+                              style={{ background: "var(--ok)", color: "#090a0d" }}
                             >
                               ✓ {p.awardedLabel} (+{p.awardedTickets} tix)
                             </span>
@@ -1923,9 +2031,9 @@ export default function BoothPage() {
                               "1st Place (Grand)"
                             )
                           }
-                          className="text-xs px-2.5 py-1.5 rounded font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
+                          className="text-xs px-2.5 py-1.5 rounded-lg font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
                           style={{
-                            background: "rgba(255, 210, 31, 0.2)",
+                            background: "rgba(245, 158, 11, 0.2)",
                             border: "1px solid var(--coin)",
                             color: "var(--coin)",
                           }}
@@ -1942,9 +2050,9 @@ export default function BoothPage() {
                               "2nd Place"
                             )
                           }
-                          className="text-xs px-2.5 py-1.5 rounded font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
+                          className="text-xs px-2.5 py-1.5 rounded-lg font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
                           style={{
-                            background: "rgba(0,240,255,0.14)",
+                            background: "rgba(56,189,248,0.14)",
                             border: "1px solid var(--primary)",
                             color: "var(--primary)",
                           }}
@@ -1955,7 +2063,7 @@ export default function BoothPage() {
                           type="button"
                           disabled={loading || awarded}
                           onClick={() => handleAwardGroupPlayer(p.card.id, 0, "Eliminated / Loss")}
-                          className="text-xs px-2.5 py-1.5 rounded font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
+                          className="text-xs px-2.5 py-1.5 rounded-lg font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
                           style={{
                             background: "var(--surface)",
                             border: "1px solid var(--border)",
@@ -1984,127 +2092,142 @@ export default function BoothPage() {
             </section>
           )}
 
-          {/* STEP 4: DONE (SOLO) */}
+          {/* STEP 4: SCOREBOARD DONE (SOLO) */}
           {playStep === "done" && playMode === "solo" && card && outcomeResult && (
             <section
-              className="card-elevated p-6 flex flex-col gap-4 max-w-md w-full mx-auto animate-panel-in"
-              style={{ borderColor: outcomeResult.tickets > 0 ? "rgba(57,255,20,0.45)" : "rgba(255,255,255,0.08)" }}
+              className="rounded-2xl overflow-hidden max-w-md w-full mx-auto shadow-2xl animate-panel-in"
+              style={{
+                background: "#101219",
+                border: `2px solid ${outcomeResult.tickets > 0 ? "rgba(34,197,94,0.55)" : "rgba(255,255,255,0.14)"}`,
+              }}
             >
-              <div className="flex items-center justify-between">
-                <span className="label-caps" style={{ color: "var(--muted)" }}>
-                  Step 5 · Play Complete
-                </span>
+              <div
+                className="px-6 py-5 text-center border-b"
+                style={{
+                  background: outcomeResult.tickets > 0
+                    ? "radial-gradient(circle at top, rgba(34,197,94,0.18), transparent 75%)"
+                    : "rgba(255,255,255,0.02)",
+                  borderColor: "rgba(255,255,255,0.08)",
+                }}
+              >
                 <span
-                  className="text-xs font-bold px-2 py-0.5 rounded"
+                  className="label-caps px-3 py-1 rounded-full inline-block mb-2"
                   style={{
-                    background: outcomeResult.tickets > 0 ? "rgba(57,255,20,0.14)" : "rgba(255,255,255,0.06)",
+                    background: outcomeResult.tickets > 0 ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.06)",
                     color: outcomeResult.tickets > 0 ? "var(--ok)" : "var(--muted)",
-                    border: `1px solid ${outcomeResult.tickets > 0 ? "rgba(57,255,20,0.4)" : "rgba(255,255,255,0.1)"}`,
+                    border: `1px solid ${outcomeResult.tickets > 0 ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.1)"}`,
                   }}
                 >
-                  {outcomeResult.tickets > 0 ? "WIN" : "NO WIN"}
+                  {outcomeResult.tickets > 0 ? "★ HIGH SCORE WIN ★" : "ROUND OVER"}
                 </span>
-              </div>
-
-              <div className="flex flex-col gap-1 text-center py-2">
-                <span style={{ fontSize: "2.5rem" }}>
-                  {outcomeResult.tickets > 0 ? "🎉" : "🎲"}
-                </span>
-                <h2 className="text-xl font-bold text-white">{outcomeResult.label}</h2>
+                <h2 className="text-xl font-arcade text-white">{outcomeResult.label}</h2>
                 <p
-                  className="font-mono font-bold text-3xl"
+                  className="font-mono font-bold text-4xl mt-2"
                   style={{ color: outcomeResult.tickets > 0 ? "var(--ticket)" : "var(--muted)" }}
                 >
-                  {outcomeResult.tickets > 0 ? `+${outcomeResult.tickets} Tickets` : "0 Tickets"}
+                  {outcomeResult.tickets > 0 ? `+${outcomeResult.tickets} TIX` : "0 TIX"}
                 </p>
               </div>
 
-              <div
-                className="p-3 rounded-lg flex flex-col gap-2 text-xs"
-                style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}
-              >
-                <div className="flex items-center justify-between">
-                  <span style={{ color: "var(--muted)" }}>Cost wagered:</span>
-                  <span className="font-mono font-bold" style={{ color: "var(--coin)" }}>
-                    {chargedBet ?? 0} coins
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span style={{ color: "var(--muted)" }}>Remaining balance:</span>
-                  <div className="flex items-center gap-3 font-mono font-bold">
-                    <span style={{ color: "var(--coin)" }}>{card.coins} coins</span>
-                    <span style={{ color: "var(--ticket)" }}>{card.tickets} tix</span>
+              <div className="p-5 flex flex-col gap-4">
+                <div
+                  className="p-3.5 rounded-xl flex flex-col gap-2 text-xs"
+                  style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span style={{ color: "var(--muted)" }}>Wagered</span>
+                    <span className="font-mono font-bold" style={{ color: "var(--coin)" }}>
+                      {chargedBet ?? 0} coins
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span style={{ color: "var(--muted)" }}>Remaining Balance</span>
+                    <div className="flex items-center gap-3 font-mono font-bold">
+                      <span style={{ color: "var(--coin)" }}>{card.coins}c</span>
+                      <span style={{ color: "var(--ticket)" }}>{card.tickets} tix</span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex flex-col gap-2.5 pt-1">
-                {!game.oncePerCard && (chargedBet ?? (parseInt(bet, 10) || 0)) > 0 && (
+                <div className="flex flex-col gap-2.5">
+                  {!game.oncePerCard && (chargedBet ?? (parseInt(bet, 10) || 0)) > 0 && (
+                    <button
+                      type="button"
+                      id="booth-express-repeat-btn"
+                      onClick={handleExpressRepeat}
+                      disabled={loading || card.coins < (chargedBet ?? (parseInt(bet, 10) || game.cost))}
+                      className="w-full rounded-xl py-3.5 font-arcade text-sm font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96] disabled:opacity-45"
+                      style={{
+                        background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
+                        color: "#090a0d",
+                        borderBottom: "4px solid #92400e",
+                      }}
+                    >
+                      <span>⚡ Repeat &amp; Charge ({chargedBet ?? (parseInt(bet, 10) || game.cost)}c)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    id="booth-express-repeat-btn"
-                    onClick={handleExpressRepeat}
-                    disabled={loading || card.coins < (chargedBet ?? (parseInt(bet, 10) || game.cost))}
-                    className="btn btn-coin w-full py-3.5 text-base font-bold flex items-center justify-center gap-2 cyber-bevel active:scale-[0.96]"
+                    id="booth-play-again-btn"
+                    onClick={handlePlayAgain}
+                    className="btn btn-primary w-full py-3 text-sm font-bold active:scale-[0.96]"
                   >
-                    <span>⚡ Repeat &amp; Charge ({chargedBet ?? (parseInt(bet, 10) || game.cost)} coins)</span>
+                    🎮 Change Bet &amp; Play Again
                   </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      id="booth-scan-next-btn"
+                      onClick={() => handleNextPlayer(true)}
+                      className="btn btn-coin w-full py-3 text-sm font-bold active:scale-[0.96]"
+                    >
+                      📷 Scan Next Player
+                    </button>
+                    <button
+                      type="button"
+                      id="booth-next-player-btn"
+                      onClick={() => handleNextPlayer(false)}
+                      className="btn btn-secondary w-full py-3 text-sm font-semibold active:scale-[0.96]"
+                    >
+                      👤 Finish &amp; Clear
+                    </button>
+                  </div>
+                </div>
+
+                {lastAction && (
+                  <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>
+                      Mistake on this round?
+                    </span>
+                    <button
+                      type="button"
+                      id="booth-undo-done-btn"
+                      onClick={handleUndo}
+                      disabled={loading}
+                      className="text-xs font-bold px-3 py-1.5 rounded cursor-pointer active:scale-[0.96]"
+                      style={{
+                        background: "rgba(239,68,68,0.15)",
+                        border: "1px solid var(--err)",
+                        color: "var(--err)",
+                      }}
+                    >
+                      ↩ Undo Outcome
+                    </button>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  id="booth-play-again-btn"
-                  onClick={handlePlayAgain}
-                  className="btn btn-primary w-full py-3 text-sm font-bold active:scale-[0.96]"
-                >
-                  🎮 Change Bet &amp; Play Again
-                </button>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    id="booth-scan-next-btn"
-                    onClick={() => handleNextPlayer(true)}
-                    className="btn btn-coin w-full py-3 text-sm font-bold active:scale-[0.96]"
-                  >
-                    📷 Scan Next Player
-                  </button>
-                  <button
-                    type="button"
-                    id="booth-next-player-btn"
-                    onClick={() => handleNextPlayer(false)}
-                    className="btn btn-secondary w-full py-3 text-sm font-semibold active:scale-[0.96]"
-                  >
-                    👤 Finish &amp; Clear
-                  </button>
-                </div>
               </div>
-
-              {lastAction && (
-                <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
-                  <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    Mistake on this round?
-                  </span>
-                  <button
-                    type="button"
-                    id="booth-undo-done-btn"
-                    onClick={handleUndo}
-                    disabled={loading}
-                    className="text-xs font-bold px-3 py-1.5 rounded cursor-pointer active:scale-[0.96]"
-                    style={{
-                      background: "rgba(255,77,77,0.15)",
-                      border: "1px solid var(--err)",
-                      color: "var(--err)",
-                    }}
-                  >
-                    ↩ Undo Outcome
-                  </button>
-                </div>
-              )}
             </section>
           )}
 
           {/* STEP 4: DONE (GROUP) */}
           {playStep === "done" && playMode === "group" && (
-            <section className="card-elevated p-6 flex flex-col gap-4 max-w-lg w-full mx-auto animate-panel-in">
+            <section
+              className="rounded-2xl p-6 flex flex-col gap-4 max-w-lg w-full mx-auto animate-panel-in"
+              style={{
+                background: "#101219",
+                border: "2px solid rgba(34, 197, 94, 0.45)",
+              }}
+            >
               <div className="text-center">
                 <span className="label-caps" style={{ color: "var(--ok)" }}>
                   ✓ Group Match Complete
@@ -2135,7 +2258,7 @@ export default function BoothPage() {
             </section>
           )}
 
-          {/* Collapsible Station Recent History & 1-Tap Undo */}
+          {/* Collapsible Station Recent History */}
           {stationHistory.length > 0 && (
             <section className="card p-3.5 flex flex-col gap-2">
               <button
@@ -2161,7 +2284,7 @@ export default function BoothPage() {
                         <span
                           className="font-mono font-bold px-1.5 py-0.5 rounded text-[10px] shrink-0"
                           style={{
-                            background: item.type === "charge" ? "rgba(255,184,0,0.14)" : "rgba(57,255,20,0.14)",
+                            background: item.type === "charge" ? "rgba(245,158,11,0.14)" : "rgba(34,197,94,0.14)",
                             color: item.type === "charge" ? "var(--coin)" : "var(--ok)",
                           }}
                         >
@@ -2204,7 +2327,7 @@ export default function BoothPage() {
           title={playMode === "group" ? "Queue Group Cards" : "Booth — Scan Player Card"}
           continuous={playMode === "group"}
         />
-      </>
+      </div>
     </HostLock>
   );
 }
