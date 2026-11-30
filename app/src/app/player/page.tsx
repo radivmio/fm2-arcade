@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   getCard,
   redeemPromoCode,
+  formatRewardSummary,
   computePlayerBadges,
   computePlayerQuests,
   claimPlayerQuest,
@@ -394,7 +395,7 @@ export default function PlayerPage() {
     try {
       const res = await redeemPromoCode(card.id, promoCode);
       setPromoCode("");
-      showToast(`🎟️ Promo ${res.code} claimed! +${res.amount} ${res.currency}`, true);
+      showToast(`🎟️ Promo ${res.code} claimed! ${formatRewardSummary(res)}`, true);
       // Best-effort refresh of card data; if getCard fails, we still show success
       try {
         const updated = await getCard(card.id);
@@ -403,6 +404,9 @@ export default function PlayerPage() {
         // Update local state from the promo result as fallback
         setCard((prev) => {
           if (!prev) return prev;
+          if (res.voucher) {
+            return { ...prev, vouchers: [...(prev.vouchers ?? []), res.voucher] };
+          }
           return { ...prev, [res.currency]: res.newBalance };
         });
       }
@@ -1008,6 +1012,29 @@ export default function PlayerPage() {
                       {promoLoading ? "..." : "Claim"}
                     </button>
                   </div>
+                  {(card.vouchers ?? []).length > 0 && (
+                    <div className="flex flex-col gap-1.5 pt-1">
+                      <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                        Active Vouchers &amp; Perks ({(card.vouchers ?? []).length})
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(card.vouchers ?? []).map((v) => (
+                          <span
+                            key={v.id}
+                            className="px-2 py-0.5 rounded text-[11px] font-semibold"
+                            style={{
+                              background: "rgba(0, 240, 255, 0.12)",
+                              color: "var(--primary)",
+                              border: "1px solid rgba(0, 240, 255, 0.3)",
+                            }}
+                            title={`From: ${v.source}`}
+                          >
+                            🎟️ {v.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </section>
             )}

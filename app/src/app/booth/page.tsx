@@ -16,6 +16,9 @@ import {
   BoothQueue,
   subscribeFlashBounty,
   tryClaimFlashBounty,
+  consumeCardVoucher,
+  computeDiscountedCost,
+  CardVoucher,
   FlashBounty,
   ArcadeCard,
 } from "@/lib/cards";
@@ -102,6 +105,9 @@ export default function BoothPage() {
   const [boothLocked, setBoothLocked] = useState(false);
   const [keepCameraOpen, setKeepCameraOpen] = useState(false);
   const [happyHourMult, setHappyHourMult] = useState(1);
+  const [eventPlayDiscount, setEventPlayDiscount] = useState(0);
+  const [selectedPlayVoucherId, setSelectedPlayVoucherId] = useState<string | null>(null);
+  const [selectedBoostVoucherId, setSelectedBoostVoucherId] = useState<string | null>(null);
   const [boothStatuses, setBoothStatuses] = useState<Record<string, BoothStatus>>({});
   const [boothQueues, setBoothQueues] = useState<Record<string, BoothQueue>>({});
   const [flashBounty, setFlashBounty] = useState<FlashBounty | null>(null);
@@ -174,6 +180,7 @@ export default function BoothPage() {
     const unsub = subscribeEventBanner((b) => {
       const m = b?.ticketMultiplier ?? 1;
       setHappyHourMult(m > 1 ? m : 1);
+      setEventPlayDiscount(Math.max(0, Math.min(100, b?.playDiscountPercent ?? 0)));
     });
     const unsubBooths = subscribeBoothStatuses(setBoothStatuses);
     const unsubQueues = subscribeBoothQueues(setBoothQueues);
@@ -359,6 +366,8 @@ export default function BoothPage() {
       setPlayStep("bet");
       setChargedBet(null);
       setOutcomeResult(null);
+      setSelectedPlayVoucherId(null);
+      setSelectedBoostVoucherId(null);
       showToast(`Card loaded for ${found.name || "Player"}.`, true);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Lookup failed", false);
@@ -369,21 +378,62 @@ export default function BoothPage() {
 
   async function handleCharge() {
     if (!card) return;
-    const cost = parseInt(bet, 10);
-    if (!cost || cost <= 0) return;
+    const rawCost = parseInt(bet, 10);
+    if (!rawCost || rawCost <= 0) return;
 
     if (game.oncePerCard && card.playedGames?.includes(game.id)) {
       showToast(`⛔ ${card.name || "Player"} has already played ${game.label}! (One play limit)`, false);
       return;
     }
 
+    const cost = effectiveBet;
     setLoading(true);
     try {
       const prevCoins = card.coins;
       const prevTickets = card.tickets;
+
+      if (cost <= 0) {
+        let updatedVouchers = card.vouchers;
+        if (activePlayVoucher) {
+          updatedVouchers = await consumeCardVoucher(
+            card.id,
+            activePlayVoucher.id,
+            `Used ${activePlayVoucher.label} at ${game.label}`
+          );
+        }
+        setCard((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...(updatedVouchers ? { vouchers: updatedVouchers } : {}),
+              }
+            : prev
+        );
+        setSelectedPlayVoucherId(null);
+        setChargedBet(0);
+        setPlayStep("outcome");
+        playChargeSound();
+        hapticSuccess();
+        showToast(
+          activePlayVoucher
+            ? `🎟️ ${activePlayVoucher.label} applied! 0 coins charged.`
+            : "🎉 Free Play Event active! 0 coins charged.",
+          true
+        );
+        return;
+      }
+
       const { newBalance, passportBonus } = await chargePlay(card.id, cost, game.label, game.id);
+      let updatedVouchers = card.vouchers;
+      if (activePlayVoucher) {
+        updatedVouchers = await consumeCardVoucher(
+          card.id,
+          activePlayVoucher.id,
+          `Used ${activePlayVoucher.label} at ${game.label}`
+        );
+      }
       try {
-        localStorage.setItem(`arcade_booth_last_bet_${game.id}`, String(cost));
+        localStorage.setItem(`arcade_booth_last_bet_${game.id}`, String(rawCost));
       } catch {}
       setCard((prev) =>
         prev
@@ -392,9 +442,11 @@ export default function BoothPage() {
               coins: newBalance,
               tickets: prev.tickets + (passportBonus?.tickets ?? 0),
               playedGames: [...(prev.playedGames || []), game.id],
+              ...(updatedVouchers ? { vouchers: updatedVouchers } : {}),
             }
           : prev
       );
+      setSelectedPlayVoucherId(null);
       setLastAction({ type: "charge", amount: cost, prevCoins, prevTickets });
       pushStationHistory(card, "charge", cost, game.label);
       setChargedBet(cost);
@@ -444,8 +496,22 @@ export default function BoothPage() {
     try {
       const prevCoins = card.coins;
       const prevTickets = card.tickets;
-      const boostedTickets = tickets > 0 && happyHourMult > 1 ? Math.round(tickets * happyHourMult) : tickets;
-      const finalLabel = tickets > 0 && happyHourMult > 1 ? `${label} (${happyHourMult}× Happy Hour)` : label;
+      let boostedTickets = tickets > 0 && happyHourMult > 1 ? Math.round(tickets * happyHourMult) : tickets;
+      const labelParts = [label];
+      if (tickets > 0 && happyHourMult > 1) labelParts.push(`${happyHourMult}× Happy Hour`);
+
+      let updatedVouchers = card.vouchers;
+      if (tickets > 0 && activeBoostVoucher) {
+        boostedTickets = Math.round(boostedTickets * activeBoostVoucher.value);
+        labelParts.push(`${activeBoostVoucher.value}× Boost Voucher`);
+        updatedVouchers = await consumeCardVoucher(
+          card.id,
+          activeBoostVoucher.id,
+          `Used ${activeBoostVoucher.label} at ${game.label}`
+        );
+        setSelectedBoostVoucherId(null);
+      }
+      const finalLabel = labelParts.join(" · ");
       const { newBalance } = await adjustTickets(card.id, boostedTickets, `${game.label}: ${finalLabel}`);
       let finalTickets = newBalance;
       let bountyMsg = "";
@@ -454,13 +520,13 @@ export default function BoothPage() {
           const bRes = await tryClaimFlashBounty(card.id, game.id);
           if (bRes?.claimed) {
             finalTickets += bRes.bonusTickets;
-            bountyMsg = ` ⚡ +${bRes.bonusTickets} tix / +${bRes.bonusCoins} coins BOUNTY!`;
+            bountyMsg = ` ⚡ +${bRes.bonusTickets} tix / +${bRes.bonusCoins} coins${bRes.bonusVoucherLabel ? ` + ${bRes.bonusVoucherLabel}` : ""} BOUNTY!`;
           }
         } catch {
           // non-fatal
         }
       }
-      setCard((prev) => (prev ? { ...prev, tickets: finalTickets } : prev));
+      setCard((prev) => (prev ? { ...prev, tickets: finalTickets, ...(updatedVouchers ? { vouchers: updatedVouchers } : {}) } : prev));
       setLastAction({ type: "win", amount: boostedTickets, prevCoins, prevTickets });
       if (boostedTickets > 0) {
         pushStationHistory(card, "win", boostedTickets, finalLabel);
@@ -673,6 +739,38 @@ export default function BoothPage() {
   }
 
   const game = games[selectedGame];
+
+  const matchingPlayVouchers: CardVoucher[] = (card?.vouchers ?? []).filter(
+    (v) =>
+      (v.type === "free_play" || v.type === "play_discount") &&
+      (!v.gameId || v.gameId === "any" || v.gameId === game.id)
+  );
+  const matchingBoostVouchers: CardVoucher[] = (card?.vouchers ?? []).filter(
+    (v) =>
+      v.type === "ticket_boost" &&
+      (!v.gameId || v.gameId === "any" || v.gameId === game.id)
+  );
+  const activePlayVoucher =
+    matchingPlayVouchers.find((v) => v.id === selectedPlayVoucherId) ?? null;
+  const activeBoostVoucher =
+    matchingBoostVouchers.find((v) => v.id === selectedBoostVoucherId) ?? null;
+
+  const rawBetNum = parseInt(bet, 10) || 0;
+  const eventDiscountedBet =
+    eventPlayDiscount > 0
+      ? computeDiscountedCost(rawBetNum, { percent: eventPlayDiscount })
+      : rawBetNum;
+  const effectiveBet =
+    activePlayVoucher?.type === "free_play"
+      ? 0
+      : activePlayVoucher?.type === "play_discount"
+      ? computeDiscountedCost(
+          eventDiscountedBet,
+          activePlayVoucher.unit === "flat"
+            ? { flat: activePlayVoucher.value }
+            : { percent: activePlayVoucher.value }
+        )
+      : eventDiscountedBet;
   const currentBet =
     chargedBet !== null && chargedBet > 0
       ? chargedBet
@@ -1546,6 +1644,55 @@ export default function BoothPage() {
 
                 {playMode === "solo" && card && (
                   <>
+                    {/* Active Event Play Discount or Card Vouchers */}
+                    {(eventPlayDiscount > 0 || matchingPlayVouchers.length > 0) && (
+                      <div
+                        className="p-3 rounded-xl flex flex-col gap-2"
+                        style={{ background: "rgba(0, 240, 255, 0.06)", border: "1px solid rgba(0, 240, 255, 0.25)" }}
+                      >
+                        {eventPlayDiscount > 0 && (
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold" style={{ color: "var(--coin)" }}>
+                              🏷️ Live Event Discount Active
+                            </span>
+                            <span className="font-mono font-bold" style={{ color: "var(--ok)" }}>
+                              {eventPlayDiscount === 100 ? "FREE PLAY (100% OFF)" : `${eventPlayDiscount}% OFF`}
+                            </span>
+                          </div>
+                        )}
+                        {matchingPlayVouchers.length > 0 && (
+                          <div className="flex flex-col gap-1.5">
+                            <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary)" }}>
+                              🎟️ Player Vouchers ({matchingPlayVouchers.length}) — Tap to Apply
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {matchingPlayVouchers.map((v) => {
+                                const selected = selectedPlayVoucherId === v.id;
+                                return (
+                                  <button
+                                    key={v.id}
+                                    type="button"
+                                    onClick={() => {
+                                      playTapSound();
+                                      setSelectedPlayVoucherId(selected ? null : v.id);
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-[transform,background-color,border-color,color]"
+                                    style={{
+                                      background: selected ? "var(--primary)" : "#090a0d",
+                                      color: selected ? "#090a0d" : "var(--primary)",
+                                      border: `1px solid ${selected ? "var(--primary)" : "rgba(0,240,255,0.4)"}`,
+                                    }}
+                                  >
+                                    {selected ? "✓ " : ""}{v.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div
                       className="p-3.5 rounded-xl flex items-center justify-between gap-3"
                       style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
@@ -1555,9 +1702,14 @@ export default function BoothPage() {
                           Inserting
                         </span>
                         <div className="flex items-baseline gap-1.5">
-                          <span className="font-mono font-bold text-3xl leading-none" style={{ color: "var(--coin)" }}>
-                            {bet || "0"}
+                          <span className="font-mono font-bold text-3xl leading-none" style={{ color: effectiveBet === 0 ? "var(--ok)" : "var(--coin)" }}>
+                            {effectiveBet}
                           </span>
+                          {effectiveBet !== rawBetNum && rawBetNum > 0 && (
+                            <span className="text-xs font-mono line-through" style={{ color: "var(--dim)" }}>
+                              {rawBetNum}
+                            </span>
+                          )}
                           <span className="text-xs font-mono" style={{ color: "var(--muted)" }}>COINS</span>
                         </div>
                       </div>
@@ -1567,28 +1719,30 @@ export default function BoothPage() {
                         disabled={
                           loading ||
                           !bet ||
-                          parseInt(bet, 10) <= 0 ||
-                          card.coins < parseInt(bet || "0", 10) ||
+                          rawBetNum <= 0 ||
+                          card.coins < effectiveBet ||
                           (game.oncePerCard && card.playedGames?.includes(game.id))
                         }
                         className="rounded-xl px-6 py-3 font-arcade text-sm font-bold shrink-0 cursor-pointer active:scale-[0.96] disabled:opacity-45"
                         style={{
                           minHeight: "50px",
-                          background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
+                          background: effectiveBet === 0
+                            ? "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)"
+                            : "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
                           color: "#090a0d",
-                          borderBottom: "4px solid #92400e",
+                          borderBottom: effectiveBet === 0 ? "4px solid #14532d" : "4px solid #92400e",
                         }}
                       >
-                        {loading ? "Charging…" : "Insert Coins →"}
+                        {loading ? "Charging…" : effectiveBet === 0 ? "Use Free Play →" : "Insert Coins →"}
                       </button>
                     </div>
 
-                    {bet && parseInt(bet, 10) > 0 && card.coins < parseInt(bet || "0", 10) && (() => {
-                      const deficit = parseInt(bet, 10) - card.coins;
+                    {bet && rawBetNum > 0 && card.coins < effectiveBet && (() => {
+                      const deficit = effectiveBet - card.coins;
                       const pesosNeeded = Math.ceil(deficit / 50);
                       return (
                         <p className="text-xs font-semibold" style={{ color: "var(--err)" }}>
-                          ⚠ Short {deficit} coins (needs {bet}, has {card.coins}) — top up ₱{pesosNeeded} at Cashier.
+                          ⚠ Short {deficit} coins (needs {effectiveBet}, has {card.coins}) — top up ₱{pesosNeeded} at Cashier.
                         </p>
                       );
                     })()}
@@ -1717,6 +1871,40 @@ export default function BoothPage() {
                     </button>
                   ))}
                 </div>
+
+                {matchingBoostVouchers.length > 0 && (
+                  <div
+                    className="p-2.5 rounded-xl flex flex-col gap-1.5"
+                    style={{ background: "rgba(255, 0, 127, 0.08)", border: "1px solid rgba(255, 0, 127, 0.3)" }}
+                  >
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--secondary)" }}>
+                      ⚡ Ticket Boost Vouchers — Tap to Apply to Next Win
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {matchingBoostVouchers.map((v) => {
+                        const selected = selectedBoostVoucherId === v.id;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => {
+                              playTapSound();
+                              setSelectedBoostVoucherId(selected ? null : v.id);
+                            }}
+                            className="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-[transform,background-color,border-color,color]"
+                            style={{
+                              background: selected ? "var(--secondary)" : "#090a0d",
+                              color: selected ? "#090a0d" : "var(--secondary)",
+                              border: `1px solid ${selected ? "var(--secondary)" : "rgba(255,0,127,0.4)"}`,
+                            }}
+                          >
+                            {selected ? "✓ " : ""}{v.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {outcomeMode === "tiers" && (
                   <div className="flex flex-col gap-2.5">

@@ -24,6 +24,9 @@ import {
   clearLuckyDraw,
   adjustCoins,
   adjustTickets,
+  grantCardReward,
+  formatRewardSummary,
+  RewardSpec,
   subscribeLiveAuction,
   startLiveAuction,
   settleLiveAuction,
@@ -45,6 +48,7 @@ import {
 import gamesData from "@/data/games.json";
 import rewardsData from "@/data/rewards.json";
 import BoothTelemetryHUD from "@/components/BoothTelemetryHUD";
+import { RewardSelector } from "@/components/RewardSelector";
 
 type SortOption = "name" | "coins" | "tickets" | "status" | "recent";
 type AdminTab = "cards" | "analytics" | "promos" | "drops" | "events" | "export";
@@ -74,15 +78,13 @@ export default function AdminPage() {
   const [drops, setDrops] = useState<BulkDropRecord[]>([]);
   const [newPromoCode, setNewPromoCode] = useState("");
   const [newPromoLabel, setNewPromoLabel] = useState("");
-  const [newPromoCurrency, setNewPromoCurrency] = useState<"coins" | "tickets">("coins");
-  const [newPromoAmount, setNewPromoAmount] = useState("50");
+  const [promoReward, setPromoReward] = useState<RewardSpec>({ type: "coins", amount: 50 });
   const [newPromoMaxUses, setNewPromoMaxUses] = useState("");
   const [promoCreating, setPromoCreating] = useState(false);
 
   const [dropTarget, setDropTarget] = useState<BulkDropTarget>("all");
   const [dropTopN, setDropTopN] = useState("5");
-  const [dropCurrency, setDropCurrency] = useState<"coins" | "tickets">("coins");
-  const [dropAmount, setDropAmount] = useState("50");
+  const [dropReward, setDropReward] = useState<RewardSpec>({ type: "coins", amount: 50 });
   const [dropLabel, setDropLabel] = useState("");
   const [dropExecuting, setDropExecuting] = useState(false);
 
@@ -98,8 +100,7 @@ export default function AdminPage() {
   const [triviaQuestion, setTriviaQuestion] = useState("");
   const [triviaHint, setTriviaHint] = useState("");
   const [triviaWinnerId, setTriviaWinnerId] = useState("");
-  const [triviaRewardType, setTriviaRewardType] = useState<"coins" | "tickets">("coins");
-  const [triviaRewardAmt, setTriviaRewardAmt] = useState("50");
+  const [triviaRewardSpec, setTriviaRewardSpec] = useState<RewardSpec>({ type: "coins", amount: 50 });
   const [triviaAwarding, setTriviaAwarding] = useState(false);
   const [flashLabel, setFlashLabel] = useState("⚡ Flash Double Tickets Sprint!");
   const [flashMinutes, setFlashMinutes] = useState("10");
@@ -107,6 +108,8 @@ export default function AdminPage() {
   const [luckyDrawState, setLuckyDrawState] = useState<LuckyDrawState | null>(null);
   const [drawPrizeNote, setDrawPrizeNote] = useState("Free Mystery Prize!");
   const [drawFilter, setDrawFilter] = useState<"all" | "booths3" | "recent30m">("all");
+  const [drawAttachReward, setDrawAttachReward] = useState(false);
+  const [drawRewardSpec, setDrawRewardSpec] = useState<RewardSpec>({ type: "free_play", amount: 1, unit: "uses" });
   const [drawSpinning, setDrawSpinning] = useState(false);
 
   // v2.0: Live Auction & Flash Bounty state
@@ -123,6 +126,8 @@ export default function AdminPage() {
   const CARDS_PER_PAGE = 50;
   const [bountyTickets, setBountyTickets] = useState("75");
   const [bountyCoins, setBountyCoins] = useState("20");
+  const [bountyAttachVoucher, setBountyAttachVoucher] = useState(false);
+  const [bountyVoucherSpec, setBountyVoucherSpec] = useState<RewardSpec>({ type: "free_play", amount: 1, unit: "uses" });
   const [bountyClaims, setBountyClaims] = useState("5");
   const [bountyMinutes, setBountyMinutes] = useState("10");
   const [bountyBusy, setBountyBusy] = useState(false);
@@ -221,8 +226,11 @@ export default function AdminPage() {
       await createPromoCode({
         code: newPromoCode,
         label: newPromoLabel,
-        currency: newPromoCurrency,
-        amount: Number(newPromoAmount),
+        rewardType: promoReward.type,
+        amount: promoReward.amount,
+        unit: promoReward.unit,
+        gameId: promoReward.gameId,
+        gameName: promoReward.gameName,
         maxUses: newPromoMaxUses.trim() ? Number(newPromoMaxUses) : null,
       });
       showToast(`Promo code ${newPromoCode.trim().toUpperCase()} created!`, true);
@@ -243,14 +251,16 @@ export default function AdminPage() {
     }
     setDropExecuting(true);
     try {
-      const amt = Number(dropAmount);
       const { recipientCount } = await executeBulkDrop(dropPreviewRecipients, {
         label: dropLabel || "Arcade Bonus Drop",
         target: dropTarget,
-        currency: dropCurrency,
-        amount: amt,
+        rewardType: dropReward.type,
+        amount: dropReward.amount,
+        unit: dropReward.unit,
+        gameId: dropReward.gameId,
+        gameName: dropReward.gameName,
       });
-      showToast(`🚀 Dropped +${amt} ${dropCurrency} to ${recipientCount} players!`, true);
+      showToast(`🚀 Dropped ${formatRewardSummary(dropReward)} to ${recipientCount} players!`, true);
       setDropLabel("");
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Bulk drop failed", false);
@@ -297,6 +307,8 @@ export default function AdminPage() {
         subtitle: eventBannerState?.subtitle ?? bannerSubtitle.trim(),
         accent: eventBannerState?.accent ?? bannerAccent,
         ticketMultiplier: eventBannerState?.ticketMultiplier ?? 1,
+        playDiscountPercent: eventBannerState?.playDiscountPercent ?? 0,
+        prizeDiscountPercent: eventBannerState?.prizeDiscountPercent ?? 0,
         communityGoalTarget: Math.max(0, Number(goalTarget) || 0),
         communityGoalReward: goalReward.trim(),
         tickerText: tickerText.trim(),
@@ -338,6 +350,26 @@ export default function AdminPage() {
       mult > 1
         ? `Happy Hour ${mult}× Tickets is now LIVE across all booths!`
         : "Ticket multiplier reset to 1× normal."
+    );
+  }
+
+  async function handleSetPlayDiscount(pct: number) {
+    await saveBannerPatch(
+      { playDiscountPercent: pct },
+      pct === 100
+        ? "🎉 FREE PLAY EVENT is now LIVE across all booths!"
+        : pct > 0
+        ? `🏷️ ${pct}% OFF Play Discount is now LIVE across all booths!`
+        : "Play discount reset to normal pricing."
+    );
+  }
+
+  async function handleSetPrizeDiscount(pct: number) {
+    await saveBannerPatch(
+      { prizeDiscountPercent: pct },
+      pct > 0
+        ? `🎁 ${pct}% OFF Prize Counter Sale is now LIVE!`
+        : "Prize counter pricing reset to normal."
     );
   }
 
@@ -389,24 +421,19 @@ export default function AdminPage() {
 
   async function handleAwardTriviaWinner() {
     const player = cards.find((c) => c.id === triviaWinnerId);
-    const amt = Math.max(1, parseInt(triviaRewardAmt, 10) || 0);
     if (!player) {
       showToast("Select a player to award the Trivia bonus.", false);
       return;
     }
-    if (amt <= 0) {
+    if (triviaRewardSpec.amount <= 0) {
       showToast("Enter a valid reward amount.", false);
       return;
     }
     setTriviaAwarding(true);
     try {
       const winnerName = player.name || `#${player.id.slice(0, 6).toUpperCase()}`;
-      const rewardLabel = `+${amt} ${triviaRewardType === "coins" ? "coins" : "tickets"}`;
-      if (triviaRewardType === "coins") {
-        await adjustCoins(player.id, amt, `Trivia Winner Bonus (${rewardLabel})`);
-      } else {
-        await adjustTickets(player.id, amt, `Trivia Winner Bonus (${rewardLabel})`);
-      }
+      const rewardLabel = formatRewardSummary(triviaRewardSpec);
+      await grantCardReward(player.id, triviaRewardSpec, "Trivia Winner Bonus");
       await saveBannerPatch(
         {
           triviaWinnerName: winnerName,
@@ -472,8 +499,17 @@ export default function AdminPage() {
     setDrawSpinning(true);
     try {
       const winner = eligible[Math.floor(Math.random() * eligible.length)];
-      const res = await triggerLuckyDraw(winner, drawPrizeNote, filterLabel);
-      showToast(`🎲 Lucky Draw Winner: ${res.winnerName}!`, true);
+      const effectiveNote = drawAttachReward
+        ? `${drawPrizeNote.trim() ? drawPrizeNote.trim() + " · " : ""}${formatRewardSummary(drawRewardSpec)}`
+        : drawPrizeNote;
+      const res = await triggerLuckyDraw(winner, effectiveNote, filterLabel);
+      if (drawAttachReward && drawRewardSpec.amount > 0) {
+        await grantCardReward(winner.id, drawRewardSpec, "Lucky Draw Winner");
+      }
+      showToast(
+        `🎲 Lucky Draw Winner: ${res.winnerName}${drawAttachReward ? ` (${formatRewardSummary(drawRewardSpec)} sent!)` : "!"}`,
+        true
+      );
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Lucky Draw failed", false);
     } finally {
@@ -552,6 +588,7 @@ export default function AdminPage() {
         gameName,
         bonusTickets: Math.max(0, Number(bountyTickets) || 0),
         bonusCoins: Math.max(0, Number(bountyCoins) || 0),
+        bonusVoucher: bountyAttachVoucher ? bountyVoucherSpec : undefined,
         totalClaims: Math.max(1, Number(bountyClaims) || 5),
         durationMinutes: Math.max(1, Number(bountyMinutes) || 10),
       });
@@ -885,69 +922,48 @@ export default function AdminPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-                <div className="flex flex-col gap-1 lg:col-span-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Code
-                  </label>
-                  <input
-                    type="text"
-                    value={newPromoCode}
-                    onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. MATH50"
-                    className="px-3 py-2 text-xs font-mono uppercase"
-                  />
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Code
+                    </label>
+                    <input
+                      type="text"
+                      value={newPromoCode}
+                      onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                      placeholder="e.g. FREEPLAY1 / HALF50"
+                      className="px-3 py-2 text-xs font-mono uppercase"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Label / Note (opt)
+                    </label>
+                    <input
+                      type="text"
+                      value={newPromoLabel}
+                      onChange={(e) => setNewPromoLabel(e.target.value)}
+                      placeholder="Auto-filled if blank"
+                      className="px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Max Uses (opt)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={newPromoMaxUses}
+                      onChange={(e) => setNewPromoMaxUses(e.target.value)}
+                      placeholder="Unlimited"
+                      className="px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-col gap-1 lg:col-span-2">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Label / Note
-                  </label>
-                  <input
-                    type="text"
-                    value={newPromoLabel}
-                    onChange={(e) => setNewPromoLabel(e.target.value)}
-                    placeholder="e.g. Trivia Winner Bonus"
-                    className="px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Reward Type
-                  </label>
-                  <select
-                    value={newPromoCurrency}
-                    onChange={(e) => setNewPromoCurrency(e.target.value as "coins" | "tickets")}
-                    className="px-3 py-2 text-xs"
-                  >
-                    <option value="coins">Coins</option>
-                    <option value="tickets">Tickets</option>
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Amount
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={newPromoAmount}
-                    onChange={(e) => setNewPromoAmount(e.target.value)}
-                    className="px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Max Uses (opt)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={newPromoMaxUses}
-                    onChange={(e) => setNewPromoMaxUses(e.target.value)}
-                    placeholder="Unlimited"
-                    className="px-3 py-2 text-xs font-mono"
-                  />
-                </div>
+
+                <RewardSelector value={promoReward} onChange={setPromoReward} />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -993,8 +1009,8 @@ export default function AdminPage() {
                         <tr key={p.code} className="border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
                           <td className="py-2.5 pr-4 font-mono font-bold text-white whitespace-nowrap">{p.code}</td>
                           <td className="py-2.5 pr-4 max-w-[180px] truncate" style={{ color: "var(--muted)" }} title={p.label}>{p.label}</td>
-                          <td className="py-2.5 pr-4 font-mono font-bold" style={{ color: p.currency === "coins" ? "var(--coin)" : "var(--secondary)" }}>
-                            +{p.amount} {p.currency}
+                          <td className="py-2.5 pr-4 font-mono font-bold" style={{ color: (p.rewardType ?? p.currency) === "coins" ? "var(--coin)" : (p.rewardType ?? p.currency) === "tickets" ? "var(--secondary)" : "var(--primary)" }}>
+                            {formatRewardSummary(p)}
                           </td>
                           <td className="py-2.5 pr-4 font-mono">
                             {p.uses} / {p.maxUses ?? "∞"}
@@ -1059,90 +1075,69 @@ export default function AdminPage() {
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div>
                 <span className="label-caps" style={{ color: "var(--coin)" }}>
-                  Bulk Coin &amp; Ticket Drops
+                  Bulk Reward &amp; Voucher Drops
                 </span>
                 <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
-                  Send an instant bonus drop to all players or a specific segment (e.g. Happy Hour, Rescue Coins, Top N).
+                  Send coins, tickets, free plays, or discount vouchers to all players or a specific segment.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-                <div className="flex flex-col gap-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Target Audience
-                  </label>
-                  <select
-                    value={dropTarget}
-                    onChange={(e) => setDropTarget(e.target.value as BulkDropTarget)}
-                    className="px-3 py-2 text-xs"
-                  >
-                    <option value="all">All Registered Players</option>
-                    <option value="low_coins">Low Coins (&lt; 50)</option>
-                    <option value="zero_tickets">Zero Tickets (0)</option>
-                    <option value="top_n">Top N by Tickets</option>
-                  </select>
-                </div>
-                {dropTarget === "top_n" && (
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                   <div className="flex flex-col gap-1">
                     <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                      Top N Count
+                      Target Audience
+                    </label>
+                    <select
+                      value={dropTarget}
+                      onChange={(e) => setDropTarget(e.target.value as BulkDropTarget)}
+                      className="px-3 py-2 text-xs"
+                    >
+                      <option value="all">All Registered Players</option>
+                      <option value="low_coins">Low Coins (&lt; 50)</option>
+                      <option value="zero_tickets">Zero Tickets (0)</option>
+                      <option value="top_n">Top N by Tickets</option>
+                    </select>
+                  </div>
+                  {dropTarget === "top_n" && (
+                    <div className="flex flex-col gap-1">
+                      <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                        Top N Count
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={dropTopN}
+                        onChange={(e) => setDropTopN(e.target.value)}
+                        className="px-3 py-2 text-xs font-mono"
+                      />
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-1">
+                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                      Drop Label
                     </label>
                     <input
-                      type="number"
-                      min={1}
-                      value={dropTopN}
-                      onChange={(e) => setDropTopN(e.target.value)}
-                      className="px-3 py-2 text-xs font-mono"
+                      type="text"
+                      value={dropLabel}
+                      onChange={(e) => setDropLabel(e.target.value)}
+                      placeholder="e.g. Happy Hour Free Play"
+                      className="px-3 py-2 text-xs"
                     />
                   </div>
-                )}
-                <div className="flex flex-col gap-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Currency
-                  </label>
-                  <select
-                    value={dropCurrency}
-                    onChange={(e) => setDropCurrency(e.target.value as "coins" | "tickets")}
-                    className="px-3 py-2 text-xs"
-                  >
-                    <option value="coins">Coins</option>
-                    <option value="tickets">Tickets</option>
-                  </select>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Amount Each
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={dropAmount}
-                    onChange={(e) => setDropAmount(e.target.value)}
-                    className="px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div className="flex flex-col gap-1 lg:col-span-1">
-                  <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                    Drop Label
-                  </label>
-                  <input
-                    type="text"
-                    value={dropLabel}
-                    onChange={(e) => setDropLabel(e.target.value)}
-                    placeholder="e.g. Happy Hour Rain"
-                    className="px-3 py-2 text-xs"
-                  />
-                </div>
+
+                <RewardSelector value={dropReward} onChange={setDropReward} />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="text-xs font-mono" style={{ color: "var(--primary)" }}>
-                  Preview: Will award +{Number(dropAmount) || 0} {dropCurrency} to {dropPreviewRecipients.length} active players
+                  Preview: Will award {formatRewardSummary(dropReward)} to {dropPreviewRecipients.length} active players
                 </span>
                 <button
                   type="button"
                   onClick={handleExecuteDrop}
-                  disabled={dropExecuting || dropPreviewRecipients.length === 0 || (Number(dropAmount) || 0) <= 0}
+                  disabled={dropExecuting || dropPreviewRecipients.length === 0 || dropReward.amount <= 0}
                   className="btn btn-coin text-xs px-5"
                   style={{ minHeight: "40px" }}
                 >
@@ -1159,8 +1154,8 @@ export default function AdminPage() {
                     {drops.map((d) => (
                       <li key={d.id} className="flex items-center justify-between py-1 border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
                         <span className="text-white font-semibold truncate">{d.label}</span>
-                        <span className="font-mono shrink-0 ml-3" style={{ color: d.currency === "coins" ? "var(--coin)" : "var(--secondary)" }}>
-                          +{d.amount} {d.currency} × {d.recipientCount} players
+                        <span className="font-mono shrink-0 ml-3" style={{ color: (d.rewardType ?? d.currency) === "coins" ? "var(--coin)" : (d.rewardType ?? d.currency) === "tickets" ? "var(--secondary)" : "var(--primary)" }}>
+                          {formatRewardSummary(d)} × {d.recipientCount} players
                         </span>
                       </li>
                     ))}
@@ -1325,6 +1320,65 @@ export default function AdminPage() {
                 </div>
               </div>
 
+              {/* Global Event Play & Prize Discounts */}
+              <div className="pt-4 border-t grid grid-cols-1 md:grid-cols-2 gap-4" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                <div className="flex flex-col gap-2">
+                  <div>
+                    <span className="label-caps" style={{ color: "var(--coin)" }}>
+                      🏷️ Global Booth Play Discount
+                    </span>
+                    <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
+                      Makes all booths cheaper (or 100% Free Play!) while active.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[0, 25, 50, 100].map((pct) => {
+                      const isCurrent = (eventBannerState?.playDiscountPercent ?? 0) === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          disabled={bannerSaving}
+                          onClick={() => handleSetPlayDiscount(pct)}
+                          className={`btn text-xs px-3 ${isCurrent ? "btn-coin" : "btn-secondary"}`}
+                          style={{ minHeight: "34px" }}
+                        >
+                          {pct === 0 ? "Normal" : pct === 100 ? "FREE PLAY" : `${pct}% Off`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <div>
+                    <span className="label-caps" style={{ color: "var(--ok)" }}>
+                      🎁 Global Prize Counter Sale
+                    </span>
+                    <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
+                      Discounts ticket costs at the Prize Counter for all players.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[0, 25, 50].map((pct) => {
+                      const isCurrent = (eventBannerState?.prizeDiscountPercent ?? 0) === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          disabled={bannerSaving}
+                          onClick={() => handleSetPrizeDiscount(pct)}
+                          className={`btn text-xs px-3 ${isCurrent ? "btn-ok" : "btn-secondary"}`}
+                          style={{ minHeight: "34px" }}
+                        >
+                          {pct === 0 ? "Normal" : `${pct}% Off Prizes`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {/* Community Goal & Scrolling Ticker */}
               <div className="pt-4 border-t flex flex-col gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
                 <div>
@@ -1461,6 +1515,19 @@ export default function AdminPage() {
                   </button>
                 )}
               </div>
+
+              <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none" style={{ color: "var(--muted)" }}>
+                <input
+                  type="checkbox"
+                  checked={drawAttachReward}
+                  onChange={(e) => setDrawAttachReward(e.target.checked)}
+                />
+                <span>Also auto-send a card reward/voucher to the Lucky Draw winner</span>
+              </label>
+
+              {drawAttachReward && (
+                <RewardSelector value={drawRewardSpec} onChange={setDrawRewardSpec} compact />
+              )}
 
               {luckyDrawState?.active && (
                 <div
@@ -1625,56 +1692,40 @@ export default function AdminPage() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
-                  <div className="sm:col-span-2 flex flex-col gap-1 min-w-0">
-                    <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
-                      Select Player
-                    </label>
-                    <select
-                      value={triviaWinnerId}
-                      onChange={(e) => setTriviaWinnerId(e.target.value)}
-                      className="w-full min-w-0 px-3 py-2 text-xs rounded-lg border"
-                      style={{ background: "var(--bg)", borderColor: "var(--border)", color: "var(--text)" }}
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                    <div className="sm:col-span-2 flex flex-col gap-1 min-w-0">
+                      <label className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
+                        Select Player
+                      </label>
+                      <select
+                        value={triviaWinnerId}
+                        onChange={(e) => setTriviaWinnerId(e.target.value)}
+                        className="w-full min-w-0 px-3 py-2 text-xs rounded-lg border"
+                        style={{ background: "var(--bg)", borderColor: "var(--border)", color: "var(--text)" }}
+                      >
+                        <option value="">Choose registered player…</option>
+                        {cards
+                          .filter((c) => c.name && !c.frozen)
+                          .sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} (#{c.id.slice(0, 6).toUpperCase()})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={triviaAwarding || !triviaWinnerId}
+                      onClick={handleAwardTriviaWinner}
+                      className="btn btn-ok text-xs px-4"
+                      style={{ minHeight: "36px" }}
                     >
-                      <option value="">Choose registered player…</option>
-                      {cards
-                        .filter((c) => c.name && !c.frozen)
-                        .sort((a, b) => (a.name || "").localeCompare(b.name || ""))
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} (#{c.id.slice(0, 6).toUpperCase()})
-                          </option>
-                        ))}
-                    </select>
+                      {triviaAwarding ? "Awarding…" : "🎉 Award Winner"}
+                    </button>
                   </div>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="number"
-                      min={1}
-                      max={1000}
-                      value={triviaRewardAmt}
-                      onChange={(e) => setTriviaRewardAmt(e.target.value)}
-                      className="w-20 px-2.5 py-2 text-xs font-mono"
-                    />
-                    <select
-                      value={triviaRewardType}
-                      onChange={(e) => setTriviaRewardType(e.target.value as "coins" | "tickets")}
-                      className="flex-1 px-2 py-2 text-xs rounded-lg border"
-                      style={{ background: "var(--bg)", borderColor: "var(--border)", color: "var(--text)" }}
-                    >
-                      <option value="coins">Coins</option>
-                      <option value="tickets">Tickets</option>
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={triviaAwarding || !triviaWinnerId}
-                    onClick={handleAwardTriviaWinner}
-                    className="btn btn-ok text-xs px-4"
-                    style={{ minHeight: "36px" }}
-                  >
-                    {triviaAwarding ? "Awarding…" : "🎉 Award Winner"}
-                  </button>
+                  <RewardSelector value={triviaRewardSpec} onChange={setTriviaRewardSpec} compact />
                 </div>
               </div>
             </section>
@@ -1872,6 +1923,19 @@ export default function AdminPage() {
                   </div>
                 </div>
               </div>
+
+              <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none" style={{ color: "var(--muted)" }}>
+                <input
+                  type="checkbox"
+                  checked={bountyAttachVoucher}
+                  onChange={(e) => setBountyAttachVoucher(e.target.checked)}
+                />
+                <span>Also award a bonus voucher/perk to Flash Bounty winners</span>
+              </label>
+
+              {bountyAttachVoucher && (
+                <RewardSelector value={bountyVoucherSpec} onChange={setBountyVoucherSpec} vouchersOnly compact />
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <button

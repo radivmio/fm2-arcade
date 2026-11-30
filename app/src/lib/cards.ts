@@ -63,9 +63,119 @@ export function getGameAnalytics(
   };
 }
 
+export type RewardType =
+  | "coins"
+  | "tickets"
+  | "free_play"
+  | "play_discount"
+  | "prize_discount"
+  | "ticket_boost"
+  | "free_crate";
+
+export type VoucherUnit = "percent" | "flat" | "multiplier" | "uses";
+
+export interface CardVoucher {
+  id: string;
+  type: Exclude<RewardType, "coins" | "tickets">;
+  label: string;
+  value: number;
+  unit?: VoucherUnit;
+  gameId?: string;
+  gameName?: string;
+  source: string;
+  createdAt: string;
+}
+
+export interface RewardSpec {
+  type: RewardType;
+  amount: number;
+  unit?: VoucherUnit;
+  label?: string;
+  gameId?: string;
+  gameName?: string;
+}
+
+/**
+ * Format any RewardSpec (or legacy currency/amount promo/drop) into a concise human-readable label.
+ */
+export function formatRewardSummary(spec: {
+  rewardType?: RewardType;
+  type?: RewardType;
+  currency?: "coins" | "tickets";
+  amount?: number;
+  value?: number;
+  unit?: VoucherUnit;
+  gameId?: string;
+  gameName?: string;
+}): string {
+  const rType: RewardType = spec.rewardType ?? spec.type ?? spec.currency ?? "coins";
+  const val = Math.max(0, spec.amount ?? spec.value ?? 0);
+  const scope = spec.gameId && spec.gameId !== "any" ? ` (${spec.gameName || spec.gameId})` : "";
+
+  switch (rType) {
+    case "coins":
+      return `+${val} coins`;
+    case "tickets":
+      return `+${val} tickets`;
+    case "free_play":
+      return `${val > 1 ? `${val} Free Plays` : "1 Free Play"}${scope}`;
+    case "play_discount":
+      return spec.unit === "flat"
+        ? `-${val} coins off Play${scope}`
+        : `${val}% Off Play${scope}`;
+    case "prize_discount":
+      return spec.unit === "flat"
+        ? `-${val} tix off Prize`
+        : `${val}% Off Prize`;
+    case "ticket_boost":
+      return `${val}× Ticket Boost${scope}`;
+    case "free_crate":
+      return val > 1 ? `${val} Free Crate Spins` : "1 Free Crate Spin";
+  }
+}
+
+export function buildVoucherFromSpec(spec: RewardSpec, source: string): CardVoucher {
+  if (spec.type === "coins" || spec.type === "tickets") {
+    throw new Error("Currency rewards cannot be converted into vouchers.");
+  }
+  const cleanVal = Math.max(1, Number.isFinite(spec.amount) ? spec.amount : 1);
+  const voucher: CardVoucher = {
+    id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: spec.type,
+    label: (spec.label || "").trim() || formatRewardSummary(spec),
+    value: cleanVal,
+    source,
+    createdAt: new Date().toISOString(),
+  };
+  if (spec.unit) voucher.unit = spec.unit;
+  if (spec.gameId && spec.gameId !== "any") {
+    voucher.gameId = spec.gameId;
+    if (spec.gameName) voucher.gameName = spec.gameName;
+  }
+  return voucher;
+}
+
+/**
+ * Compute discounted coin/ticket cost given a percentage (0-100) or flat discount.
+ */
+export function computeDiscountedCost(
+  baseCost: number,
+  discount: { percent?: number; flat?: number }
+): number {
+  let cost = Math.max(0, Math.round(baseCost));
+  if (discount.percent && discount.percent > 0) {
+    const pct = Math.min(100, discount.percent);
+    cost = Math.max(0, Math.round(cost * (1 - pct / 100)));
+  }
+  if (discount.flat && discount.flat > 0) {
+    cost = Math.max(0, cost - Math.round(discount.flat));
+  }
+  return cost;
+}
+
 export interface CardLog {
   id: string;
-  type: "recharge" | "charge" | "win" | "loss" | "redeem" | "refund";
+  type: "recharge" | "charge" | "win" | "loss" | "redeem" | "refund" | "voucher";
   currency: "coins" | "tickets";
   delta: number;
   balanceAfter: number;
@@ -84,6 +194,7 @@ export interface ArcadeCard {
   passportMilestones?: string[]; // Unlocked Math Passport milestone keys
   redeemedPromos?: string[]; // Uppercase promo codes already claimed by this card
   claimedQuests?: string[]; // Quest IDs already claimed by this card
+  vouchers?: CardVoucher[]; // Active perks/vouchers (free plays, discounts, boosts, crate spins)
   createdAt: Timestamp | null;
   registeredAt: Timestamp | null;
   recentLogs?: CardLog[];
@@ -738,7 +849,11 @@ export interface PromoCode {
   code: string;
   label: string;
   currency: "coins" | "tickets";
+  rewardType?: RewardType;
   amount: number;
+  unit?: VoucherUnit;
+  gameId?: string;
+  gameName?: string;
   maxUses: number | null;
   uses: number;
   active: boolean;
@@ -748,8 +863,12 @@ export interface PromoCode {
 export interface CreatePromoInput {
   code: string;
   label?: string;
-  currency: "coins" | "tickets";
+  currency?: "coins" | "tickets";
+  rewardType?: RewardType;
   amount: number;
+  unit?: VoucherUnit;
+  gameId?: string;
+  gameName?: string;
   maxUses?: number | null;
 }
 
@@ -778,7 +897,10 @@ export async function createPromoCode(input: CreatePromoInput): Promise<void> {
   if (!normalized || normalized.length < 3) {
     throw new Error("Promo code must be at least 3 alphanumeric characters.");
   }
-  const amount = Math.floor(input.amount);
+  const rewardType: RewardType = input.rewardType ?? input.currency ?? "coins";
+  const amount = Number.isFinite(input.amount) && input.amount > 0
+    ? (rewardType === "ticket_boost" ? Number(input.amount) : Math.floor(input.amount))
+    : 0;
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error("Reward amount must be greater than 0.");
   }
@@ -793,16 +915,37 @@ export async function createPromoCode(input: CreatePromoInput): Promise<void> {
     throw new Error(`Promo code "${normalized}" already exists.`);
   }
 
-  await setDoc(promoRef, {
+  const currency: "coins" | "tickets" =
+    rewardType === "tickets" || rewardType === "prize_discount" || rewardType === "ticket_boost" || rewardType === "free_crate"
+      ? "tickets"
+      : "coins";
+
+  const payload: Record<string, unknown> = {
     code: normalized,
-    label: (input.label ?? "").trim() || `${normalized} Bonus`,
-    currency: input.currency,
+    label:
+      (input.label ?? "").trim() ||
+      formatRewardSummary({
+        rewardType,
+        amount,
+        unit: input.unit,
+        gameId: input.gameId,
+        gameName: input.gameName,
+      }),
+    currency,
+    rewardType,
     amount,
     maxUses,
     uses: 0,
     active: true,
     createdAt: serverTimestamp(),
-  });
+  };
+  if (input.unit) payload.unit = input.unit;
+  if (input.gameId && input.gameId !== "any") {
+    payload.gameId = input.gameId;
+    if (input.gameName) payload.gameName = input.gameName;
+  }
+
+  await setDoc(promoRef, payload);
 }
 
 /** Toggle a promo code active/paused. */
@@ -817,12 +960,24 @@ export async function deletePromoCode(code: string): Promise<void> {
 
 /**
  * Atomically redeem a dynamic promo code onto a player's card.
+ * Supports both straight-up coins/tickets AND vouchers (free play, discounts, boosts, free crate).
  * Prevents double-redemption per card and enforces maxUses & active status.
  */
 export async function redeemPromoCode(
   cardId: string,
   rawCode: string
-): Promise<{ code: string; label: string; currency: "coins" | "tickets"; amount: number; newBalance: number }> {
+): Promise<{
+  code: string;
+  label: string;
+  rewardType: RewardType;
+  currency: "coins" | "tickets";
+  amount: number;
+  unit?: VoucherUnit;
+  gameId?: string;
+  gameName?: string;
+  voucher?: CardVoucher;
+  newBalance: number;
+}> {
   const normalized = rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   if (!normalized) throw new Error("Enter a promo code first.");
 
@@ -857,44 +1012,93 @@ export async function redeemPromoCode(
       throw new Error(`"${normalized}" has already been redeemed on this card.`);
     }
 
-    const currentBal = promo.currency === "coins" ? card.coins : card.tickets;
-    const newBalance = currentBal + promo.amount;
+    const rewardType: RewardType = promo.rewardType ?? promo.currency ?? "coins";
+
+    if (rewardType === "coins" || rewardType === "tickets") {
+      const currentBal = rewardType === "coins" ? card.coins : card.tickets;
+      const newBalance = currentBal + promo.amount;
+      const log = makeLog({
+        type: rewardType === "coins" ? "recharge" : "win",
+        currency: rewardType,
+        delta: promo.amount,
+        balanceAfter: newBalance,
+        label: `Promo ${normalized}: ${promo.label}`,
+        timestamp: new Date().toISOString(),
+      });
+      const recentLogs = appendLog(card.recentLogs, log);
+
+      tx.update(promoRef, { uses: increment(1) });
+      tx.update(cardRef, {
+        [rewardType]: newBalance,
+        recentLogs,
+        redeemedPromos: arrayUnion(normalized),
+      });
+
+      return {
+        code: normalized,
+        label: promo.label,
+        rewardType,
+        currency: rewardType,
+        amount: promo.amount,
+        newBalance,
+      };
+    }
+
+    const voucher = buildVoucherFromSpec(
+      {
+        type: rewardType,
+        amount: promo.amount,
+        unit: promo.unit,
+        label: promo.label,
+        gameId: promo.gameId,
+        gameName: promo.gameName,
+      },
+      `Promo ${normalized}`
+    );
     const log = makeLog({
-      type: promo.currency === "coins" ? "recharge" : "win",
-      currency: promo.currency,
-      delta: promo.amount,
-      balanceAfter: newBalance,
-      label: `Promo ${normalized}: ${promo.label}`,
+      type: "voucher",
+      currency: promo.currency || "coins",
+      delta: 0,
+      balanceAfter: card.coins,
+      label: `Promo ${normalized}: ${voucher.label}`,
       timestamp: new Date().toISOString(),
     });
     const recentLogs = appendLog(card.recentLogs, log);
+    const nextVouchers = [...(card.vouchers ?? []), voucher];
 
     tx.update(promoRef, { uses: increment(1) });
     tx.update(cardRef, {
-      [promo.currency]: newBalance,
+      vouchers: nextVouchers,
       recentLogs,
       redeemedPromos: arrayUnion(normalized),
     });
 
     return {
       code: normalized,
-      label: promo.label,
-      currency: promo.currency,
+      label: voucher.label,
+      rewardType,
+      currency: promo.currency || "coins",
       amount: promo.amount,
-      newBalance,
+      unit: promo.unit,
+      gameId: promo.gameId,
+      gameName: promo.gameName,
+      voucher,
+      newBalance: card.coins,
     };
   });
 
-  try {
-    await setDoc(
-      doc(db, "system", "analytics"),
-      result.currency === "coins"
-        ? { totalRechargedCoins: increment(result.amount) }
-        : { totalTicketsAwarded: increment(result.amount) },
-      { merge: true }
-    );
-  } catch (err) {
-    console.warn("Analytics promo log error:", err);
+  if (result.rewardType === "coins" || result.rewardType === "tickets") {
+    try {
+      await setDoc(
+        doc(db, "system", "analytics"),
+        result.rewardType === "coins"
+          ? { totalRechargedCoins: increment(result.amount) }
+          : { totalTicketsAwarded: increment(result.amount) },
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn("Analytics promo log error:", err);
+    }
   }
 
   return result;
@@ -909,7 +1113,11 @@ export interface BulkDropRecord {
   label: string;
   target: BulkDropTarget;
   currency: "coins" | "tickets";
+  rewardType?: RewardType;
   amount: number;
+  unit?: VoucherUnit;
+  gameId?: string;
+  gameName?: string;
   recipientCount: number;
   createdAt: Timestamp | null;
 }
@@ -948,17 +1156,22 @@ export function selectBulkDropRecipients(
     .slice(0, Math.max(1, topN));
 }
 
-/** Execute a Bulk Drop of coins or tickets across all selected cards. */
+/** Execute a Bulk Drop of coins, tickets, or vouchers across all selected cards. */
 export async function executeBulkDrop(
   recipients: ArcadeCard[],
   options: {
     label: string;
     target: BulkDropTarget;
-    currency: "coins" | "tickets";
+    currency?: "coins" | "tickets";
+    rewardType?: RewardType;
     amount: number;
+    unit?: VoucherUnit;
+    gameId?: string;
+    gameName?: string;
   }
 ): Promise<{ recipientCount: number }> {
-  const amount = Math.floor(options.amount);
+  const rewardType: RewardType = options.rewardType ?? options.currency ?? "coins";
+  const amount = rewardType === "ticket_boost" ? Number(options.amount) : Math.floor(options.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error("Drop amount must be greater than 0.");
   }
@@ -968,54 +1181,201 @@ export async function executeBulkDrop(
 
   const dropLabel = options.label.trim() || "Arcade Bonus Drop";
   const nowIso = new Date().toISOString();
+  const isCurrency = rewardType === "coins" || rewardType === "tickets";
+  const fallbackCurrency: "coins" | "tickets" =
+    rewardType === "tickets" || rewardType === "prize_discount" || rewardType === "ticket_boost" || rewardType === "free_crate"
+      ? "tickets"
+      : "coins";
 
   // Chunk into batches of 400 to stay safely below Firestore's 500-op batch limit
   for (let i = 0; i < recipients.length; i += 400) {
     const chunk = recipients.slice(i, i + 400);
     const batch = writeBatch(db);
     for (const card of chunk) {
-      const currentBal = options.currency === "coins" ? card.coins : card.tickets;
-      const newBalance = currentBal + amount;
-      const log = makeLog({
-        type: options.currency === "coins" ? "recharge" : "win",
-        currency: options.currency,
-        delta: amount,
-        balanceAfter: newBalance,
-        label: `Drop: ${dropLabel}`,
-        timestamp: nowIso,
-      });
-      batch.update(doc(db, "cards", card.id), {
-        [options.currency]: newBalance,
-        recentLogs: appendLog(card.recentLogs, log),
-      });
+      if (isCurrency) {
+        const currentBal = rewardType === "coins" ? card.coins : card.tickets;
+        const newBalance = currentBal + amount;
+        const log = makeLog({
+          type: rewardType === "coins" ? "recharge" : "win",
+          currency: rewardType,
+          delta: amount,
+          balanceAfter: newBalance,
+          label: `Drop: ${dropLabel}`,
+          timestamp: nowIso,
+        });
+        batch.update(doc(db, "cards", card.id), {
+          [rewardType]: newBalance,
+          recentLogs: appendLog(card.recentLogs, log),
+        });
+      } else {
+        const voucher = buildVoucherFromSpec(
+          {
+            type: rewardType,
+            amount,
+            unit: options.unit,
+            label: options.label.trim() || undefined,
+            gameId: options.gameId,
+            gameName: options.gameName,
+          },
+          `Drop: ${dropLabel}`
+        );
+        const log = makeLog({
+          type: "voucher",
+          currency: fallbackCurrency,
+          delta: 0,
+          balanceAfter: card.coins,
+          label: `Drop: ${voucher.label}`,
+          timestamp: nowIso,
+        });
+        batch.update(doc(db, "cards", card.id), {
+          vouchers: [...(card.vouchers ?? []), voucher],
+          recentLogs: appendLog(card.recentLogs, log),
+        });
+      }
     }
     await batch.commit();
   }
 
   const dropId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  await setDoc(doc(db, "drops", dropId), {
+  const dropDoc: Record<string, unknown> = {
     label: dropLabel,
     target: options.target,
-    currency: options.currency,
+    currency: fallbackCurrency,
+    rewardType,
     amount,
     recipientCount: recipients.length,
     createdAt: serverTimestamp(),
-  });
+  };
+  if (options.unit) dropDoc.unit = options.unit;
+  if (options.gameId && options.gameId !== "any") {
+    dropDoc.gameId = options.gameId;
+    if (options.gameName) dropDoc.gameName = options.gameName;
+  }
+  await setDoc(doc(db, "drops", dropId), dropDoc);
 
-  try {
-    const totalAmount = amount * recipients.length;
-    await setDoc(
-      doc(db, "system", "analytics"),
-      options.currency === "coins"
-        ? { totalRechargedCoins: increment(totalAmount) }
-        : { totalTicketsAwarded: increment(totalAmount) },
-      { merge: true }
-    );
-  } catch (err) {
-    console.warn("Analytics drop log error:", err);
+  if (isCurrency) {
+    try {
+      const totalAmount = amount * recipients.length;
+      await setDoc(
+        doc(db, "system", "analytics"),
+        rewardType === "coins"
+          ? { totalRechargedCoins: increment(totalAmount) }
+          : { totalTicketsAwarded: increment(totalAmount) },
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn("Analytics drop log error:", err);
+    }
   }
 
   return { recipientCount: recipients.length };
+}
+
+/**
+ * Atomically grant any RewardSpec (coins, tickets, or voucher) to a single card.
+ * Used by Lucky Draw, Trivia Winner, and Host Admin quick-grants.
+ */
+export async function grantCardReward(
+  cardId: string,
+  spec: RewardSpec,
+  source: string
+): Promise<{ voucher?: CardVoucher; newCoins?: number; newTickets?: number }> {
+  const cardRef = doc(db, "cards", cardId);
+  const res = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (!snap.exists()) throw new Error("Card not found.");
+    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+
+    if (spec.type === "coins") {
+      const next = card.coins + Math.round(spec.amount);
+      const logs = appendLog(card.recentLogs, {
+        type: "refund",
+        currency: "coins",
+        delta: Math.round(spec.amount),
+        balanceAfter: next,
+        label: `${source}: +${Math.round(spec.amount)} coins`,
+        timestamp: new Date().toISOString(),
+      });
+      tx.update(cardRef, { coins: next, recentLogs: logs });
+      return { newCoins: next };
+    }
+
+    if (spec.type === "tickets") {
+      const next = card.tickets + Math.round(spec.amount);
+      const logs = appendLog(card.recentLogs, {
+        type: "win",
+        currency: "tickets",
+        delta: Math.round(spec.amount),
+        balanceAfter: next,
+        label: `${source}: +${Math.round(spec.amount)} tickets`,
+        timestamp: new Date().toISOString(),
+      });
+      tx.update(cardRef, { tickets: next, recentLogs: logs });
+      return { newTickets: next };
+    }
+
+    const voucher = buildVoucherFromSpec(spec, source);
+    const logs = appendLog(card.recentLogs, {
+      type: "voucher",
+      currency: "coins",
+      delta: 0,
+      balanceAfter: card.coins,
+      label: `${source}: ${voucher.label}`,
+      timestamp: new Date().toISOString(),
+    });
+    tx.update(cardRef, {
+      vouchers: [...(card.vouchers ?? []), voucher],
+      recentLogs: logs,
+    });
+    return { voucher };
+  });
+
+  if (spec.type === "coins" || spec.type === "tickets") {
+    try {
+      await setDoc(
+        doc(db, "system", "analytics"),
+        spec.type === "coins"
+          ? { totalRechargedCoins: increment(Math.round(spec.amount)) }
+          : { totalTicketsAwarded: increment(Math.round(spec.amount)) },
+        { merge: true }
+      );
+    } catch {
+      // non-fatal
+    }
+  }
+
+  return res;
+}
+
+/**
+ * Atomically consume (remove) a voucher from a card after it is applied at Booth or Prizes.
+ */
+export async function consumeCardVoucher(
+  cardId: string,
+  voucherId: string,
+  usedLabel?: string
+): Promise<CardVoucher[]> {
+  const cardRef = doc(db, "cards", cardId);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (!snap.exists()) throw new Error("Card not found.");
+    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+    const existing = card.vouchers ?? [];
+    const target = existing.find((v) => v.id === voucherId);
+    if (!target) throw new Error("Voucher not found or already used.");
+
+    const remaining = existing.filter((v) => v.id !== voucherId);
+    const logs = appendLog(card.recentLogs, {
+      type: "voucher",
+      currency: "coins",
+      delta: 0,
+      balanceAfter: card.coins,
+      label: usedLabel || `Used Voucher: ${target.label}`,
+      timestamp: new Date().toISOString(),
+    });
+    tx.update(cardRef, { vouchers: remaining, recentLogs: logs });
+    return remaining;
+  });
 }
 
 // ─── Live Event Banner & Lucky Draw ──────────────────────────────
@@ -1028,6 +1388,8 @@ export interface EventBanner {
   subtitle: string;
   accent: BannerAccent;
   ticketMultiplier?: number; // 1, 1.5, or 2 (Happy Hour boost)
+  playDiscountPercent?: number; // 0, 25, 50, or 100 (Free Play Event!)
+  prizeDiscountPercent?: number; // 0, 25, or 50 (Prize Sale!)
   communityGoalTarget?: number; // e.g., 500 total plays
   communityGoalReward?: string; // e.g., "Unlocks 2× Tickets!"
   tickerText?: string; // Custom scrolling shoutout on Jumbotron
@@ -1445,14 +1807,17 @@ export async function saveMysteryConfig(cfg: MysteryCrateConfig): Promise<void> 
 export async function openMysteryCrate(
   cardId: string,
   costTickets: number,
-  pool: MysteryPoolItem[]
-): Promise<{ reward: MysteryPoolItem; newTickets: number; newCoins: number }> {
+  pool: MysteryPoolItem[],
+  freeVoucherId?: string
+): Promise<{ reward: MysteryPoolItem; newTickets: number; newCoins: number; remainingVouchers?: CardVoucher[] }> {
   if (pool.length === 0) {
     throw new Error("Mystery pool is empty. Select at least one prize or reward.");
   }
   const picked = pool[Math.floor(Math.random() * pool.length)];
   const cardRef = doc(db, "cards", cardId);
   const invRef = doc(db, "system", "inventory");
+
+  const effectiveCost = freeVoucherId ? 0 : costTickets;
 
   const result = await runTransaction(db, async (tx) => {
     const [cardSnap, invSnap] = await Promise.all([
@@ -1462,18 +1827,28 @@ export async function openMysteryCrate(
     if (!cardSnap.exists()) throw new Error("Card not found.");
     const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
     if (card.frozen) throw new Error("This card is frozen.");
-    if ((card.tickets || 0) < costTickets) {
-      throw new Error(`Not enough tickets (needs ${costTickets}, has ${card.tickets}).`);
+
+    let remainingVouchers = card.vouchers ?? [];
+    if (freeVoucherId) {
+      const foundVoucher = remainingVouchers.find((v) => v.id === freeVoucherId && v.type === "free_crate");
+      if (!foundVoucher) {
+        throw new Error("Free Mystery Crate voucher not found or already used.");
+      }
+      remainingVouchers = remainingVouchers.filter((v) => v.id !== freeVoucherId);
+    } else if ((card.tickets || 0) < effectiveCost) {
+      throw new Error(`Not enough tickets (needs ${effectiveCost}, has ${card.tickets}).`);
     }
 
-    let nextTickets = card.tickets - costTickets;
+    let nextTickets = card.tickets - effectiveCost;
     let nextCoins = card.coins;
     let logs = appendLog(card.recentLogs, {
-      type: "redeem",
+      type: freeVoucherId ? "voucher" : "redeem",
       currency: "tickets",
-      delta: -costTickets,
+      delta: -effectiveCost,
       balanceAfter: nextTickets,
-      label: `Mystery Crate (${picked.label})`,
+      label: freeVoucherId
+        ? `Free Crate Spin (${picked.label})`
+        : `Mystery Crate (${picked.label})`,
       timestamp: new Date().toISOString(),
     });
 
@@ -1508,23 +1883,35 @@ export async function openMysteryCrate(
       tx.update(invRef, { [picked.prizeId]: curStock - 1 });
     }
 
-    tx.update(cardRef, {
+    const updateFields: Record<string, unknown> = {
       tickets: nextTickets,
       coins: nextCoins,
       recentLogs: logs,
-    });
+    };
+    if (freeVoucherId) {
+      updateFields.vouchers = remainingVouchers;
+    }
 
-    return { reward: picked, newTickets: nextTickets, newCoins: nextCoins };
+    tx.update(cardRef, updateFields);
+
+    return {
+      reward: picked,
+      newTickets: nextTickets,
+      newCoins: nextCoins,
+      ...(freeVoucherId ? { remainingVouchers } : {}),
+    };
   });
 
-  try {
-    await setDoc(
-      doc(db, "system", "analytics"),
-      { totalTicketsRedeemed: increment(costTickets) },
-      { merge: true }
-    );
-  } catch {
-    // non-fatal
+  if (effectiveCost > 0) {
+    try {
+      await setDoc(
+        doc(db, "system", "analytics"),
+        { totalTicketsRedeemed: increment(effectiveCost) },
+        { merge: true }
+      );
+    } catch {
+      // non-fatal
+    }
   }
 
   return result;
@@ -1751,6 +2138,7 @@ export interface FlashBounty {
   gameName: string;
   bonusTickets: number;
   bonusCoins: number;
+  bonusVoucher?: RewardSpec;
   remainingClaims: number;
   totalClaims: number;
   endsAtIso: string;
@@ -1776,6 +2164,7 @@ export async function startFlashBounty(opts: {
   gameName: string;
   bonusTickets: number;
   bonusCoins: number;
+  bonusVoucher?: RewardSpec;
   totalClaims: number;
   durationMinutes: number;
 }): Promise<void> {
@@ -1783,7 +2172,7 @@ export async function startFlashBounty(opts: {
   const endsAtIso = new Date(
     Date.now() + Math.max(1, opts.durationMinutes) * 60 * 1000
   ).toISOString();
-  await setDoc(doc(db, "system", "flashBounty"), {
+  const payload: Record<string, unknown> = {
     active: true,
     gameId: opts.gameId,
     gameName: opts.gameName,
@@ -1792,7 +2181,11 @@ export async function startFlashBounty(opts: {
     remainingClaims: claims,
     totalClaims: claims,
     endsAtIso,
-  });
+  };
+  if (opts.bonusVoucher && opts.bonusVoucher.type !== "coins" && opts.bonusVoucher.type !== "tickets") {
+    payload.bonusVoucher = opts.bonusVoucher;
+  }
+  await setDoc(doc(db, "system", "flashBounty"), payload);
 }
 
 export async function clearFlashBounty(): Promise<void> {
@@ -1811,7 +2204,13 @@ export async function clearFlashBounty(): Promise<void> {
 export async function tryClaimFlashBounty(
   cardId: string,
   gameId: string
-): Promise<{ claimed: boolean; bonusTickets: number; bonusCoins: number; gameName: string } | null> {
+): Promise<{
+  claimed: boolean;
+  bonusTickets: number;
+  bonusCoins: number;
+  bonusVoucherLabel?: string;
+  gameName: string;
+} | null> {
   const bountyRef = doc(db, "system", "flashBounty");
   const cardRef = doc(db, "cards", cardId);
 
@@ -1850,12 +2249,37 @@ export async function tryClaimFlashBounty(
       });
     }
 
-    const nextClaims = bounty.remainingClaims - 1;
-    tx.update(cardRef, {
+    const cardUpdate: Record<string, unknown> = {
       tickets: nextTickets,
       coins: nextCoins,
       recentLogs: logs,
-    });
+    };
+
+    let bonusVoucherLabel: string | undefined;
+    if (
+      bounty.bonusVoucher &&
+      bounty.bonusVoucher.type !== "coins" &&
+      bounty.bonusVoucher.type !== "tickets"
+    ) {
+      const voucher = buildVoucherFromSpec(
+        bounty.bonusVoucher,
+        `Flash Bounty: ${bounty.gameName}`
+      );
+      bonusVoucherLabel = voucher.label;
+      logs = appendLog(logs, {
+        type: "voucher",
+        currency: "coins",
+        delta: 0,
+        balanceAfter: nextCoins,
+        label: `Flash Bounty Perk: ${voucher.label}`,
+        timestamp: new Date().toISOString(),
+      });
+      cardUpdate.recentLogs = logs;
+      cardUpdate.vouchers = [...(card.vouchers ?? []), voucher];
+    }
+
+    const nextClaims = bounty.remainingClaims - 1;
+    tx.update(cardRef, cardUpdate);
     tx.update(bountyRef, {
       remainingClaims: nextClaims,
       active: nextClaims > 0,
@@ -1865,6 +2289,7 @@ export async function tryClaimFlashBounty(
       claimed: true,
       bonusTickets: bounty.bonusTickets || 0,
       bonusCoins: bounty.bonusCoins || 0,
+      ...(bonusVoucherLabel ? { bonusVoucherLabel } : {}),
       gameName: bounty.gameName,
     };
   });

@@ -7,6 +7,7 @@ import {
   registerCard,
   rechargeCard,
   redeemPromoCode,
+  formatRewardSummary,
   updateCardSection,
   subscribeSections,
   ArcadeCard,
@@ -229,19 +230,26 @@ export default function CashierPage() {
       const res = await redeemPromoCode(card.id, promoCode);
       setCard((prev) => {
         if (!prev) return prev;
+        if (res.voucher) {
+          return {
+            ...prev,
+            vouchers: [...(prev.vouchers ?? []), res.voucher],
+            redeemedPromos: [...(prev.redeemedPromos ?? []), res.code],
+          };
+        }
         return {
           ...prev,
           [res.currency]: res.newBalance,
           redeemedPromos: [...(prev.redeemedPromos ?? []), res.code],
         };
       });
-      if (res.currency === "coins") {
+      if (!res.voucher && res.currency === "coins") {
         setNewBalance(res.newBalance);
       }
       setPromoCode("");
       playCoinSound();
       hapticSuccess();
-      showToast(`🎟️ Promo ${res.code} applied! +${res.amount} ${res.currency}`, true);
+      showToast(`🎟️ Promo ${res.code} applied! ${formatRewardSummary(res)}`, true);
     } catch (e: unknown) {
       hapticError();
       showToast(e instanceof Error ? e.message : "Failed to redeem promo code", false);
@@ -855,6 +863,23 @@ export default function CashierPage() {
                     {promoLoading ? "..." : "Apply"}
                   </button>
                 </div>
+                {(card.vouchers ?? []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(card.vouchers ?? []).map((v) => (
+                      <span
+                        key={v.id}
+                        className="px-2 py-0.5 rounded text-[11px] font-semibold"
+                        style={{
+                          background: "rgba(0, 240, 255, 0.12)",
+                          color: "var(--primary)",
+                          border: "1px solid rgba(0, 240, 255, 0.3)",
+                        }}
+                      >
+                        🎟️ {v.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </section>
             </div>
           )}

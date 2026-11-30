@@ -16,6 +16,10 @@ import {
   subscribeMysteryConfig,
   saveMysteryConfig,
   openMysteryCrate,
+  subscribeEventBanner,
+  consumeCardVoucher,
+  computeDiscountedCost,
+  CardVoucher,
   MysteryCrateConfig,
   MysteryPoolItem,
 } from "@/lib/cards";
@@ -94,6 +98,8 @@ export default function PrizesPage() {
   const [mysterySpinning, setMysterySpinning] = useState(false);
   const [mysteryResult, setMysteryResult] = useState<MysteryPoolItem | null>(null);
   const [mysteryConfigOpen, setMysteryConfigOpen] = useState(false);
+  const [eventPrizeDiscount, setEventPrizeDiscount] = useState(0);
+  const [selectedPrizeVoucherId, setSelectedPrizeVoucherId] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -102,12 +108,16 @@ export default function PrizesPage() {
     });
     const unsubAuction = subscribeLiveAuction(setAuction);
     const unsubMystery = subscribeMysteryConfig(setMysteryCfg);
+    const unsubBanner = subscribeEventBanner((b) => {
+      setEventPrizeDiscount(Math.max(0, Math.min(100, b?.prizeDiscountPercent ?? 0)));
+    });
     setAuctionNow(Date.now());
     const tick = setInterval(() => setAuctionNow(Date.now()), 1000);
     return () => {
       unsubscribe();
       unsubAuction();
       unsubMystery();
+      unsubBanner();
       clearInterval(tick);
     };
   }, []);
@@ -189,7 +199,7 @@ export default function PrizesPage() {
     }
   }
 
-  async function handleOpenMysteryCrate() {
+  async function handleOpenMysteryCrate(freeVoucherId?: string) {
     if (!card || mysterySpinning) return;
     const inStockPrizes: MysteryPoolItem[] = prizes
       .filter((p) => (inventory[p.id] ?? p.stock ?? 0) > 0)
@@ -216,19 +226,27 @@ export default function PrizesPage() {
     await new Promise((r) => setTimeout(r, 1200));
 
     try {
-      const res = await openMysteryCrate(card.id, mysteryCfg.costTickets, pool);
+      const res = await openMysteryCrate(card.id, mysteryCfg.costTickets, pool, freeVoucherId);
       setCard((prev) =>
-        prev ? { ...prev, tickets: res.newTickets, coins: res.newCoins } : prev
+        prev
+          ? {
+              ...prev,
+              tickets: res.newTickets,
+              coins: res.newCoins,
+              ...(res.remainingVouchers ? { vouchers: res.remainingVouchers } : {}),
+            }
+          : prev
       );
       setMysteryResult(res.reward);
       hapticSuccess();
       playRedeemSound();
+      const spent = freeVoucherId ? 0 : mysteryCfg.costTickets;
       setLastReceipt({
         itemLabel: res.reward.label,
         itemIcon: res.reward.icon,
-        ticketsSpent: mysteryCfg.costTickets,
+        ticketsSpent: spent,
         remainingTickets: res.newTickets,
-        detail: "Mystery Crate Reward",
+        detail: freeVoucherId ? "Free Mystery Crate Voucher" : "Mystery Crate Reward",
       });
       setStep("done");
       showToast(`🎁 Mystery Crate: Won ${res.reward.icon} ${res.reward.label}!`, true);
@@ -239,8 +257,33 @@ export default function PrizesPage() {
     }
   }
 
-  async function handleRedeem(cost: number, prizeId: string, prizeName: string, prizeIcon: string) {
+  const prizeDiscountVouchers: CardVoucher[] = (card?.vouchers ?? []).filter(
+    (v) => v.type === "prize_discount"
+  );
+  const freeCrateVouchers: CardVoucher[] = (card?.vouchers ?? []).filter(
+    (v) => v.type === "free_crate"
+  );
+  const activePrizeVoucher =
+    prizeDiscountVouchers.find((v) => v.id === selectedPrizeVoucherId) ?? null;
+
+  function getEffectivePrizeCost(baseCost: number): number {
+    let c = eventPrizeDiscount > 0
+      ? computeDiscountedCost(baseCost, { percent: eventPrizeDiscount })
+      : baseCost;
+    if (activePrizeVoucher) {
+      c = computeDiscountedCost(
+        c,
+        activePrizeVoucher.unit === "flat"
+          ? { flat: activePrizeVoucher.value }
+          : { percent: activePrizeVoucher.value }
+      );
+    }
+    return Math.max(1, c);
+  }
+
+  async function handleRedeem(rawCost: number, prizeId: string, prizeName: string, prizeIcon: string) {
     if (!card) return;
+    const cost = getEffectivePrizeCost(rawCost);
     const currentStock = inventory[prizeId] ?? prizes.find((p) => p.id === prizeId)?.stock ?? 0;
     if (currentStock <= 0) {
       showToast(`${prizeName} is OUT OF STOCK!`, false);
@@ -260,7 +303,20 @@ export default function PrizesPage() {
         `Prize: ${prizeName}`,
         currentStock
       );
-      setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
+      let updatedVouchers = card.vouchers;
+      if (activePrizeVoucher) {
+        updatedVouchers = await consumeCardVoucher(
+          card.id,
+          activePrizeVoucher.id,
+          `Used ${activePrizeVoucher.label} on ${prizeName}`
+        );
+        setSelectedPrizeVoucherId(null);
+      }
+      setCard((prev) =>
+        prev
+          ? { ...prev, tickets: newBalance, ...(updatedVouchers ? { vouchers: updatedVouchers } : {}) }
+          : prev
+      );
       hapticSuccess();
       playRedeemSound();
       setLastReceipt({
@@ -703,11 +759,60 @@ export default function PrizesPage() {
               {/* TAB: PRIZES VITRINE */}
               {activeTab === "prizes" && (
                 <div className="flex flex-col gap-5 animate-panel-in">
+                  {(eventPrizeDiscount > 0 || prizeDiscountVouchers.length > 0) && (
+                    <div
+                      className="p-3.5 rounded-2xl flex flex-col gap-2"
+                      style={{ background: "rgba(251, 113, 133, 0.08)", border: "1px solid rgba(251, 113, 133, 0.3)" }}
+                    >
+                      {eventPrizeDiscount > 0 && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold" style={{ color: "var(--secondary)" }}>
+                            🎁 Live Event Prize Sale Active
+                          </span>
+                          <span className="font-mono font-bold" style={{ color: "var(--ok)" }}>
+                            {eventPrizeDiscount}% OFF ALL PRIZES
+                          </span>
+                        </div>
+                      )}
+                      {prizeDiscountVouchers.length > 0 && (
+                        <div className="flex flex-col gap-1.5">
+                          <span className="label-caps" style={{ fontSize: "9px", color: "var(--secondary)" }}>
+                            🎟️ Prize Discount Vouchers ({prizeDiscountVouchers.length}) — Tap to Apply
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {prizeDiscountVouchers.map((v) => {
+                              const selected = selectedPrizeVoucherId === v.id;
+                              return (
+                                <button
+                                  key={v.id}
+                                  type="button"
+                                  onClick={() => {
+                                    playTapSound();
+                                    setSelectedPrizeVoucherId(selected ? null : v.id);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-[transform,background-color,border-color,color]"
+                                  style={{
+                                    background: selected ? "var(--secondary)" : "#090a0d",
+                                    color: selected ? "#090a0d" : "var(--secondary)",
+                                    border: `1px solid ${selected ? "var(--secondary)" : "rgba(251, 113, 133, 0.45)"}`,
+                                  }}
+                                >
+                                  {selected ? "✓ " : ""}{v.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {prizes.map((p) => {
                       const currentStock = inventory[p.id] ?? p.stock ?? 0;
                       const isOutOfStock = currentStock <= 0;
-                      const canAfford = card.tickets >= p.cost;
+                      const effectiveCost = getEffectivePrizeCost(p.cost);
+                      const canAfford = card.tickets >= effectiveCost;
                       const canRedeem = canAfford && !isOutOfStock;
 
                       return (
@@ -796,9 +901,16 @@ export default function PrizesPage() {
                           {/* Tactile Counter Bar */}
                           <div className="p-4 flex items-center justify-between gap-2 mt-auto">
                             <div>
-                              <span className="font-mono font-bold text-xl leading-none block" style={{ color: "var(--secondary)" }}>
-                                {p.cost}
-                              </span>
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="font-mono font-bold text-xl leading-none block" style={{ color: "var(--secondary)" }}>
+                                  {effectiveCost}
+                                </span>
+                                {effectiveCost !== p.cost && (
+                                  <span className="font-mono text-xs line-through" style={{ color: "var(--dim)" }}>
+                                    {p.cost}
+                                  </span>
+                                )}
+                              </div>
                               <span className="label-caps" style={{ fontSize: "8px", color: "var(--dim)" }}>
                                 TICKETS
                               </span>
@@ -822,7 +934,7 @@ export default function PrizesPage() {
                                 ? "Out of Stock"
                                 : canAfford
                                 ? "Claim Prize"
-                                : `Need ${p.cost - card.tickets}`}
+                                : `Need ${effectiveCost - card.tickets}`}
                             </button>
                           </div>
                         </li>
@@ -1054,9 +1166,27 @@ export default function PrizesPage() {
                       >
                         ⚙ Configure
                       </button>
+                      {freeCrateVouchers.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenMysteryCrate(freeCrateVouchers[0].id)}
+                          disabled={mysterySpinning}
+                          className="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-40 active:scale-[0.96]"
+                          style={{
+                            minHeight: "40px",
+                            background: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
+                            color: "#090a0d",
+                            borderBottom: "3px solid #14532d",
+                          }}
+                        >
+                          {mysterySpinning
+                            ? "🎲 Spinning…"
+                            : `🎟️ Use Free Crate (${freeCrateVouchers.length})`}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={handleOpenMysteryCrate}
+                        onClick={() => handleOpenMysteryCrate()}
                         disabled={mysterySpinning || card.tickets < mysteryCfg.costTickets}
                         className="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-40 active:scale-[0.96]"
                         style={{
