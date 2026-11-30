@@ -18,6 +18,8 @@ import {
   freezeCard,
   unfreezeCard,
   renameCard,
+  setCardStealth,
+  redeemPromoCode,
   subscribeEventBanner,
   setEventBanner,
   subscribeLuckyDraw,
@@ -79,6 +81,18 @@ export default function AdminPage() {
   const [renamingCardId, setRenamingCardId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
+
+  // Silent Admin Actions state
+  const [silentPanelOpen, setSilentPanelOpen] = useState(false);
+  const [silentCardId, setSilentCardId] = useState("");
+  const [silentCoinsInput, setSilentCoinsInput] = useState("250");
+  const [silentTicketsInput, setSilentTicketsInput] = useState("500");
+  const [silentPromoInput, setSilentPromoInput] = useState("");
+  const [silentRewardSpec, setSilentRewardSpec] = useState<RewardSpec>({
+    type: "free_play",
+    amount: 1,
+  });
+  const [silentBusy, setSilentBusy] = useState(false);
 
   // Dynamic Promos & Bulk Drops state
   const [promos, setPromos] = useState<PromoCode[]>([]);
@@ -492,7 +506,7 @@ export default function AdminPage() {
   }
 
   function getEligibleDrawCards(filter: "all" | "booths3" | "recent30m") {
-    const base = cards.filter((c) => c.name && c.name.trim().length > 0 && !c.frozen);
+    const base = cards.filter((c) => c.name && c.name.trim().length > 0 && !c.frozen && !c.stealth);
     if (filter === "booths3") {
       return base.filter((c) => (c.playedGames?.length ?? 0) >= 3);
     }
@@ -731,6 +745,92 @@ export default function AdminPage() {
       showToast(e instanceof Error ? e.message : "Rename failed", false);
     } finally {
       setRenameSaving(false);
+    }
+  }
+
+  async function handleToggleStealth(c: ArcadeCard) {
+    const next = !c.stealth;
+    const displayName = c.name ? `${c.name} (#${c.id.slice(0, 8).toUpperCase()})` : `#${c.id.slice(0, 8).toUpperCase()}`;
+    setActionLoadingId(c.id);
+    try {
+      await setCardStealth(c.id, next);
+      showToast(
+        next
+          ? `🕶️ ${displayName} is now in Stealth Mode (hidden from leaderboards & unlogged).`
+          : `${displayName} exited Stealth Mode.`,
+        true
+      );
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Failed to toggle Stealth Mode", false);
+    } finally {
+      setActionLoadingId(null);
+    }
+  }
+
+  async function handleSilentCoins(delta: number) {
+    if (!silentCardId) {
+      showToast("Select a target card first.", false);
+      return;
+    }
+    if (!Number.isFinite(delta) || delta === 0) return;
+    setSilentBusy(true);
+    try {
+      const { newBalance } = await adjustCoins(silentCardId, Math.round(delta), undefined, { silent: true });
+      showToast(`🕶️ Silently ${delta > 0 ? "added" : "deducted"} ${Math.abs(Math.round(delta))} coins (Balance: ${newBalance}).`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Silent coin action failed", false);
+    } finally {
+      setSilentBusy(false);
+    }
+  }
+
+  async function handleSilentTickets(delta: number) {
+    if (!silentCardId) {
+      showToast("Select a target card first.", false);
+      return;
+    }
+    if (!Number.isFinite(delta) || delta === 0) return;
+    setSilentBusy(true);
+    try {
+      const { newBalance } = await adjustTickets(silentCardId, Math.round(delta), undefined, { silent: true });
+      showToast(`🕶️ Silently ${delta > 0 ? "added" : "deducted"} ${Math.abs(Math.round(delta))} tickets (Balance: ${newBalance}).`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Silent ticket action failed", false);
+    } finally {
+      setSilentBusy(false);
+    }
+  }
+
+  async function handleSilentPromo() {
+    if (!silentCardId || !silentPromoInput.trim()) {
+      showToast("Select a card and enter a promo code.", false);
+      return;
+    }
+    setSilentBusy(true);
+    try {
+      const res = await redeemPromoCode(silentCardId, silentPromoInput, { silent: true });
+      showToast(`🕶️ Silently redeemed ${res.code}: ${res.summary}`, true);
+      setSilentPromoInput("");
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Silent promo failed", false);
+    } finally {
+      setSilentBusy(false);
+    }
+  }
+
+  async function handleSilentReward() {
+    if (!silentCardId) {
+      showToast("Select a target card first.", false);
+      return;
+    }
+    setSilentBusy(true);
+    try {
+      await grantCardReward(silentCardId, silentRewardSpec, "Admin Silent Grant", { silent: true });
+      showToast(`🕶️ Silently granted ${formatRewardSummary(silentRewardSpec)}.`, true);
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : "Silent grant failed", false);
+    } finally {
+      setSilentBusy(false);
     }
   }
 
@@ -2365,6 +2465,199 @@ export default function AdminPage() {
 
         {activeTab === "cards" && (
           <>
+        {/* Silent Admin Actions Panel */}
+        <section
+          className="card p-4 flex flex-col gap-3"
+          style={{
+            background: silentPanelOpen ? "rgba(157, 0, 255, 0.08)" : "rgba(18, 19, 28, 0.9)",
+            border: silentPanelOpen ? "1px solid rgba(192, 132, 252, 0.45)" : "1px solid rgba(255,255,255,0.08)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-arcade text-sm text-white">🕶️ Silent Admin Actions</span>
+              <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
+                Recharge coins, add tickets, redeem promo codes, or grant vouchers with zero logs, zero analytics impact, and zero promo usage count.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSilentPanelOpen((v) => !v)}
+              className="btn btn-secondary text-xs px-3 py-1.5 shrink-0"
+              style={{ minHeight: "34px" }}
+            >
+              {silentPanelOpen ? "Hide Panel" : "Open Silent Actions"}
+            </button>
+          </div>
+
+          {silentPanelOpen && (
+            <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+              <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                <label className="label-caps shrink-0" style={{ color: "#d59eff", fontSize: "10px" }}>
+                  Target Card
+                </label>
+                <select
+                  value={silentCardId}
+                  onChange={(e) => setSilentCardId(e.target.value)}
+                  className="px-3 py-2 text-sm flex-1"
+                >
+                  <option value="">Select a card…</option>
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.stealth ? "🕶️ " : ""}
+                      {c.name || "(Unregistered)"} — #{c.id.slice(0, 8).toUpperCase()} ({c.coins}c / {c.tickets}t)
+                    </option>
+                  ))}
+                </select>
+                {silentCardId && (() => {
+                  const selected = cards.find((c) => c.id === silentCardId);
+                  if (!selected) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStealth(selected)}
+                      disabled={actionLoadingId === selected.id}
+                      className="btn text-xs px-3 py-2 shrink-0"
+                      style={{
+                        minHeight: "36px",
+                        background: selected.stealth ? "rgba(192, 132, 252, 0.2)" : "rgba(255,255,255,0.06)",
+                        color: selected.stealth ? "#d59eff" : "var(--muted)",
+                        border: selected.stealth ? "1px solid rgba(192, 132, 252, 0.5)" : "1px solid rgba(255,255,255,0.12)",
+                      }}
+                    >
+                      {selected.stealth ? "🕶️ Card is Stealth (Click to Disable)" : "Mark Card as Stealth"}
+                    </button>
+                  );
+                })()}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Silent Coins */}
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                    Silent Coins (No Money / No Log)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[50, 250, 500, 1000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        disabled={silentBusy || !silentCardId}
+                        onClick={() => handleSilentCoins(amt)}
+                        className="btn btn-secondary text-xs px-2.5 py-1 font-mono"
+                        style={{ minHeight: "30px" }}
+                      >
+                        +{amt}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      value={silentCoinsInput}
+                      onChange={(e) => setSilentCoinsInput(e.target.value)}
+                      placeholder="Custom coins (+/-)"
+                      className="px-2.5 py-1.5 text-xs flex-1 font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={silentBusy || !silentCardId}
+                      onClick={() => handleSilentCoins(Number(silentCoinsInput))}
+                      className="btn text-xs px-3 py-1.5 shrink-0"
+                      style={{ minHeight: "32px", background: "rgba(245, 158, 11, 0.16)", color: "var(--coin)", border: "1px solid rgba(245, 158, 11, 0.4)" }}
+                    >
+                      Apply Coins
+                    </button>
+                  </div>
+                </div>
+
+                {/* Silent Tickets */}
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--secondary)", fontSize: "10px" }}>
+                    Silent Tickets (Unlogged)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[100, 500, 1000, 5000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        disabled={silentBusy || !silentCardId}
+                        onClick={() => handleSilentTickets(amt)}
+                        className="btn btn-secondary text-xs px-2.5 py-1 font-mono"
+                        style={{ minHeight: "30px" }}
+                      >
+                        +{amt}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      value={silentTicketsInput}
+                      onChange={(e) => setSilentTicketsInput(e.target.value)}
+                      placeholder="Custom tickets (+/-)"
+                      className="px-2.5 py-1.5 text-xs flex-1 font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={silentBusy || !silentCardId}
+                      onClick={() => handleSilentTickets(Number(silentTicketsInput))}
+                      className="btn text-xs px-3 py-1.5 shrink-0"
+                      style={{ minHeight: "32px", background: "rgba(251, 113, 133, 0.16)", color: "var(--secondary)", border: "1px solid rgba(251, 113, 133, 0.4)" }}
+                    >
+                      Apply Tickets
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Silent Promo Redeem */}
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
+                    Silent Promo Code Redeem (No Uses Consumed)
+                  </span>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={silentPromoInput}
+                      onChange={(e) => setSilentPromoInput(e.target.value.toUpperCase())}
+                      placeholder="PROMO CODE…"
+                      className="px-2.5 py-1.5 text-xs flex-1 font-mono uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={silentBusy || !silentCardId || !silentPromoInput.trim()}
+                      onClick={handleSilentPromo}
+                      className="btn btn-primary text-xs px-3 py-1.5 shrink-0"
+                      style={{ minHeight: "32px" }}
+                    >
+                      Redeem Silently
+                    </button>
+                  </div>
+                </div>
+
+                {/* Silent Voucher / Reward */}
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--ok)", fontSize: "10px" }}>
+                    Silent Voucher / Reward
+                  </span>
+                  <RewardSelector value={silentRewardSpec} onChange={setSilentRewardSpec} />
+                  <button
+                    type="button"
+                    disabled={silentBusy || !silentCardId}
+                    onClick={handleSilentReward}
+                    className="btn text-xs px-3 py-1.5 self-start"
+                    style={{ minHeight: "32px", background: "rgba(57, 255, 20, 0.14)", color: "var(--ok)", border: "1px solid rgba(57, 255, 20, 0.35)" }}
+                  >
+                    Grant Silently
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
         {/* Search & Sort Bar */}
         <section className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1 relative">
@@ -2461,43 +2754,59 @@ export default function AdminPage() {
                       }}
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {c.frozen ? (
-                          <span
-                            className="label-caps px-2 py-0.5 rounded"
-                            style={{
-                              fontSize: "9px",
-                              background: "rgba(255, 77, 109, 0.18)",
-                              color: "var(--err)",
-                              border: "1px solid rgba(255, 77, 109, 0.45)",
-                            }}
-                          >
-                            Frozen
-                          </span>
-                        ) : c.name ? (
-                          <span
-                            className="label-caps px-2 py-0.5 rounded"
-                            style={{
-                              fontSize: "9px",
-                              background: "rgba(57, 255, 20, 0.14)",
-                              color: "var(--ok)",
-                              border: "1px solid rgba(57, 255, 20, 0.35)",
-                            }}
-                          >
-                            Active
-                          </span>
-                        ) : (
-                          <span
-                            className="label-caps px-2 py-0.5 rounded"
-                            style={{
-                              fontSize: "9px",
-                              background: "rgba(255, 255, 255, 0.05)",
-                              color: "var(--dim)",
-                              border: "1px solid rgba(255, 255, 255, 0.1)",
-                            }}
-                          >
-                            Blank
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1">
+                          {c.frozen ? (
+                            <span
+                              className="label-caps px-2 py-0.5 rounded"
+                              style={{
+                                fontSize: "9px",
+                                background: "rgba(255, 77, 109, 0.18)",
+                                color: "var(--err)",
+                                border: "1px solid rgba(255, 77, 109, 0.45)",
+                              }}
+                            >
+                              Frozen
+                            </span>
+                          ) : c.name ? (
+                            <span
+                              className="label-caps px-2 py-0.5 rounded"
+                              style={{
+                                fontSize: "9px",
+                                background: "rgba(57, 255, 20, 0.14)",
+                                color: "var(--ok)",
+                                border: "1px solid rgba(57, 255, 20, 0.35)",
+                              }}
+                            >
+                              Active
+                            </span>
+                          ) : (
+                            <span
+                              className="label-caps px-2 py-0.5 rounded"
+                              style={{
+                                fontSize: "9px",
+                                background: "rgba(255, 255, 255, 0.05)",
+                                color: "var(--dim)",
+                                border: "1px solid rgba(255, 255, 255, 0.1)",
+                              }}
+                            >
+                              Blank
+                            </span>
+                          )}
+                          {c.stealth && (
+                            <span
+                              className="label-caps px-1.5 py-0.5 rounded"
+                              title="Stealth Admin Card: unlogged, excluded from leaderboards & analytics"
+                              style={{
+                                fontSize: "9px",
+                                background: "rgba(192, 132, 252, 0.18)",
+                                color: "#d59eff",
+                                border: "1px solid rgba(192, 132, 252, 0.45)",
+                              }}
+                            >
+                              🕶️ Stealth
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-semibold max-w-[220px]">
                         {renamingCardId === c.id ? (
@@ -2573,6 +2882,33 @@ export default function AdminPage() {
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => handleToggleStealth(c)}
+                            disabled={actionLoadingId === c.id}
+                            title={c.stealth ? "Disable Stealth Mode" : "Enable Stealth Mode (unlogged & hidden from leaderboards)"}
+                            className="btn text-xs px-2.5 py-1"
+                            style={{
+                              minHeight: "32px",
+                              background: c.stealth ? "rgba(192, 132, 252, 0.2)" : "rgba(255,255,255,0.06)",
+                              color: c.stealth ? "#d59eff" : "var(--muted)",
+                              border: c.stealth ? "1px solid rgba(192, 132, 252, 0.5)" : "1px solid rgba(255,255,255,0.12)",
+                            }}
+                          >
+                            {c.stealth ? "🕶️ On" : "🕶️"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSilentCardId(c.id);
+                              setSilentPanelOpen(true);
+                            }}
+                            title="Open Silent Admin Actions for this card"
+                            className="btn btn-secondary text-xs px-2.5 py-1"
+                            style={{ minHeight: "32px" }}
+                          >
+                            ⚡
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setRenamingCardId(c.id);
                               setRenameValue(c.name || "");
@@ -2622,7 +2958,7 @@ export default function AdminPage() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-arcade text-base text-white truncate">
                           {c.name || "Unregistered"}
                         </span>
@@ -2634,6 +2970,14 @@ export default function AdminPage() {
                             FROZEN
                           </span>
                         )}
+                        {c.stealth && (
+                          <span
+                            className="label-caps px-1.5 py-0.5 rounded shrink-0"
+                            style={{ fontSize: "9px", background: "rgba(192, 132, 252, 0.2)", color: "#d59eff" }}
+                          >
+                            🕶️ STEALTH
+                          </span>
+                        )}
                       </div>
                       <p className="font-mono text-xs mt-0.5" style={{ color: "var(--primary)" }}>
                         #{c.id.slice(0, 8).toUpperCase()}
@@ -2641,6 +2985,20 @@ export default function AdminPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStealth(c)}
+                        disabled={actionLoadingId === c.id}
+                        className="btn text-xs px-2.5 py-1"
+                        style={{
+                          minHeight: "34px",
+                          background: c.stealth ? "rgba(192, 132, 252, 0.2)" : "rgba(255,255,255,0.06)",
+                          color: c.stealth ? "#d59eff" : "var(--muted)",
+                          border: c.stealth ? "1px solid rgba(192, 132, 252, 0.5)" : "1px solid rgba(255,255,255,0.12)",
+                        }}
+                      >
+                        🕶️
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
