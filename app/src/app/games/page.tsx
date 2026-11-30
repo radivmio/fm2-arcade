@@ -19,7 +19,7 @@ export default function GameCatalogPage() {
     >
       {/* Hardware Header */}
       <header
-        className="sticky top-[45px] z-30 border-b backdrop-blur-md"
+        className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
           background: "rgba(9, 10, 13, 0.88)",
           borderColor: "rgba(56, 189, 248, 0.28)",
