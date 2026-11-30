@@ -1382,7 +1382,12 @@ export default function AdminPage() {
                           disabled={bannerSaving}
                           onClick={() => handleSetPrizeDiscount(pct)}
                           className={`btn text-xs px-3 ${isCurrent ? "btn-ok" : "btn-secondary"}`}
-                          style={{ minHeight: "34px" }}
+                          style={{
+                            minHeight: "34px",
+                            ...(isCurrent
+                              ? { background: "var(--ok)", color: "#090a0d", borderColor: "var(--ok)" }
+                              : {}),
+                          }}
                         >
                           {pct === 0 ? "Normal" : `${pct}% Off Prizes`}
                         </button>
