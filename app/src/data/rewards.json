@@ -1,73 +1,163 @@
 [
   {
+    "id": "candy",
+    "name": "Candy",
+    "cost": 40,
+    "icon": "🍬",
+    "description": "Sweet arcade candy treat.",
+    "category": "Snacks",
+    "stock": 100
+  },
+  {
+    "id": "biscuits",
+    "name": "Biscuits",
+    "cost": 40,
+    "icon": "🍪",
+    "description": "Crispy snack biscuits pack.",
+    "category": "Snacks",
+    "stock": 100
+  },
+  {
     "id": "pic-photo",
-    "name": "Picture with Robert (or Jaen)",
-    "cost": 50,
+    "name": "Picture Kasama Mga Pogi",
+    "cost": 300,
     "icon": "📸",
-    "description": "Exclusive commemorative souvenir photo op with Robert or Jaen.",
+    "description": "Exclusive commemorative souvenir photo op kasama mga pogi.",
     "category": "Novelty",
     "stock": 50
   },
   {
     "id": "ballpen",
-    "name": "Arcade Gel Ballpen",
-    "cost": 80,
+    "name": "Ballpen",
+    "cost": 400,
     "icon": "🖊️",
-    "description": "Smooth gel pen. Ordered by Clinton, sponsored by Angel.",
+    "description": "Smooth gel ballpen for notes and quizzes.",
     "category": "Small",
     "stock": 155
   },
   {
-    "id": "pins",
-    "name": "Collectible Pin",
-    "cost": 120,
-    "icon": "🔘",
-    "description": "Arcade badge pin for bags, lanyards, and jackets.",
+    "id": "hairpins",
+    "name": "Hairpins",
+    "cost": 850,
+    "icon": "🎀",
+    "description": "Cute hairpins accessory set.",
     "category": "Small",
     "stock": 40
   },
   {
-    "id": "keychain",
-    "name": "Arcade Keychain",
-    "cost": 200,
-    "icon": "🔑",
-    "description": "Neon acrylic arcade keychain with strap.",
+    "id": "claw-clips",
+    "name": "Claw Clips",
+    "cost": 1000,
+    "icon": "🦋",
+    "description": "Stylish hair claw clip.",
     "category": "Medium",
     "stock": 30
   },
   {
-    "id": "squishy",
-    "name": "Slow-Rising Squishy",
-    "cost": 250,
+    "id": "keychain-1500",
+    "name": "Keychain (Standard)",
+    "cost": 1500,
+    "icon": "🔑",
+    "description": "Standard arcade keychain.",
+    "category": "Medium",
+    "stock": 30
+  },
+  {
+    "id": "plushy-keychain",
+    "name": "Plushy Keychain",
+    "cost": 1800,
     "icon": "🧸",
-    "description": "Cute slow-rising foam stress squishy toy.",
+    "description": "Soft mini plushy keychain charm.",
     "category": "Medium",
     "stock": 25
   },
   {
-    "id": "shuttlecock",
-    "name": "Feather Shuttlecock (1 pc)",
-    "cost": 300,
-    "icon": "🏸",
-    "description": "Tournament-grade feather shuttlecock (24 pieces available).",
-    "category": "Sports",
-    "stock": 24
+    "id": "intermediate-pad",
+    "name": "Intermediate Pad",
+    "cost": 2500,
+    "icon": "📝",
+    "description": "Intermediate pad paper for class.",
+    "category": "School",
+    "stock": 20
   },
   {
-    "id": "portrait-jaen",
-    "name": "Figure Drawing by Jaen",
-    "cost": 700,
+    "id": "correction-tape",
+    "name": "Correction Tape",
+    "cost": 2500,
+    "icon": "🩹",
+    "description": "Handy correction tape / fluid.",
+    "category": "School",
+    "stock": 20
+  },
+  {
+    "id": "keychain-3000",
+    "name": "Keychain (Special)",
+    "cost": 3000,
+    "icon": "🗝️",
+    "description": "Special / premium arcade keychain.",
+    "category": "Medium",
+    "stock": 20
+  },
+  {
+    "id": "squishies-3000",
+    "name": "Squishies",
+    "cost": 3000,
+    "icon": "🫧",
+    "description": "Cute slow-rising foam squishy toy.",
+    "category": "Medium",
+    "stock": 25
+  },
+  {
+    "id": "drawing-commission",
+    "name": "Drawing Commission",
+    "cost": 3000,
     "icon": "🎨",
-    "description": "Custom personalized live hand-drawn portraiture sketch by Jaen.",
+    "description": "Custom personalized drawing commission.",
     "category": "Special",
-    "stock": 6
+    "stock": 10
+  },
+  {
+    "id": "squishy-4000",
+    "name": "Squishy (Jumbo)",
+    "cost": 4000,
+    "icon": "🍡",
+    "description": "Jumbo / special edition squishy toy.",
+    "category": "Medium",
+    "stock": 15
+  },
+  {
+    "id": "drawing-booth",
+    "name": "Drawing Booth",
+    "cost": 4000,
+    "icon": "🖼️",
+    "description": "Live drawing booth session.",
+    "category": "Special",
+    "stock": 10
+  },
+  {
+    "id": "long-bond-paper",
+    "name": "Long Bond Paper",
+    "cost": 5000,
+    "icon": "📄",
+    "description": "Pack of long bond paper.",
+    "category": "School",
+    "stock": 15
+  },
+  {
+    "id": "plushies-6000",
+    "name": "Plushies",
+    "cost": 6000,
+    "icon": "🐻",
+    "description": "Large huggable plushie.",
+    "category": "Grand",
+    "stock": 10
   },
   {
     "id": "starlight-card",
-    "name": "MLBB Starlight Card",
-    "cost": 1500,
+    "name": "ML Starlight",
+    "cost": 9000,
     "icon": "⭐",
-    "description": "Mobile Legends: Bang Bang Starlight Card (₱300 cash value). Sponsored by RL.",
+    "description": "Mobile Legends: Bang Bang Starlight Card.",
     "category": "Grand",
     "stock": 3
   }

@@ -5,7 +5,7 @@
     "slug": "buksan-mo-ko-te",
     "mathConcept": "Permutation",
     "description": "A numeric lock holds a secret 3-digit key. Five hint clues describe how the digits of certain number sets relate to the real code. You have 3 minutes and only 1 guess. Crack the permutation and earn tickets!",
-    "cost": 75,
+    "cost": 150,
     "rewards": {
       "grand": 200,
       "minor": 60,
@@ -19,7 +19,7 @@
     "slug": "pick-me-please",
     "mathConcept": "Combination",
     "description": "A blind box holds 20 colored balls (5 colors, 4 each). Reach in and draw 5 without looking. Match 3 or more of the same color to win tickets!",
-    "cost": 50,
+    "cost": 100,
     "rewards": {
       "grand": 100,
       "minor": 30,
@@ -33,7 +33,7 @@
     "slug": "hit-me-baby-one-more-time",
     "mathConcept": "Mutually Exclusive and Non-Mutually Exclusive",
     "description": "A solo throwing game with 10 stacked numbered bottles across 3 rounds. Draw a challenge card (Mutually Exclusive or Non-Mutually Exclusive) and use your 6 balls to knock down all required bottles.",
-    "cost": 75,
+    "cost": 150,
     "rewards": {
       "grand": 150,
       "minor": 50,
@@ -47,7 +47,7 @@
     "slug": "spin-and-spin-and-dips",
     "mathConcept": "Independent Probability",
     "description": "A solo wheel game with 3 spins. Slices alternate between Tickets and Physical Activities. Independent odds on every spin — collect tickets and complete quick challenge moves!",
-    "cost": 60,
+    "cost": 100,
     "rewards": {
       "grand": 150,
       "minor": 45,
@@ -61,7 +61,7 @@
     "slug": "i-am-you-and-you-are-me",
     "mathConcept": "Dependent Probability",
     "description": "A 2-player guessing game. Each player secretly picks one of 16 faces. Take turns asking yes/no questions to narrow down the opponent's mystery person without replacement. First correct guess wins!",
-    "cost": 75,
+    "cost": 150,
     "rewards": {
       "grand": 150,
       "minor": 40,
@@ -75,7 +75,7 @@
     "slug": "get-ko-na-yan",
     "mathConcept": "Conditional Probability",
     "description": "Solo game based on Deal or No Deal. Pick 1 of 10 sealed envelopes, then open envelopes round by round. Gauge conditional probabilities to accept the Banker's deal or hold out for what's in your envelope.",
-    "cost": 120,
+    "cost": 200,
     "rewards": {
       "grand": 250,
       "minor": 75,
@@ -89,7 +89,7 @@
     "slug": "koin-with-a-k-or-coin-with-a-ney",
     "mathConcept": "Bayes' Theorem",
     "description": "Solo betting game with 4 mystery coins (2 real, 1 double-heads, 1 double-tails) across 10 rounds. The dealer secretly draws a coin and flips it twice — use Bayes' Theorem to deduce if the coin is real (K) or fake (Ney) and place your bet!",
-    "cost": 75,
+    "cost": 100,
     "rewards": {
       "grand": 180,
       "minor": 75,
@@ -103,7 +103,7 @@
     "slug": "sashay-away-or-shantay-you-stay",
     "mathConcept": "Conditional and Dependent Probability",
     "description": "Minor game: Solo Blackjack against the dealer using a standard 52-card deck. Hit or stand to get as close to 21 without busting. Beat the dealer's hand to multiply your tickets!",
-    "cost": 60,
+    "cost": 150,
     "multipliers": [
       0,
       1,
