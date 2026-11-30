@@ -79,6 +79,7 @@ export default function AdminPage() {
   const [newPromoCode, setNewPromoCode] = useState("");
   const [newPromoLabel, setNewPromoLabel] = useState("");
   const [promoReward, setPromoReward] = useState<RewardSpec>({ type: "coins", amount: 50 });
+  const [promoBundle, setPromoBundle] = useState<RewardSpec[]>([]);
   const [newPromoMaxUses, setNewPromoMaxUses] = useState("");
   const [promoCreating, setPromoCreating] = useState(false);
 
@@ -223,20 +224,29 @@ export default function AdminPage() {
   async function handleCreatePromo() {
     setPromoCreating(true);
     try {
+      const rewards = promoBundle.length > 0 ? promoBundle : [promoReward];
+      const primary = rewards[0];
       await createPromoCode({
         code: newPromoCode,
         label: newPromoLabel,
-        rewardType: promoReward.type,
-        amount: promoReward.amount,
-        unit: promoReward.unit,
-        gameId: promoReward.gameId,
-        gameName: promoReward.gameName,
+        rewardType: primary.type,
+        amount: primary.amount,
+        unit: primary.unit,
+        gameId: primary.gameId,
+        gameName: primary.gameName,
+        rewards,
         maxUses: newPromoMaxUses.trim() ? Number(newPromoMaxUses) : null,
       });
-      showToast(`Promo code ${newPromoCode.trim().toUpperCase()} created!`, true);
+      showToast(
+        rewards.length > 1
+          ? `Combo promo ${newPromoCode.trim().toUpperCase()} (${rewards.length} rewards) created!`
+          : `Promo code ${newPromoCode.trim().toUpperCase()} created!`,
+        true
+      );
       setNewPromoCode("");
       setNewPromoLabel("");
       setNewPromoMaxUses("");
+      setPromoBundle([]);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Failed to create promo code", false);
     } finally {
@@ -977,6 +987,55 @@ export default function AdminPage() {
                 </div>
 
                 <RewardSelector value={promoReward} onChange={setPromoReward} />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 border" style={{ background: "rgba(9,10,13,0.65)", borderColor: "rgba(255,255,255,0.08)" }}>
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span className="label-caps text-[10px]" style={{ color: "var(--muted)" }}>
+                      {promoBundle.length > 0 ? `Combo Bundle (${promoBundle.length}):` : "Single reward — or build a combo:"}
+                    </span>
+                    {promoBundle.map((item, idx) => (
+                      <span
+                        key={`${item.type}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono border"
+                        style={{
+                          background: "rgba(56,189,248,0.12)",
+                          borderColor: "rgba(56,189,248,0.35)",
+                          color: "var(--primary)",
+                        }}
+                      >
+                        {formatRewardSummary(item)}
+                        <button
+                          type="button"
+                          onClick={() => setPromoBundle((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-[11px] hover:text-white cursor-pointer"
+                          title="Remove from bundle"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {promoBundle.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPromoBundle([])}
+                        className="btn btn-secondary text-xs px-2.5"
+                        style={{ minHeight: "30px" }}
+                      >
+                        Clear Bundle
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPromoBundle((prev) => [...prev, { ...promoReward }])}
+                      className="btn btn-secondary text-xs px-3"
+                      style={{ minHeight: "30px", borderColor: "rgba(56,189,248,0.4)", color: "var(--primary)" }}
+                    >
+                      + Add to Bundle
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -995,7 +1054,11 @@ export default function AdminPage() {
                   className="btn btn-primary text-xs px-5"
                   style={{ minHeight: "40px" }}
                 >
-                  {promoCreating ? "Creating…" : "+ Create Promo Code"}
+                  {promoCreating
+                    ? "Creating…"
+                    : promoBundle.length > 1
+                    ? `+ Create Combo Code (${promoBundle.length})`
+                    : "+ Create Promo Code"}
                 </button>
               </div>
 
@@ -1020,7 +1083,17 @@ export default function AdminPage() {
                     <tbody>
                       {promos.map((p) => (
                         <tr key={p.code} className="border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                          <td className="py-2.5 pr-4 font-mono font-bold text-white whitespace-nowrap">{p.code}</td>
+                          <td className="py-2.5 pr-4 font-mono font-bold text-white whitespace-nowrap">
+                            {p.code}
+                            {(p.rewards?.length ?? 0) > 1 && (
+                              <span
+                                className="ml-1.5 label-caps px-1.5 py-0.5 rounded"
+                                style={{ fontSize: "9px", background: "rgba(56,189,248,0.16)", color: "var(--primary)" }}
+                              >
+                                COMBO ×{p.rewards!.length}
+                              </span>
+                            )}
+                          </td>
                           <td className="py-2.5 pr-4 max-w-[180px] truncate" style={{ color: "var(--muted)" }} title={p.label}>{p.label}</td>
                           <td className="py-2.5 pr-4 font-mono font-bold" style={{ color: (p.rewardType ?? p.currency) === "coins" ? "var(--coin)" : (p.rewardType ?? p.currency) === "tickets" ? "var(--secondary)" : "var(--primary)" }}>
                             {formatRewardSummary(p)}

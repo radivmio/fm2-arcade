@@ -107,7 +107,11 @@ export function formatRewardSummary(spec: {
   unit?: VoucherUnit;
   gameId?: string;
   gameName?: string;
+  rewards?: RewardSpec[];
 }): string {
+  if (spec.rewards && spec.rewards.length > 0) {
+    return spec.rewards.map((r) => formatRewardSummary(r)).join(" + ");
+  }
   const rType: RewardType = spec.rewardType ?? spec.type ?? spec.currency ?? "coins";
   const val = Math.max(0, spec.amount ?? spec.value ?? 0);
   const scope = spec.gameId && spec.gameId !== "any" ? ` (${spec.gameName || spec.gameId})` : "";
@@ -854,6 +858,7 @@ export interface PromoCode {
   unit?: VoucherUnit;
   gameId?: string;
   gameName?: string;
+  rewards?: RewardSpec[];
   maxUses: number | null;
   uses: number;
   active: boolean;
@@ -869,6 +874,7 @@ export interface CreatePromoInput {
   unit?: VoucherUnit;
   gameId?: string;
   gameName?: string;
+  rewards?: RewardSpec[];
   maxUses?: number | null;
 }
 
@@ -891,19 +897,50 @@ export function subscribePromos(onUpdate: (promos: PromoCode[]) => void): () => 
   );
 }
 
-/** Create a new dynamic promo/voucher code in Firestore. */
+/** Create a new dynamic promo/voucher code in Firestore (supports single or combo bundle rewards). */
 export async function createPromoCode(input: CreatePromoInput): Promise<void> {
   const normalized = input.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   if (!normalized || normalized.length < 3) {
     throw new Error("Promo code must be at least 3 alphanumeric characters.");
   }
-  const rewardType: RewardType = input.rewardType ?? input.currency ?? "coins";
-  const amount = Number.isFinite(input.amount) && input.amount > 0
-    ? (rewardType === "ticket_boost" ? Number(input.amount) : Math.floor(input.amount))
-    : 0;
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Reward amount must be greater than 0.");
-  }
+
+  const rawRewards: RewardSpec[] =
+    input.rewards && input.rewards.length > 0
+      ? input.rewards
+      : [
+          {
+            type: input.rewardType ?? input.currency ?? "coins",
+            amount: input.amount,
+            unit: input.unit,
+            gameId: input.gameId,
+            gameName: input.gameName,
+          },
+        ];
+
+  const sanitizedRewards: RewardSpec[] = rawRewards.map((r) => {
+    const rType: RewardType = r.type ?? "coins";
+    const amt =
+      Number.isFinite(r.amount) && r.amount > 0
+        ? rType === "ticket_boost"
+          ? Number(r.amount)
+          : Math.floor(r.amount)
+        : 0;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      throw new Error("Every reward amount must be greater than 0.");
+    }
+    const clean: RewardSpec = { type: rType, amount: amt };
+    if (r.unit) clean.unit = r.unit;
+    if (r.gameId && r.gameId !== "any") {
+      clean.gameId = r.gameId;
+      if (r.gameName) clean.gameName = r.gameName;
+    }
+    return clean;
+  });
+
+  const primary = sanitizedRewards[0];
+  const rewardType = primary.type;
+  const amount = primary.amount;
+
   const maxUses =
     input.maxUses && Number.isFinite(input.maxUses) && input.maxUses > 0
       ? Math.floor(input.maxUses)
@@ -924,13 +961,7 @@ export async function createPromoCode(input: CreatePromoInput): Promise<void> {
     code: normalized,
     label:
       (input.label ?? "").trim() ||
-      formatRewardSummary({
-        rewardType,
-        amount,
-        unit: input.unit,
-        gameId: input.gameId,
-        gameName: input.gameName,
-      }),
+      sanitizedRewards.map((r) => formatRewardSummary(r)).join(" + "),
     currency,
     rewardType,
     amount,
@@ -939,10 +970,13 @@ export async function createPromoCode(input: CreatePromoInput): Promise<void> {
     active: true,
     createdAt: serverTimestamp(),
   };
-  if (input.unit) payload.unit = input.unit;
-  if (input.gameId && input.gameId !== "any") {
-    payload.gameId = input.gameId;
-    if (input.gameName) payload.gameName = input.gameName;
+  if (primary.unit) payload.unit = primary.unit;
+  if (primary.gameId && primary.gameId !== "any") {
+    payload.gameId = primary.gameId;
+    if (primary.gameName) payload.gameName = primary.gameName;
+  }
+  if (sanitizedRewards.length > 1) {
+    payload.rewards = sanitizedRewards;
   }
 
   await setDoc(promoRef, payload);
@@ -976,7 +1010,13 @@ export async function redeemPromoCode(
   gameId?: string;
   gameName?: string;
   voucher?: CardVoucher;
+  vouchers: CardVoucher[];
   newBalance: number;
+  newCoins: number;
+  newTickets: number;
+  addedCoins: number;
+  addedTickets: number;
+  summary: string;
 }> {
   const normalized = rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   if (!normalized) throw new Error("Enter a promo code first.");
@@ -1012,90 +1052,119 @@ export async function redeemPromoCode(
       throw new Error(`"${normalized}" has already been redeemed on this card.`);
     }
 
-    const rewardType: RewardType = promo.rewardType ?? promo.currency ?? "coins";
+    const items: RewardSpec[] =
+      promo.rewards && promo.rewards.length > 0
+        ? promo.rewards
+        : [
+            {
+              type: promo.rewardType ?? promo.currency ?? "coins",
+              amount: promo.amount,
+              unit: promo.unit,
+              label: promo.label,
+              gameId: promo.gameId,
+              gameName: promo.gameName,
+            },
+          ];
 
-    if (rewardType === "coins" || rewardType === "tickets") {
-      const currentBal = rewardType === "coins" ? card.coins : card.tickets;
-      const newBalance = currentBal + promo.amount;
-      const log = makeLog({
-        type: rewardType === "coins" ? "recharge" : "win",
-        currency: rewardType,
-        delta: promo.amount,
-        balanceAfter: newBalance,
-        label: `Promo ${normalized}: ${promo.label}`,
-        timestamp: new Date().toISOString(),
-      });
-      const recentLogs = appendLog(card.recentLogs, log);
+    let nextCoins = card.coins;
+    let nextTickets = card.tickets;
+    let addedCoins = 0;
+    let addedTickets = 0;
+    let recentLogs = card.recentLogs ?? [];
+    const nextVouchers = [...(card.vouchers ?? [])];
+    const addedVouchers: CardVoucher[] = [];
+    const nowIso = new Date().toISOString();
 
-      tx.update(promoRef, { uses: increment(1) });
-      tx.update(cardRef, {
-        [rewardType]: newBalance,
-        recentLogs,
-        redeemedPromos: arrayUnion(normalized),
-      });
-
-      return {
-        code: normalized,
-        label: promo.label,
-        rewardType,
-        currency: rewardType,
-        amount: promo.amount,
-        newBalance,
-      };
+    for (const item of items) {
+      const rType: RewardType = item.type ?? "coins";
+      if (rType === "coins") {
+        nextCoins += item.amount;
+        addedCoins += item.amount;
+        recentLogs = appendLog(
+          recentLogs,
+          makeLog({
+            type: "recharge",
+            currency: "coins",
+            delta: item.amount,
+            balanceAfter: nextCoins,
+            label: `Promo ${normalized}: +${item.amount} coins`,
+            timestamp: nowIso,
+          })
+        );
+      } else if (rType === "tickets") {
+        nextTickets += item.amount;
+        addedTickets += item.amount;
+        recentLogs = appendLog(
+          recentLogs,
+          makeLog({
+            type: "win",
+            currency: "tickets",
+            delta: item.amount,
+            balanceAfter: nextTickets,
+            label: `Promo ${normalized}: +${item.amount} tickets`,
+            timestamp: nowIso,
+          })
+        );
+      } else {
+        const voucher = buildVoucherFromSpec(item, `Promo ${normalized}`);
+        nextVouchers.push(voucher);
+        addedVouchers.push(voucher);
+        recentLogs = appendLog(
+          recentLogs,
+          makeLog({
+            type: "voucher",
+            currency: "coins",
+            delta: 0,
+            balanceAfter: nextCoins,
+            label: `Promo ${normalized}: ${voucher.label}`,
+            timestamp: nowIso,
+          })
+        );
+      }
     }
-
-    const voucher = buildVoucherFromSpec(
-      {
-        type: rewardType,
-        amount: promo.amount,
-        unit: promo.unit,
-        label: promo.label,
-        gameId: promo.gameId,
-        gameName: promo.gameName,
-      },
-      `Promo ${normalized}`
-    );
-    const log = makeLog({
-      type: "voucher",
-      currency: promo.currency || "coins",
-      delta: 0,
-      balanceAfter: card.coins,
-      label: `Promo ${normalized}: ${voucher.label}`,
-      timestamp: new Date().toISOString(),
-    });
-    const recentLogs = appendLog(card.recentLogs, log);
-    const nextVouchers = [...(card.vouchers ?? []), voucher];
 
     tx.update(promoRef, { uses: increment(1) });
     tx.update(cardRef, {
+      coins: nextCoins,
+      tickets: nextTickets,
       vouchers: nextVouchers,
       recentLogs,
       redeemedPromos: arrayUnion(normalized),
     });
 
+    const primary = items[0];
+    const primaryType: RewardType = primary?.type ?? promo.rewardType ?? promo.currency ?? "coins";
+    const primaryCurrency: "coins" | "tickets" =
+      primaryType === "tickets" || primaryType === "prize_discount" || primaryType === "ticket_boost" || primaryType === "free_crate"
+        ? "tickets"
+        : "coins";
+
     return {
       code: normalized,
-      label: voucher.label,
-      rewardType,
-      currency: promo.currency || "coins",
-      amount: promo.amount,
-      unit: promo.unit,
-      gameId: promo.gameId,
-      gameName: promo.gameName,
-      voucher,
-      newBalance: card.coins,
+      label: promo.label,
+      rewardType: primaryType,
+      currency: primaryCurrency,
+      amount: primary?.amount ?? promo.amount,
+      unit: primary?.unit ?? promo.unit,
+      gameId: primary?.gameId ?? promo.gameId,
+      gameName: primary?.gameName ?? promo.gameName,
+      voucher: addedVouchers[0],
+      vouchers: addedVouchers,
+      newBalance: primaryCurrency === "tickets" ? nextTickets : nextCoins,
+      newCoins: nextCoins,
+      newTickets: nextTickets,
+      addedCoins,
+      addedTickets,
+      summary: items.map((i) => formatRewardSummary(i)).join(" + "),
     };
   });
 
-  if (result.rewardType === "coins" || result.rewardType === "tickets") {
+  if (result.addedCoins > 0 || result.addedTickets > 0) {
     try {
-      await setDoc(
-        doc(db, "system", "analytics"),
-        result.rewardType === "coins"
-          ? { totalRechargedCoins: increment(result.amount) }
-          : { totalTicketsAwarded: increment(result.amount) },
-        { merge: true }
-      );
+      const analyticsPatch: Record<string, unknown> = {};
+      if (result.addedCoins > 0) analyticsPatch.totalRechargedCoins = increment(result.addedCoins);
+      if (result.addedTickets > 0) analyticsPatch.totalTicketsAwarded = increment(result.addedTickets);
+      await setDoc(doc(db, "system", "analytics"), analyticsPatch, { merge: true });
     } catch (err) {
       console.warn("Analytics promo log error:", err);
     }

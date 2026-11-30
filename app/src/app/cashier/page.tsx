@@ -230,26 +230,21 @@ export default function CashierPage() {
       const res = await redeemPromoCode(card.id, promoCode);
       setCard((prev) => {
         if (!prev) return prev;
-        if (res.voucher) {
-          return {
-            ...prev,
-            vouchers: [...(prev.vouchers ?? []), res.voucher],
-            redeemedPromos: [...(prev.redeemedPromos ?? []), res.code],
-          };
-        }
         return {
           ...prev,
-          [res.currency]: res.newBalance,
+          coins: res.newCoins,
+          tickets: res.newTickets,
+          vouchers: res.vouchers.length > 0 ? [...(prev.vouchers ?? []), ...res.vouchers] : prev.vouchers,
           redeemedPromos: [...(prev.redeemedPromos ?? []), res.code],
         };
       });
-      if (!res.voucher && res.currency === "coins") {
-        setNewBalance(res.newBalance);
+      if (res.addedCoins > 0) {
+        setNewBalance(res.newCoins);
       }
       setPromoCode("");
       playCoinSound();
       hapticSuccess();
-      showToast(`🎟️ Promo ${res.code} applied! ${formatRewardSummary(res)}`, true);
+      showToast(`🎟️ Promo ${res.code} applied! ${res.summary || formatRewardSummary(res)}`, true);
     } catch (e: unknown) {
       hapticError();
       showToast(e instanceof Error ? e.message : "Failed to redeem promo code", false);

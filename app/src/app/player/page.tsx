@@ -395,7 +395,7 @@ export default function PlayerPage() {
     try {
       const res = await redeemPromoCode(card.id, promoCode);
       setPromoCode("");
-      showToast(`🎟️ Promo ${res.code} claimed! ${formatRewardSummary(res)}`, true);
+      showToast(`🎟️ Promo ${res.code} claimed! ${res.summary || formatRewardSummary(res)}`, true);
       // Best-effort refresh of card data; if getCard fails, we still show success
       try {
         const updated = await getCard(card.id);
@@ -404,10 +404,12 @@ export default function PlayerPage() {
         // Update local state from the promo result as fallback
         setCard((prev) => {
           if (!prev) return prev;
-          if (res.voucher) {
-            return { ...prev, vouchers: [...(prev.vouchers ?? []), res.voucher] };
-          }
-          return { ...prev, [res.currency]: res.newBalance };
+          return {
+            ...prev,
+            coins: res.newCoins,
+            tickets: res.newTickets,
+            vouchers: res.vouchers.length > 0 ? [...(prev.vouchers ?? []), ...res.vouchers] : prev.vouchers,
+          };
         });
       }
     } catch (e: unknown) {
