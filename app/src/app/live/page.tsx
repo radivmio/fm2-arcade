@@ -831,16 +831,26 @@ export default function LeaderboardPage() {
               </div>
             </div>
           ) : (<>
-          {/* Broadcast Top Bar */}
-          <div className="flex items-center justify-between gap-3 border-b pb-2 shrink-0" style={{ borderColor: "var(--border)" }}>
+          {/* Broadcast Top Hardware Bar */}
+          <div
+            className="rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 shadow-xl"
+            style={{
+              background: "linear-gradient(180deg, #161922 0%, #0e1016 100%)",
+              border: "1px solid rgba(245, 158, 11, 0.32)",
+            }}
+          >
             <div className="flex items-center gap-2.5 min-w-0">
               <span
-                className="label-caps px-2 py-0.5 rounded border shrink-0"
+                className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0"
+                style={{ background: "var(--ok)", boxShadow: "0 0 8px var(--ok)" }}
+              />
+              <span
+                className="label-caps px-2.5 py-0.5 rounded-md border shrink-0"
                 style={{
                   fontSize: "9px",
-                  background: "var(--surface)",
-                  color: "var(--secondary)",
-                  borderColor: "var(--border)",
+                  background: "#090a0d",
+                  color: "var(--coin)",
+                  borderColor: "rgba(245, 158, 11, 0.35)",
                 }}
               >
                 Jumbotron
@@ -852,7 +862,10 @@ export default function LeaderboardPage() {
             <div className="flex items-center gap-3 shrink-0">
               <EventCountdown compact />
               {clock && (
-                <span className="font-mono text-base sm:text-xl font-bold text-white">
+                <span
+                  className="font-mono text-base sm:text-xl font-bold text-white px-3 py-1 rounded-lg border"
+                  style={{ background: "#090a0d", borderColor: "rgba(255, 255, 255, 0.1)" }}
+                >
                   {clock}
                 </span>
               )}

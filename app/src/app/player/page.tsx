@@ -509,43 +509,35 @@ export default function PlayerPage() {
             {card ? (
               <section
                 key={card.id}
-                className="card-elevated p-4 sm:p-5 flex flex-col gap-3 max-h-full overflow-hidden animate-panel-in"
+                className="rounded-2xl overflow-hidden flex flex-col max-h-full animate-panel-in shadow-2xl"
                 style={{
-                  borderColor: "var(--primary)",
+                  background: "linear-gradient(180deg, #111927 0%, #101116 100%)",
+                  border: "1px solid rgba(56, 189, 248, 0.45)",
+                  boxShadow: "0 20px 50px -20px rgba(56, 189, 248, 0.28)",
                 }}
               >
-                {/* Header: Name + Section Rank + View Tabs */}
-                <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
-                  <div className="min-w-0">
-                    <span className="label-caps" style={{ color: "var(--ok)", fontSize: "9px" }}>
+                {/* Hardware Module Bar */}
+                <div
+                  className="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-2 border-b shrink-0"
+                  style={{
+                    background: "rgba(56, 189, 248, 0.09)",
+                    borderColor: "rgba(56, 189, 248, 0.25)",
+                  }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ background: "var(--ok)", boxShadow: "0 0 8px var(--ok)" }}
+                    />
+                    <span className="label-caps truncate" style={{ color: "var(--ok)", fontSize: "9px" }}>
                       Pass Verified · ID #{card.id.slice(0, 8).toUpperCase()}
                     </span>
-                    <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                      <h2 className="font-arcade text-2xl sm:text-3xl lg:text-4xl text-white truncate">
-                        {card.name || "Player"}
-                      </h2>
-                      {card.section && (
-                        <span
-                          className="px-2 py-0.5 rounded text-[11px] font-bold max-w-full truncate"
-                          style={{
-                            background: "rgba(0, 240, 255, 0.14)",
-                            border: "1px solid rgba(0, 240, 255, 0.4)",
-                            color: "var(--primary)",
-                          }}
-                        >
-                          🏫 {card.section}
-                          {sectionStanding
-                            ? ` · #${sectionStanding.rank}/${sectionStanding.total} (${sectionStanding.tickets.toLocaleString()} tix)`
-                            : ""}
-                        </span>
-                      )}
-                    </div>
                   </div>
 
                   {/* Keyboard-navigable view switcher */}
                   <div
                     className="inline-flex rounded-lg p-1 gap-1 shrink-0"
-                    style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                    style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.1)" }}
                   >
                     {(
                       [
@@ -571,6 +563,29 @@ export default function PlayerPage() {
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="p-4 sm:p-5 flex flex-col gap-3 min-h-0 overflow-hidden">
+                {/* Player Name + Section Rank */}
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  <h2 className="font-arcade text-2xl sm:text-3xl lg:text-4xl text-white truncate">
+                    {card.name || "Player"}
+                  </h2>
+                  {card.section && (
+                    <span
+                      className="px-2 py-0.5 rounded text-[11px] font-bold max-w-full truncate"
+                      style={{
+                        background: "rgba(56, 189, 248, 0.14)",
+                        border: "1px solid rgba(56, 189, 248, 0.4)",
+                        color: "var(--primary)",
+                      }}
+                    >
+                      🏫 {card.section}
+                      {sectionStanding
+                        ? ` · #${sectionStanding.rank}/${sectionStanding.total} (${sectionStanding.tickets.toLocaleString()} tix)`
+                        : ""}
+                    </span>
+                  )}
                 </div>
 
                 {kioskTab === "overview" ? (
@@ -785,10 +800,19 @@ export default function PlayerPage() {
                             <span
                               className="font-mono shrink-0 ml-2"
                               style={{
-                                color: log.delta >= 0 ? "var(--ok)" : "var(--secondary)",
+                                color:
+                                  log.type === "voucher"
+                                    ? "var(--primary)"
+                                    : log.delta >= 0
+                                    ? "var(--ok)"
+                                    : "var(--secondary)",
                               }}
                             >
-                              {log.delta >= 0 ? `+${log.delta}` : log.delta}
+                              {log.type === "voucher" && log.delta === 0
+                                ? "🎟️ PERK"
+                                : log.delta >= 0
+                                ? `+${log.delta}`
+                                : log.delta}
                             </span>
                           </li>
                         ))}
@@ -804,13 +828,13 @@ export default function PlayerPage() {
                       <span>← → Switch Tab · Space Clear</span>
                       <span>{kioskCountdown}s</span>
                     </div>
-                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#090a0d" }}>
                       <div
                         className="h-full rounded-full transition-[width] duration-1000 ease-linear"
                         style={{
                           width: `${(kioskCountdown / 5) * 100}%`,
                           background: "var(--primary)",
-                          boxShadow: "0 0 8px rgba(0, 240, 255, 0.6)",
+                          boxShadow: "0 0 8px rgba(56, 189, 248, 0.6)",
                         }}
                       />
                     </div>
@@ -821,28 +845,46 @@ export default function PlayerPage() {
                       setCard(null);
                       setCardId("");
                     }}
-                    className="btn btn-secondary text-xs px-3.5 shrink-0"
+                    className="btn btn-secondary text-xs px-3.5 shrink-0 active:scale-[0.96]"
                     style={{ minHeight: "34px" }}
                   >
                     Clear ({kioskCountdown}s)
                   </button>
                 </div>
+                </div>
               </section>
             ) : (
               <div
-                className="card p-8 sm:p-12 flex flex-col items-center justify-center text-center gap-3"
-                style={{ borderStyle: "dashed", borderColor: "rgba(0, 240, 255, 0.25)" }}
+                className="rounded-2xl overflow-hidden shadow-2xl"
+                style={{
+                  background: "linear-gradient(180deg, #131926 0%, #0e1016 100%)",
+                  border: "1px solid rgba(56, 189, 248, 0.35)",
+                }}
               >
-                <span className="text-4xl sm:text-5xl">🎟️</span>
-                <h2 className="font-arcade text-xl sm:text-3xl text-white">
-                  Ready for Next Player
-                </h2>
-                <p className="text-xs sm:text-sm max-w-md" style={{ color: "var(--muted)" }}>
-                  Present your QR pass to the camera on the left to check your coins, tickets, section rank, quests, and prizes.
-                </p>
-                <span className="font-mono text-[11px] px-3 py-1 rounded-full" style={{ background: "#0a0b10", color: "var(--dim)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                  ← → Switch Tab · Esc Exit
-                </span>
+                <div
+                  className="px-5 py-2.5 flex items-center justify-between border-b"
+                  style={{
+                    background: "rgba(56, 189, 248, 0.08)",
+                    borderColor: "rgba(56, 189, 248, 0.22)",
+                  }}
+                >
+                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                    🪪 Self-Check Kiosk · Standby
+                  </span>
+                  <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: "var(--ok)", boxShadow: "0 0 8px var(--ok)" }} />
+                </div>
+                <div className="p-8 sm:p-12 flex flex-col items-center justify-center text-center gap-3">
+                  <span className="text-4xl sm:text-5xl">🎟️</span>
+                  <h2 className="font-arcade text-xl sm:text-3xl text-white">
+                    Ready for Next Player
+                  </h2>
+                  <p className="text-xs sm:text-sm max-w-md" style={{ color: "var(--muted)" }}>
+                    Present your QR pass to the camera on the left to check your coins, tickets, section rank, quests, and prizes.
+                  </p>
+                  <span className="font-mono text-[11px] px-3 py-1 rounded-full" style={{ background: "#090a0d", color: "var(--dim)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                    ← → Switch Tab · Esc Exit
+                  </span>
+                </div>
               </div>
             )}
           </div>
