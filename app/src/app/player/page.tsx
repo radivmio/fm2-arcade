@@ -1175,10 +1175,13 @@ export default function PlayerPage() {
                   <ul className="flex flex-col gap-2 max-h-[520px] overflow-y-auto pr-1">
                     {card.recentLogs.map((log) => {
                       const isCoins = log.currency === "coins";
+                      const isVoucher = log.type === "voucher";
                       const isPositive = log.delta > 0;
                       const deltaColor =
                         log.type === "win"
                           ? "var(--ok)"
+                          : log.type === "voucher"
+                          ? "var(--primary)"
                           : log.type === "recharge" || log.type === "refund"
                           ? "var(--coin)"
                           : log.type === "redeem"
@@ -1192,12 +1195,14 @@ export default function PlayerPage() {
                           ? "LOAD"
                           : log.type === "win"
                           ? "WIN"
-                          : log.type === "loss"
+                          : log.type === "loss" || log.type === "charge"
                           ? "PLAY"
                           : log.type === "redeem"
                           ? "PRIZE"
                           : log.type === "refund"
                           ? "REFUND"
+                          : log.type === "voucher"
+                          ? "PERK"
                           : "ACT";
 
                       let timeStr = "";
@@ -1234,18 +1239,33 @@ export default function PlayerPage() {
                                 {log.label}
                               </span>
                               <span className="text-[11px] font-mono" style={{ color: "var(--dim)" }}>
-                                {timeStr || "Recent"} · Bal: {log.balanceAfter} {log.currency}
+                                {isVoucher
+                                  ? `${timeStr || "Recent"} · Card Perk`
+                                  : `${timeStr || "Recent"} · Bal: ${log.balanceAfter} ${log.currency}`}
                               </span>
                             </div>
                           </div>
 
                           <div className="text-right shrink-0">
-                            <span className="font-mono font-bold text-sm block" style={{ color: deltaColor }}>
-                              {isPositive ? `+${log.delta}` : `${log.delta}`}
-                            </span>
-                            <span className="label-caps" style={{ fontSize: "9px", color: "var(--dim)" }}>
-                              {isCoins ? "coins" : "tix"}
-                            </span>
+                            {isVoucher && log.delta === 0 ? (
+                              <>
+                                <span className="font-mono font-bold text-sm block" style={{ color: deltaColor }}>
+                                  🎟️
+                                </span>
+                                <span className="label-caps" style={{ fontSize: "9px", color: "var(--dim)" }}>
+                                  perk
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="font-mono font-bold text-sm block" style={{ color: deltaColor }}>
+                                  {isPositive ? `+${log.delta}` : `${log.delta}`}
+                                </span>
+                                <span className="label-caps" style={{ fontSize: "9px", color: "var(--dim)" }}>
+                                  {isCoins ? "coins" : "tix"}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </li>
                       );
