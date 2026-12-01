@@ -1,13 +1,13 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { subscribeEventBanner, EventBanner, BannerAccent } from "@/lib/cards";
 
 const ACCENT_MAP: Record<BannerAccent, { color: string; bg: string; border: string }> = {
-  primary: { color: "var(--primary)", bg: "rgba(56, 189, 248, 0.08)", border: "rgba(56, 189, 248, 0.35)" },
-  coin: { color: "var(--coin)", bg: "rgba(245, 158, 11, 0.08)", border: "rgba(245, 158, 11, 0.35)" },
-  secondary: { color: "var(--secondary)", bg: "rgba(251, 113, 133, 0.08)", border: "rgba(251, 113, 133, 0.35)" },
-  ok: { color: "var(--ok)", bg: "rgba(34, 197, 94, 0.08)", border: "rgba(34, 197, 94, 0.35)" },
+  primary: { color: "var(--primary-text)", bg: "rgba(245, 166, 35, 0.08)", border: "rgba(245, 166, 35, 0.35)" },
+  coin: { color: "var(--coin-text)", bg: "rgba(245, 166, 35, 0.08)", border: "rgba(245, 166, 35, 0.35)" },
+  secondary: { color: "var(--secondary-text)", bg: "rgba(192, 57, 43, 0.08)", border: "rgba(192, 57, 43, 0.35)" },
+  ok: { color: "var(--ok)", bg: "rgba(46, 125, 50, 0.08)", border: "rgba(46, 125, 50, 0.35)" },
 };
 
 interface StripSlide {
@@ -96,7 +96,7 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
           style={{ background: theme.color }}
           aria-hidden
         />
-        <span className={`font-arcade text-white truncate min-w-0 ${grand ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}>
+        <span className={`font-arcade text-text truncate min-w-0 ${grand ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}>
           {current.title}
         </span>
       </div>
@@ -107,7 +107,7 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
           </span>
         )}
         {slides.length > 1 && (
-          <div className="flex items-center gap-1.5 pl-2.5 border-l shrink-0" style={{ borderColor: "rgba(255,255,255,0.14)" }}>
+          <div className="flex items-center gap-1.5 pl-2.5 border-l shrink-0" style={{ borderColor: "rgba(200, 150, 62, 0.14)" }}>
             {slides.map((s, idx) => (
               <button
                 key={s.key}
@@ -115,7 +115,7 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
                 onClick={() => setSlideIdx(idx)}
                 className="relative w-2 h-2 rounded-full transition-[transform,background-color] cursor-pointer after:absolute after:inset-[-6px]"
                 style={{
-                  background: s.key === current.key ? "#ffffff" : "rgba(255,255,255,0.28)",
+                  background: s.key === current.key ? "var(--text)" : "rgba(200, 150, 62, 0.28)",
                   transform: s.key === current.key ? "scale(1.3)" : "scale(1)",
                 }}
                 title={s.title}
@@ -127,3 +127,5 @@ export default function LiveBannerStrip({ grand = false }: { grand?: boolean }) 
     </div>
   );
 }
+
+

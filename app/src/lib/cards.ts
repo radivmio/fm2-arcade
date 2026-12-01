@@ -39,8 +39,18 @@ export function setTestMode(enabled: boolean): void {
   window.location.reload();
 }
 
-function colName(name: "cards" | "system" | "promos" | "drops"): string {
+type CollectionName = "cards" | "system" | "promos" | "drops";
+
+function colName(name: CollectionName): string {
   return isTestMode() ? `test_${name}` : name;
+}
+
+/**
+ * The card collection belonging to the OTHER dataset (live <-> test).
+ * Used only to explain a miss, never to read balances across datasets.
+ */
+function siblingCardsCollection(): string {
+  return isTestMode() ? "cards" : "test_cards";
 }
 
 // ─── Types ────────────────────────────────────────────────────────
@@ -228,6 +238,7 @@ export interface ArcadeCard {
   createdAt: Timestamp | null;
   registeredAt: Timestamp | null;
   recentLogs?: CardLog[];
+  requestIds?: string[]; // Recent money-action request IDs (double-tap / retry guard)
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────
@@ -248,24 +259,146 @@ function appendLog(
   return list.slice(0, 15); // keep latest 15 actions to remain ultra-lightweight (< 2KB)
 }
 
-/** Fetch a card by ID from Firestore. */
+/** The only characters an arcade card ID may contain (test cards use TEST-01). */
+const CARD_ID_PATTERN = /^[A-Z0-9-]+$/;
+
+/**
+ * Canonical form of a card code: trimmed, uppercased, inner whitespace removed.
+ * Printed cards, hand-typed entry and QR payloads all converge on this form so a
+ * code can never resolve to one document ID and then be written to another.
+ */
+export function normalizeCardId(raw: string): string {
+  return (raw ?? "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
+/** True when a code can safely be used as a card document ID. */
+export function isValidCardId(raw: string): boolean {
+  return CARD_ID_PATTERN.test(normalizeCardId(raw));
+}
+
+/** How many recent money-action request IDs a card remembers. */
+const REQUEST_ID_LIMIT = 8;
+
+/**
+ * Unique ID for one money action. Replaying the same ID is a no-op, so a double
+ * tap or a retry after a slow/timed-out acknowledgement can never charge twice.
+ */
+export function newRequestId(): string {
+  try {
+    const c = globalThis.crypto;
+    if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  } catch {
+    // Older browsers or non-secure contexts: fall through to a local unique ID.
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Candidate document IDs for a scanned/typed code, most canonical first.
+ * Older batches may have been stored with lowercase letters or punctuation, so
+ * the literal text is tried last before a card is declared missing.
+ */
+function cardIdCandidates(raw: string): string[] {
+  const canonical = normalizeCardId(raw);
+  if (!canonical) return [];
+  const alnum = canonical.replace(/[^A-Z0-9]/g, "");
+  const literal = (raw ?? "").trim();
+  return Array.from(new Set([canonical, alnum, canonical.toLowerCase(), literal])).filter(Boolean);
+}
+
+/**
+ * Convert a Firestore snapshot into a card.
+ * The stored data is spread FIRST so a legacy `id` field inside a document can
+ * never shadow the real document ID that every later write depends on.
+ */
+function toCard(snapshot: { id: string; data: () => unknown }): ArcadeCard {
+  const data = (snapshot.data() ?? {}) as Record<string, unknown>;
+  return { ...data, id: snapshot.id } as ArcadeCard;
+}
+
+/** Fetch a card by ID from Firestore (tolerates legacy casing and whitespace). */
 export async function getCard(id: string): Promise<ArcadeCard | null> {
-  const snap = await getDoc(doc(db, colName("cards"), id));
-  if (!snap.exists()) return null;
-  return { id: snap.id, ...snap.data() } as ArcadeCard;
+  for (const candidate of cardIdCandidates(id)) {
+    const snap = await getDoc(doc(db, colName("cards"), candidate));
+    if (snap.exists()) return toCard(snap);
+  }
+  return null;
+}
+
+/** Canonical Firestore document ID for whatever was scanned, typed or stored. */
+export async function resolveCardId(id: string): Promise<string> {
+  return (await getCard(id))?.id ?? normalizeCardId(id);
+}
+
+/** A document reference for a card, resolved to its real document ID. */
+async function cardRefFor(rawId: string) {
+  const id = await resolveCardId(rawId);
+  return doc(db, colName("cards"), id);
+}
+
+/** Which dataset a code lives in, when the ACTIVE dataset has no such card. */
+export async function findCardInOtherDataset(
+  id: string
+): Promise<"live" | "test" | null> {
+  const collectionName = siblingCardsCollection();
+  for (const candidate of cardIdCandidates(id)) {
+    try {
+      const snap = await getDoc(doc(db, collectionName, candidate));
+      if (snap.exists()) return isTestMode() ? "live" : "test";
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Operator-facing reason a card lookup missed.
+ * Never a bare "not found" when the card actually exists somewhere: a card
+ * registered in Test Mode (or in the real dataset) is called out explicitly.
+ */
+export async function cardLookupFailureMessage(id: string): Promise<string> {
+  const elsewhere = await findCardInOtherDataset(id);
+  if (elsewhere === "test") {
+    return "Card is TEST MODE data (test_cards). Switch Test Mode ON to use it.";
+  }
+  if (elsewhere === "live") {
+    return "That is a REAL player card. Turn Test Mode OFF to use it.";
+  }
+  return "Card not found. Check the QR and scan again.";
 }
 
 /**
  * Create a blank (unregistered) card document in Firestore.
+ * Refuses to touch an existing document so a colliding ID can never wipe a
+ * registered player's name and balance. Returns false when nothing was written.
  */
-export async function createBlankCard(id: string): Promise<void> {
-  await setDoc(doc(db, colName("cards"), id), {
-    name: null,
-    coins: 0,
-    tickets: 0,
-    createdAt: serverTimestamp(),
-    registeredAt: null,
-    recentLogs: [],
+export async function createBlankCard(id: string): Promise<boolean> {
+  const cleanId = normalizeCardId(id);
+  if (!cleanId) throw new Error("Card ID is required.");
+  if (!CARD_ID_PATTERN.test(cleanId)) {
+    throw new Error(
+      `Card ID "${cleanId}" has characters that are not allowed. Use A-Z, 0-9 and dashes only.`
+    );
+  }
+  if (isTestMode() && !cleanId.startsWith("TEST-")) {
+    throw new Error(
+      "Test Mode cards must start with TEST- so they can never be mixed up with real player cards."
+    );
+  }
+  const cardRef = doc(db, colName("cards"), cleanId);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (snap.exists()) return false;
+    tx.set(cardRef, {
+      name: null,
+      coins: 0,
+      tickets: 0,
+      createdAt: serverTimestamp(),
+      registeredAt: null,
+      recentLogs: [],
+    });
+    return true;
   });
 }
 
@@ -277,8 +410,10 @@ export async function registerCard(id: string, name: string, section?: string): 
   const trimmed = name.trim();
   if (!trimmed) throw new Error("Player name is required.");
   const card = await getCard(id);
+  const cardId = card ? card.id : id.trim();
   if (!card) throw new Error("Card not found. Check the QR and scan again.");
-  if (card.name !== null) throw new Error(`Card already registered to ${card.name}.`);
+  if (typeof card.name === "string" && card.name.trim())
+    throw new Error(`Card already registered to ${card.name}.`);
   const cleanSection = section?.trim() || "";
   const payload: Record<string, unknown> = {
     name: trimmed,
@@ -287,7 +422,7 @@ export async function registerCard(id: string, name: string, section?: string): 
   if (cleanSection) {
     payload.section = cleanSection;
   }
-  await updateDoc(doc(db, colName("cards"), id), payload);
+  await updateDoc(doc(db, colName("cards"), cardId), payload);
   if (cleanSection) {
     await addSectionToList(cleanSection);
   }
@@ -299,7 +434,7 @@ export async function registerCard(id: string, name: string, section?: string): 
 export async function renameCard(id: string, newName: string): Promise<void> {
   const clean = newName.trim();
   if (!clean) throw new Error("Name cannot be empty.");
-  await updateDoc(doc(db, colName("cards"), id), { name: clean });
+  await updateDoc(await cardRefFor(id), { name: clean });
 }
 
 /**
@@ -307,7 +442,7 @@ export async function renameCard(id: string, newName: string): Promise<void> {
  * Stealth cards are excluded from leaderboards/draws and skip logs, analytics, stock, and promo usage counters.
  */
 export async function setCardStealth(id: string, stealth: boolean): Promise<void> {
-  await updateDoc(doc(db, colName("cards"), id), { stealth });
+  await updateDoc(await cardRefFor(id), { stealth });
 }
 
 /**
@@ -315,7 +450,7 @@ export async function setCardStealth(id: string, stealth: boolean): Promise<void
  */
 export async function updateCardSection(id: string, section: string): Promise<void> {
   const cleanSection = section.trim();
-  await updateDoc(doc(db, colName("cards"), id), { section: cleanSection });
+  await updateDoc(await cardRefFor(id), { section: cleanSection });
   if (cleanSection) {
     await addSectionToList(cleanSection);
   }
@@ -363,23 +498,35 @@ export function subscribeSections(onUpdate: (sections: string[]) => void): () =>
 export async function rechargeCard(
   id: string,
   pesoAmount: number,
-  opts?: { silent?: boolean }
-): Promise<{ newBalance: number }> {
+  opts?: { silent?: boolean; requestId?: string }
+): Promise<{ newBalance: number; duplicate?: boolean }> {
   if (!Number.isFinite(pesoAmount) || pesoAmount <= 0) {
     throw new Error("Peso amount must be greater than 0.");
   }
   const coins = Math.round(pesoAmount * 50);
-  const cardRef = doc(db, colName("cards"), id);
-  const { newBalance, isStealth } = await runTransaction(db, async (tx) => {
+  const cardRef = await cardRefFor(id);
+  const requestId = opts?.requestId;
+
+  const result = await runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found. Check the QR and scan again.");
-    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+    const card = toCard(snap);
     if (card.frozen) throw new Error("This card is frozen and cannot be recharged.");
+
+    // A replayed request (double tap or retry after a slow ack) must never load
+    // the same payment twice.
+    if (requestId && (card.requestIds ?? []).includes(requestId)) {
+      return {
+        newBalance: card.coins,
+        isStealth: Boolean(card.stealth || opts?.silent),
+        duplicate: true,
+      };
+    }
+
     const stealth = Boolean(card.stealth || opts?.silent);
     const nextBalance = card.coins + coins;
-    if (stealth) {
-      tx.update(cardRef, { coins: nextBalance });
-    } else {
+    const payload: Record<string, unknown> = { coins: nextBalance };
+    if (!stealth) {
       const log = makeLog({
         type: "recharge",
         currency: "coins",
@@ -388,14 +535,17 @@ export async function rechargeCard(
         label: `Cashier reload (₱${pesoAmount})`,
         timestamp: new Date().toISOString(),
       });
-      const recentLogs = appendLog(card.recentLogs, log);
-      tx.update(cardRef, { coins: nextBalance, recentLogs });
+      payload.recentLogs = appendLog(card.recentLogs, log);
     }
-    return { newBalance: nextBalance, isStealth: stealth };
+    if (requestId) {
+      payload.requestIds = [...(card.requestIds ?? []), requestId].slice(-REQUEST_ID_LIMIT);
+    }
+    tx.update(cardRef, payload);
+    return { newBalance: nextBalance, isStealth: stealth, duplicate: false };
   });
 
-  // Update real-time system analytics (skipped for stealth/silent actions)
-  if (!isStealth) {
+  // Update real-time system analytics (skipped for stealth/silent actions and replays)
+  if (!result.isStealth && !result.duplicate) {
     try {
       await setDoc(
         doc(db, colName("system"), "analytics"),
@@ -410,7 +560,7 @@ export async function rechargeCard(
     }
   }
 
-  return { newBalance };
+  return { newBalance: result.newBalance, duplicate: result.duplicate || undefined };
 }
 
 export interface PassportBonusAward {
@@ -429,104 +579,131 @@ export async function chargePlay(
   id: string,
   cost: number,
   gameName?: string,
-  gameId?: string
-): Promise<{ newBalance: number; passportBonus?: PassportBonusAward }> {
+  gameId?: string,
+  opts?: { requestId?: string }
+): Promise<{ newBalance: number; passportBonus?: PassportBonusAward; duplicate?: boolean }> {
   if (!Number.isFinite(cost) || cost <= 0) {
     throw new Error("Play cost must be greater than 0.");
   }
-  const card = await getCard(id);
-  if (!card) throw new Error("Card not found. Check the QR and scan again.");
-  if (card.frozen) throw new Error("This card is frozen and cannot be charged.");
-  if (card.coins < cost)
-    throw new Error(
-      `Not enough coins. Needs ${cost}, has ${card.coins}. Send to Cashier.`
-    );
-  const isStealth = Boolean(card.stealth);
-  const newBalance = card.coins - cost;
-  let recentLogs = card.recentLogs ?? [];
-  if (!isStealth) {
-    const log = makeLog({
-      type: "charge",
-      currency: "coins",
-      delta: -cost,
-      balanceAfter: newBalance,
-      label: gameName ? `${gameName} Play` : "Game Entry",
-      timestamp: new Date().toISOString(),
-    });
-    recentLogs = appendLog(card.recentLogs, log);
-  }
+  const requestId = opts?.requestId;
+  const cardRef = await cardRefFor(id);
 
-  const updatePayload: Record<string, unknown> = isStealth
-    ? { coins: newBalance }
-    : { coins: newBalance, recentLogs };
-  let passportBonus: PassportBonusAward | undefined;
-  let bonusTicketsTotal = 0;
+  // One transaction: the balance is read and written from the same snapshot, so
+  // a stalled first request and a second tap can never both deduct the full cost.
+  const charge = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (!snap.exists()) throw new Error("Card not found. Check the QR and scan again.");
+    const card = toCard(snap);
+    if (card.frozen) throw new Error("This card is frozen and cannot be charged.");
 
-  if (gameId) {
-    updatePayload.playedGames = arrayUnion(gameId);
-
-    const updatedPlayed = new Set(card.playedGames ?? []);
-    updatedPlayed.add(gameId);
-    const stampIds = new Set(PASSPORT_STAMPS.map((s) => s.id));
-    let collectedStamps = 0;
-    for (const playedId of updatedPlayed) {
-      if (stampIds.has(playedId)) collectedStamps++;
-    }
-
-    const existingMilestones = new Set(card.passportMilestones ?? []);
-    const newlyUnlocked = PASSPORT_MILESTONES.filter(
-      (m) => collectedStamps >= m.requiredStamps && !existingMilestones.has(m.key)
-    );
-
-    if (newlyUnlocked.length > 0) {
-      let runningTickets = card.tickets;
-      for (const m of newlyUnlocked) {
-        runningTickets += m.bonusTickets;
-        bonusTicketsTotal += m.bonusTickets;
-        if (!isStealth) {
-          recentLogs = appendLog(
-            recentLogs,
-            makeLog({
-              type: "win",
-              currency: "tickets",
-              delta: m.bonusTickets,
-              balanceAfter: runningTickets,
-              label: `Passport Bonus: ${m.label}`,
-              timestamp: new Date().toISOString(),
-            })
-          );
-        }
-      }
-      updatePayload.tickets = runningTickets;
-      if (!isStealth) {
-        updatePayload.recentLogs = recentLogs;
-      }
-      updatePayload.passportMilestones = arrayUnion(...newlyUnlocked.map((m) => m.key));
-
-      const topMilestone = newlyUnlocked[newlyUnlocked.length - 1];
-      passportBonus = {
-        label: topMilestone.label,
-        tickets: bonusTicketsTotal,
-        stamps: collectedStamps,
-        totalStamps: PASSPORT_STAMPS.length,
+    // A replayed request (double tap, retry after a slow ack) is a no-op.
+    if (requestId && (card.requestIds ?? []).includes(requestId)) {
+      return {
+        newBalance: card.coins,
+        passportBonus: undefined,
+        duplicate: true,
+        isStealth: Boolean(card.stealth),
+        bonusTicketsTotal: 0,
       };
     }
-  }
 
-  await updateDoc(doc(db, colName("cards"), id), updatePayload);
+    if (card.coins < cost)
+      throw new Error(
+        `Not enough coins. Needs ${cost}, has ${card.coins}. Send to Cashier.`
+      );
 
-  // Update real-time system analytics (skipped for stealth cards)
-  if (!isStealth) {
+    const isStealth = Boolean(card.stealth);
+    const newBalance = card.coins - cost;
+    let recentLogs = card.recentLogs ?? [];
+    if (!isStealth) {
+      const log = makeLog({
+        type: "charge",
+        currency: "coins",
+        delta: -cost,
+        balanceAfter: newBalance,
+        label: gameName ? `${gameName} Play` : "Game Entry",
+        timestamp: new Date().toISOString(),
+      });
+      recentLogs = appendLog(card.recentLogs, log);
+    }
+
+    const updatePayload: Record<string, unknown> = isStealth
+      ? { coins: newBalance }
+      : { coins: newBalance, recentLogs };
+    let passportBonus: PassportBonusAward | undefined;
+    let bonusTicketsTotal = 0;
+
+    if (gameId) {
+      updatePayload.playedGames = arrayUnion(gameId);
+
+      const updatedPlayed = new Set(card.playedGames ?? []);
+      updatedPlayed.add(gameId);
+      const stampIds = new Set(PASSPORT_STAMPS.map((s) => s.id));
+      let collectedStamps = 0;
+      for (const playedId of updatedPlayed) {
+        if (stampIds.has(playedId)) collectedStamps++;
+      }
+
+      const existingMilestones = new Set(card.passportMilestones ?? []);
+      const newlyUnlocked = PASSPORT_MILESTONES.filter(
+        (m) => collectedStamps >= m.requiredStamps && !existingMilestones.has(m.key)
+      );
+
+      if (newlyUnlocked.length > 0) {
+        let runningTickets = card.tickets;
+        for (const m of newlyUnlocked) {
+          runningTickets += m.bonusTickets;
+          bonusTicketsTotal += m.bonusTickets;
+          if (!isStealth) {
+            recentLogs = appendLog(
+              recentLogs,
+              makeLog({
+                type: "win",
+                currency: "tickets",
+                delta: m.bonusTickets,
+                balanceAfter: runningTickets,
+                label: `Passport Bonus: ${m.label}`,
+                timestamp: new Date().toISOString(),
+              })
+            );
+          }
+        }
+        updatePayload.tickets = runningTickets;
+        if (!isStealth) {
+          updatePayload.recentLogs = recentLogs;
+        }
+        updatePayload.passportMilestones = arrayUnion(...newlyUnlocked.map((m) => m.key));
+
+        const topMilestone = newlyUnlocked[newlyUnlocked.length - 1];
+        passportBonus = {
+          label: topMilestone.label,
+          tickets: bonusTicketsTotal,
+          stamps: collectedStamps,
+          totalStamps: PASSPORT_STAMPS.length,
+        };
+      }
+    }
+
+    if (requestId) {
+      updatePayload.requestIds = [...(card.requestIds ?? []), requestId].slice(-REQUEST_ID_LIMIT);
+    }
+
+    tx.update(cardRef, updatePayload);
+    return { newBalance, passportBonus, duplicate: false, isStealth, bonusTicketsTotal };
+  });
+
+  // Update real-time system analytics (skipped for stealth cards and replays)
+  if (!charge.duplicate && !charge.isStealth) {
     try {
-      const gameKey = (gameName || "General").replace(/[.#$/[\]]/g, "_");
+      const gameKey = (gameName || "General").replace(/[.#$/[\\]]/g, "_");
       const analyticsUpdate: Record<string, unknown> = {
         totalPlays: increment(1),
         totalCoinsSpent: increment(cost),
         [`games.${gameKey}.plays`]: increment(1),
         [`games.${gameKey}.coinsSpent`]: increment(cost),
       };
-      if (bonusTicketsTotal > 0) {
-        analyticsUpdate.totalTicketsAwarded = increment(bonusTicketsTotal);
+      if (charge.bonusTicketsTotal > 0) {
+        analyticsUpdate.totalTicketsAwarded = increment(charge.bonusTicketsTotal);
       }
       await updateDoc(doc(db, colName("system"), "analytics"), analyticsUpdate);
     } catch (err) {
@@ -534,7 +711,11 @@ export async function chargePlay(
     }
   }
 
-  return { newBalance, passportBonus };
+  return {
+    newBalance: charge.newBalance,
+    passportBonus: charge.passportBonus,
+    duplicate: charge.duplicate || undefined,
+  };
 }
 
 /**
@@ -544,39 +725,57 @@ export async function adjustTickets(
   id: string,
   delta: number,
   label?: string,
-  opts?: { silent?: boolean }
-): Promise<{ newBalance: number }> {
-  const card = await getCard(id);
-  if (!card) throw new Error("Card not found. Check the QR and scan again.");
-  const isStealth = Boolean(card.stealth || opts?.silent);
-  const newBalance = Math.max(0, card.tickets + delta);
+  opts?: { silent?: boolean; requestId?: string }
+): Promise<{ newBalance: number; duplicate?: boolean }> {
+  const cardRef = await cardRefFor(id);
+  const requestId = opts?.requestId;
 
-  if (isStealth) {
-    await updateDoc(doc(db, colName("cards"), id), { tickets: newBalance });
-    return { newBalance };
-  }
+  const result = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (!snap.exists()) throw new Error("Card not found. Check the QR and scan again.");
+    const card = toCard(snap);
 
-  const logType = delta > 0 ? "win" : delta === 0 ? "loss" : "redeem";
-  const log = makeLog({
-    type: logType,
-    currency: "tickets",
-    delta,
-    balanceAfter: newBalance,
-    label:
-      label ||
-      (delta > 0
-        ? `Won ${delta} tickets`
-        : delta === 0
-        ? "No tickets won"
-        : `Redeemed ${Math.abs(delta)} tickets`),
-    timestamp: new Date().toISOString(),
+    // A replayed request (double tap, retry after a slow ack) is a no-op.
+    if (requestId && (card.requestIds ?? []).includes(requestId)) {
+      return {
+        newBalance: card.tickets,
+        isStealth: Boolean(card.stealth || opts?.silent),
+        duplicate: true,
+      };
+    }
+
+    const isStealth = Boolean(card.stealth || opts?.silent);
+    const newBalance = Math.max(0, card.tickets + delta);
+    const payload: Record<string, unknown> = { tickets: newBalance };
+
+    if (!isStealth) {
+      const logType = delta > 0 ? "win" : delta === 0 ? "loss" : "redeem";
+      const log = makeLog({
+        type: logType,
+        currency: "tickets",
+        delta,
+        balanceAfter: newBalance,
+        label:
+          label ||
+          (delta > 0
+            ? `Won ${delta} tickets`
+            : delta === 0
+            ? "No tickets won"
+            : `Redeemed ${Math.abs(delta)} tickets`),
+        timestamp: new Date().toISOString(),
+      });
+      payload.recentLogs = appendLog(card.recentLogs, log);
+    }
+    if (requestId) {
+      payload.requestIds = [...(card.requestIds ?? []), requestId].slice(-REQUEST_ID_LIMIT);
+    }
+
+    tx.update(cardRef, payload);
+    return { newBalance, isStealth, duplicate: false };
   });
-  const recentLogs = appendLog(card.recentLogs, log);
 
-  await updateDoc(doc(db, colName("cards"), id), { tickets: newBalance, recentLogs });
-
-  // Update real-time system analytics for ticket changes
-  if (delta > 0) {
+  // Update real-time system analytics for ticket changes (skipped for replays)
+  if (!result.duplicate && !result.isStealth && delta > 0) {
     try {
       const gameKey = (label || "General").replace(/[.#$/[\]]/g, "_").split(":")[0].trim();
       await updateDoc(
@@ -589,7 +788,7 @@ export async function adjustTickets(
     } catch (err) {
       console.warn("Analytics ticket award log error:", err);
     }
-  } else if (delta < 0) {
+  } else if (!result.duplicate && !result.isStealth && delta < 0) {
     try {
       await setDoc(
         doc(db, colName("system"), "analytics"),
@@ -601,7 +800,7 @@ export async function adjustTickets(
     }
   }
 
-  return { newBalance };
+  return { newBalance: result.newBalance, duplicate: result.duplicate || undefined };
 }
 
 /**
@@ -611,31 +810,51 @@ export async function adjustCoins(
   id: string,
   delta: number,
   label?: string,
-  opts?: { silent?: boolean }
-): Promise<{ newBalance: number }> {
-  const card = await getCard(id);
-  if (!card) throw new Error("Card not found. Check the QR and scan again.");
-  const isStealth = Boolean(card.stealth || opts?.silent);
-  const newBalance = Math.max(0, card.coins + delta);
+  opts?: { silent?: boolean; requestId?: string }
+): Promise<{ newBalance: number; duplicate?: boolean }> {
+  const cardRef = await cardRefFor(id);
+  const requestId = opts?.requestId;
 
-  if (isStealth) {
-    await updateDoc(doc(db, colName("cards"), id), { coins: newBalance });
-    return { newBalance };
-  }
+  const result = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(cardRef);
+    if (!snap.exists()) throw new Error("Card not found. Check the QR and scan again.");
+    const card = toCard(snap);
 
-  const log = makeLog({
-    type: delta >= 0 ? "refund" : "charge",
-    currency: "coins",
-    delta,
-    balanceAfter: newBalance,
-    label: label || (delta >= 0 ? `Refunded ${delta} coins` : `Deducted ${Math.abs(delta)} coins`),
-    timestamp: new Date().toISOString(),
+    // A replayed request (double tap, retry after a slow ack) is a no-op, so a
+    // refund can never be paid out twice.
+    if (requestId && (card.requestIds ?? []).includes(requestId)) {
+      return {
+        newBalance: card.coins,
+        isStealth: Boolean(card.stealth || opts?.silent),
+        duplicate: true,
+      };
+    }
+
+    const isStealth = Boolean(card.stealth || opts?.silent);
+    const newBalance = Math.max(0, card.coins + delta);
+    const payload: Record<string, unknown> = { coins: newBalance };
+
+    if (!isStealth) {
+      const log = makeLog({
+        type: delta >= 0 ? "refund" : "charge",
+        currency: "coins",
+        delta,
+        balanceAfter: newBalance,
+        label:
+          label || (delta >= 0 ? `Refunded ${delta} coins` : `Deducted ${Math.abs(delta)} coins`),
+        timestamp: new Date().toISOString(),
+      });
+      payload.recentLogs = appendLog(card.recentLogs, log);
+    }
+    if (requestId) {
+      payload.requestIds = [...(card.requestIds ?? []), requestId].slice(-REQUEST_ID_LIMIT);
+    }
+
+    tx.update(cardRef, payload);
+    return { newBalance, isStealth, duplicate: false };
   });
-  const recentLogs = appendLog(card.recentLogs, log);
 
-  await updateDoc(doc(db, colName("cards"), id), { coins: newBalance, recentLogs });
-
-  return { newBalance };
+  return { newBalance: result.newBalance, duplicate: result.duplicate || undefined };
 }
 
 /**
@@ -714,36 +933,62 @@ export async function redeemPrizeAtomic(
   prizeId: string,
   cost: number,
   label: string,
-  defaultStock = 0
-): Promise<{ newBalance: number; newStock: number }> {
+  defaultStock = 0,
+  quantity = 1,
+  opts?: { requestId?: string }
+): Promise<{ newBalance: number; newStock: number; duplicate?: boolean }> {
   if (!Number.isFinite(cost) || cost <= 0) {
     throw new Error("Ticket cost must be greater than 0.");
   }
-  const cardRef = doc(db, colName("cards"), cardId);
+  const qty = Math.max(1, Math.floor(quantity));
+  if (!Number.isFinite(quantity) || quantity < 1) {
+    throw new Error("Quantity must be at least 1.");
+  }
+  const requestId = opts?.requestId;
+  const cardRef = await cardRefFor(cardId);
   const invRef = doc(db, colName("system"), "inventory");
 
-  const { newBalance, newStock, isStealth } = await runTransaction(db, async (tx) => {
-    const cardSnap = await tx.get(cardRef);
+  const result = await runTransaction(db, async (tx) => {
+    // Both reads happen before any write, so the replay check can answer with a
+    // truthful ticket and stock count without a second round trip.
+    const [cardSnap, invSnap] = await Promise.all([tx.get(cardRef), tx.get(invRef)]);
     if (!cardSnap.exists()) throw new Error("Card not found. Check the QR and scan again.");
-    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    const card = toCard(cardSnap);
+    const invData = invSnap.exists() ? (invSnap.data() as Record<string, number>) : {};
+    const currentStock = invData[prizeId] ?? defaultStock;
+
+    // A replayed request (double tap, retry after a slow ack) is a no-op: the
+    // tickets and stock were already moved by the first attempt.
+    if (requestId && (card.requestIds ?? []).includes(requestId)) {
+      return {
+        newBalance: card.tickets,
+        newStock: currentStock,
+        isStealth: Boolean(card.stealth),
+        duplicate: true,
+      };
+    }
+
     if (card.frozen) throw new Error("This card is frozen and cannot redeem prizes.");
     if (card.tickets < cost) {
       throw new Error(`Not enough tickets. Needs ${cost}, has ${card.tickets}.`);
     }
-
-    const invSnap = await tx.get(invRef);
-    const invData = invSnap.exists() ? (invSnap.data() as Record<string, number>) : {};
-    const currentStock = invData[prizeId] ?? defaultStock;
     if (currentStock <= 0) {
       throw new Error("OUT OF STOCK!");
+    }
+    if (currentStock < qty) {
+      throw new Error(`Only ${currentStock} left in stock — reduce the quantity.`);
     }
 
     const stealth = Boolean(card.stealth);
     const nextBalance = card.tickets - cost;
-    const nextStock = stealth ? currentStock : currentStock - 1;
+    const nextStock = stealth ? currentStock : currentStock - qty;
 
     if (stealth) {
-      tx.update(cardRef, { tickets: nextBalance });
+      const payload: Record<string, unknown> = { tickets: nextBalance };
+      if (requestId) {
+        payload.requestIds = [...(card.requestIds ?? []), requestId].slice(-REQUEST_ID_LIMIT);
+      }
+      tx.update(cardRef, payload);
     } else {
       const log = makeLog({
         type: "redeem",
@@ -754,15 +999,19 @@ export async function redeemPrizeAtomic(
         timestamp: new Date().toISOString(),
       });
       const recentLogs = appendLog(card.recentLogs, log);
+      const payload: Record<string, unknown> = { tickets: nextBalance, recentLogs };
+      if (requestId) {
+        payload.requestIds = [...(card.requestIds ?? []), requestId].slice(-REQUEST_ID_LIMIT);
+      }
 
-      tx.update(cardRef, { tickets: nextBalance, recentLogs });
+      tx.update(cardRef, payload);
       tx.set(invRef, { [prizeId]: nextStock }, { merge: true });
     }
 
-    return { newBalance: nextBalance, newStock: nextStock, isStealth: stealth };
+    return { newBalance: nextBalance, newStock: nextStock, isStealth: stealth, duplicate: false };
   });
 
-  if (!isStealth) {
+  if (!result.duplicate && !result.isStealth) {
     try {
       await setDoc(
         doc(db, colName("system"), "analytics"),
@@ -774,7 +1023,11 @@ export async function redeemPrizeAtomic(
     }
   }
 
-  return { newBalance, newStock };
+  return {
+    newBalance: result.newBalance,
+    newStock: result.newStock,
+    duplicate: result.duplicate || undefined,
+  };
 }
 
 /**
@@ -894,12 +1147,12 @@ export function subscribeCardCounts(
 
 /** Freeze a card (prevent use at booth/prizes/player). */
 export async function freezeCard(id: string): Promise<void> {
-  await updateDoc(doc(db, colName("cards"), id), { frozen: true });
+  await updateDoc(await cardRefFor(id), { frozen: true });
 }
 
 /** Unfreeze a previously frozen card. */
 export async function unfreezeCard(id: string): Promise<void> {
-  await updateDoc(doc(db, colName("cards"), id), { frozen: false });
+  await updateDoc(await cardRefFor(id), { frozen: false });
 }
 
 /**
@@ -914,7 +1167,7 @@ export function subscribeAllCards(
     (snapshot) => {
       const cards: ArcadeCard[] = [];
       snapshot.forEach((snap) => {
-        cards.push({ id: snap.id, ...snap.data() } as ArcadeCard);
+        cards.push(toCard(snap));
       });
       // Registered first, then blank; within each group newest first
       cards.sort((a, b) => {
@@ -1110,7 +1363,7 @@ export async function redeemPromoCode(
   if (!normalized) throw new Error("Enter a promo code first.");
 
   const promoRef = doc(db, colName("promos"), normalized);
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
 
   const result = await runTransaction(db, async (tx) => {
     const promoSnap = await tx.get(promoRef);
@@ -1126,7 +1379,7 @@ export async function redeemPromoCode(
     if (!cardSnap.exists()) {
       throw new Error("Card not found.");
     }
-    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    const card = toCard(cardSnap);
     if (card.name === null && !opts?.silent) {
       throw new Error("Unregistered card — register at Cashier first.");
     }
@@ -1451,11 +1704,11 @@ export async function grantCardReward(
   source: string,
   opts?: { silent?: boolean }
 ): Promise<{ voucher?: CardVoucher; newCoins?: number; newTickets?: number }> {
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
   const res = await runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found.");
-    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+    const card = toCard(snap);
     const isStealth = Boolean(card.stealth || opts?.silent);
 
     if (spec.type === "coins") {
@@ -1541,11 +1794,11 @@ export async function consumeCardVoucher(
   voucherId: string,
   usedLabel?: string
 ): Promise<CardVoucher[]> {
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found.");
-    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+    const card = toCard(snap);
     const existing = card.vouchers ?? [];
     const target = existing.find((v) => v.id === voucherId);
     if (!target) throw new Error("Voucher not found or already used.");
@@ -1830,7 +2083,7 @@ export async function placeAuctionBid(
     throw new Error("Bid must be greater than 0.");
   }
 
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
   const auctionRef = doc(db, colName("system"), "auction");
 
   return runTransaction(db, async (tx) => {
@@ -1838,7 +2091,7 @@ export async function placeAuctionBid(
     if (!cardSnap.exists()) throw new Error("Player card not found.");
     if (!auctionSnap.exists()) throw new Error("No active auction.");
 
-    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    const card = toCard(cardSnap);
     const auction = auctionSnap.data() as LiveAuctionState;
 
     if (!auction.active || auction.settled) throw new Error("Auction is no longer active.");
@@ -1886,7 +2139,7 @@ export async function settleLiveAuction(): Promise<{ winnerName: string; amount:
     const cardRef = doc(db, colName("cards"), auction.highestBidderId);
     const cardSnap = await tx.get(cardRef);
     if (!cardSnap.exists()) throw new Error("Winning player card not found.");
-    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    const card = toCard(cardSnap);
 
     if ((card.tickets || 0) < auction.currentBid) {
       throw new Error(
@@ -2000,7 +2253,7 @@ export async function openMysteryCrate(
     throw new Error("Mystery pool is empty. Select at least one prize or reward.");
   }
   const picked = pool[Math.floor(Math.random() * pool.length)];
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
   const invRef = doc(db, colName("system"), "inventory");
 
   const effectiveCost = freeVoucherId ? 0 : costTickets;
@@ -2011,7 +2264,7 @@ export async function openMysteryCrate(
       picked.type === "prize" && picked.prizeId ? tx.get(invRef) : Promise.resolve(null),
     ]);
     if (!cardSnap.exists()) throw new Error("Card not found.");
-    const card = { id: cardSnap.id, ...cardSnap.data() } as ArcadeCard;
+    const card = toCard(cardSnap);
     if (card.frozen) throw new Error("This card is frozen.");
 
     let remainingVouchers = card.vouchers ?? [];
@@ -2271,11 +2524,11 @@ export async function claimPlayerQuest(
   cardId: string,
   questId: string
 ): Promise<{ rewardCoins: number; rewardTickets: number; title: string }> {
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(cardRef);
     if (!snap.exists()) throw new Error("Card not found.");
-    const card = { id: snap.id, ...snap.data() } as ArcadeCard;
+    const card = toCard(snap);
     if (card.frozen) throw new Error("This card is frozen.");
 
     const quests = computePlayerQuests(card);
@@ -2406,7 +2659,7 @@ export async function tryClaimFlashBounty(
   gameName: string;
 } | null> {
   const bountyRef = doc(db, colName("system"), "flashBounty");
-  const cardRef = doc(db, colName("cards"), cardId);
+  const cardRef = await cardRefFor(cardId);
 
   return runTransaction(db, async (tx) => {
     const [bSnap, cSnap] = await Promise.all([tx.get(bountyRef), tx.get(cardRef)]);
@@ -2417,7 +2670,7 @@ export async function tryClaimFlashBounty(
     if (new Date(bounty.endsAtIso).getTime() <= Date.now()) return null;
     if (bounty.gameId !== "any" && bounty.gameId !== gameId) return null;
 
-    const card = { id: cSnap.id, ...cSnap.data() } as ArcadeCard;
+    const card = toCard(cSnap);
     if (card.stealth) return null;
     const nextTickets = card.tickets + (bounty.bonusTickets || 0);
     const nextCoins = card.coins + (bounty.bonusCoins || 0);

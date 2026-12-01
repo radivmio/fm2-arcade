@@ -1,19 +1,19 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useCatalog } from "@/lib/useCatalog";
 import { subscribeBoothStatuses, BoothStatus, subscribeBoothQueues, BoothQueue } from "@/lib/cards";
 
 const STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
-  open: { label: "🟢 Open", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.1)", border: "rgba(34, 197, 94, 0.35)" },
-  busy: { label: "🔥 Busy", color: "var(--coin)", bg: "rgba(245, 158, 11, 0.1)", border: "rgba(245, 158, 11, 0.35)" },
-  break: { label: "⏸ On Break", color: "var(--err)", bg: "rgba(239, 68, 68, 0.1)", border: "rgba(239, 68, 68, 0.35)" },
+  open: { label: "🟢 Open", color: "#1F5522", bg: "rgba(46, 125, 50, 0.1)", border: "rgba(46, 125, 50, 0.35)" },
+  busy: { label: "🔥 Busy", color: "var(--coin-text)", bg: "rgba(245, 166, 35, 0.1)", border: "rgba(245, 166, 35, 0.35)" },
+  break: { label: "⏸ On Break", color: "var(--err)", bg: "rgba(183, 28, 28, 0.1)", border: "rgba(183, 28, 28, 0.35)" },
 };
 
 const QUEUE_META: Record<BoothQueue, { label: string; color: string; bg: string; border: string }> = {
-  empty: { label: "✨ No Line", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.08)", border: "rgba(34, 197, 94, 0.3)" },
-  short: { label: "👥 Short Line", color: "var(--coin)", bg: "rgba(245, 158, 11, 0.08)", border: "rgba(245, 158, 11, 0.3)" },
-  long: { label: "⏳ Long Line", color: "var(--err)", bg: "rgba(239, 68, 68, 0.08)", border: "rgba(239, 68, 68, 0.3)" },
+  empty: { label: "✨ No Line", color: "#1F5522", bg: "rgba(46, 125, 50, 0.08)", border: "rgba(46, 125, 50, 0.3)" },
+  short: { label: "👥 Short Line", color: "var(--coin-text)", bg: "rgba(245, 166, 35, 0.08)", border: "rgba(245, 166, 35, 0.3)" },
+  long: { label: "⏳ Long Line", color: "var(--err)", bg: "rgba(183, 28, 28, 0.08)", border: "rgba(183, 28, 28, 0.3)" },
 };
 
 export default function GameCatalogClient() {
@@ -39,9 +39,9 @@ export default function GameCatalogClient() {
       {alerts.length > 0 && (
         <section
           className="rounded-xl px-4 py-3 flex flex-wrap items-center gap-2 border"
-          style={{ background: "rgba(245, 158, 11, 0.08)", borderColor: "rgba(245, 158, 11, 0.35)" }}
+          style={{ background: "rgba(245, 166, 35, 0.08)", borderColor: "rgba(245, 166, 35, 0.35)" }}
         >
-          <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+          <span className="label-caps" style={{ color: "var(--coin-text)", fontSize: "10px" }}>
             Live Booth Line Alerts:
           </span>
           <div className="flex flex-wrap gap-2 text-xs font-mono">
@@ -75,7 +75,7 @@ export default function GameCatalogClient() {
               key={game.id}
               className="rounded-2xl overflow-hidden flex flex-col justify-between shadow-xl transition-transform hover:-translate-y-0.5"
               style={{
-                background: "linear-gradient(180deg, #161922 0%, #101116 100%)",
+                background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
                 border: `1px solid ${game.color}44`,
                 opacity: status === "break" ? 0.78 : 1,
               }}
@@ -89,12 +89,12 @@ export default function GameCatalogClient() {
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ background: game.color, boxShadow: `0 0 8px ${game.color}` }}
                     />
-                    <h2 className="font-arcade text-lg text-white truncate">{game.name}</h2>
+                    <h2 className="font-arcade text-lg text-text truncate">{game.name}</h2>
                   </div>
 
                   <span
                     className="font-mono font-bold text-xs px-2.5 py-1 rounded-md border shrink-0"
-                    style={{ background: "#090a0d", color: "var(--coin)", borderColor: "rgba(245, 158, 11, 0.35)" }}
+                    style={{ background: "var(--bg)", color: "var(--coin-text)", borderColor: "rgba(245, 166, 35, 0.35)" }}
                   >
                     {game.cost} COINS
                   </span>
@@ -118,7 +118,7 @@ export default function GameCatalogClient() {
                   {mathConcept && (
                     <span
                       className="label-caps px-2 py-0.5 rounded border"
-                      style={{ fontSize: "10px", background: "#090a0d", color: game.color, borderColor: `${game.color}40` }}
+                      style={{ fontSize: "10px", background: "var(--bg)", color: "var(--muted)", borderColor: `${game.color}80` }}
                     >
                       {mathConcept}
                     </span>
@@ -126,7 +126,7 @@ export default function GameCatalogClient() {
                   {oncePerCard && (
                     <span
                       className="label-caps px-2 py-0.5 rounded border"
-                      style={{ fontSize: "10px", background: "#090a0d", color: "var(--secondary)", borderColor: "rgba(251, 113, 133, 0.4)" }}
+                      style={{ fontSize: "10px", background: "var(--bg)", color: "var(--secondary-text)", borderColor: "rgba(192, 57, 43, 0.4)" }}
                     >
                       1× Per Card
                     </span>
@@ -142,15 +142,15 @@ export default function GameCatalogClient() {
 
               <div
                 className="px-5 py-3 border-t flex items-center justify-between text-xs"
-                style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#090a0d" }}
+                style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--bg)" }}
               >
                 <div className="flex items-center gap-2">
-                  <span className="label-caps" style={{ color: "var(--dim)" }}>Grand Win</span>
-                  <span className="font-mono font-bold text-sm" style={{ color: "var(--secondary)" }}>
+                  <span className="label-caps" style={{ color: "var(--dim-text)" }}>Grand Win</span>
+                  <span className="font-mono font-bold text-sm" style={{ color: "var(--secondary-text)" }}>
                     +{game.rewards.grand} TIX
                   </span>
                 </div>
-                <span className="label-caps font-mono" style={{ color: "var(--dim)" }}>#{game.id.toUpperCase()}</span>
+                <span className="label-caps font-mono" style={{ color: "var(--dim-text)" }}>#{game.id.toUpperCase()}</span>
               </div>
             </article>
           );
@@ -159,3 +159,6 @@ export default function GameCatalogClient() {
     </>
   );
 }
+
+
+

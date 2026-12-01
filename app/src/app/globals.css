@@ -1,33 +1,53 @@
 @import "tailwindcss";
 
-/* ─── Precision Arcade Design System ───────────────────────────── */
+/* ─── Precision Arcade · Carnival Poster Design System ─────────────
+   Warm ivory canvas under a crimson-and-gold sunburst, velvet curtain
+   valances, marquee bulbs. Readable surfaces are warm brown ink on
+   parchment — glow is reserved for currency, curtains and win moments. */
 :root {
-  /* Surface & Canvas Tiers */
-  --bg: #090a0d;
-  --surface: #111318;
-  --surface-2: #171a21;
-  --raised: #20242e;
-  --border: #262b38;
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-cyan: rgba(56, 189, 248, 0.28);
+  /* Surface & Canvas Tiers — ivory, parchment, fairground gold */
+  --bg: #FDF4E3;
+  --surface: #F5E6C8;
+  --surface-2: #EDD9A3;
+  --raised: #E8C97A;
+  --border: #C8963E;
+  --border-subtle: rgba(107, 63, 31, 0.14);
 
-  /* Typography */
-  --text: #f3f4f6;
-  --muted: #949bb0;
-  --dim: #7c849d;
+  /* Typography — deep warm brown inks */
+  --text: #1A0A00;
+  --muted: #6B3F1F;
+  --dim: #A67C52;
 
-  /* Currency & Accents */
-  --coin: #f59e0b;
-  --ticket: #fb7185;
-  --primary: #38bdf8;
-  --secondary: #fb7185;
-  --tertiary: #f59e0b;
-  --purple: #a78bfa;
-  --ok: #22c55e;
-  --err: #ef4444;
+  /* Currency & Accents — carnival palette */
+  --coin: #F5A623;
+  --ticket: #C0392B;
+  --primary: #C0392B;
+  --secondary: #E8821A;
+  --cocoa: #8B4513;
+  --ok: #2E7D32;
+  --err: #B71C1C;
+
+  /* Velvet tiers, gold trim and marquee glow */
+  --curtain: #A62E22;
+  --curtain-hi: #C93B2D;
+  --curtain-deep: #7B1F17;
+  --trim: #E8C97A;
+  --glow-amber: 0 0 8px rgba(245, 166, 35, 0.5), 0 0 22px rgba(245, 166, 35, 0.28);
 
   /* Focus ring */
-  --focus: #38bdf8;
+  --focus: #C0392B;
+
+  /* Text-safe ink variants for low-contrast fills, borders and glows.
+     Bright carnival hues only pass as fill/border/glow; when an accent carries
+     text on parchment, use these darker "ink" versions instead. */
+  --coin-text: #8A5A00;
+  --secondary-text: #9A4A00;
+  --primary-text: #A32B20;
+  --dim-text: #8A5A00;
+  --on-accent: #FFF8EC;
+
+  /* Crew status bar height (shared by HostLock crew bar + page header sticky bars) */
+  --crew-h: 52px;
 
   /* Motion */
   --ease-arcade: cubic-bezier(0.16, 1, 0.3, 1);
@@ -47,18 +67,123 @@
   --color-ticket: var(--ticket);
   --color-primary: var(--primary);
   --color-secondary: var(--secondary);
-  --color-tertiary: var(--tertiary);
   --color-ok: var(--ok);
   --color-err: var(--err);
+  --color-curtain: var(--curtain);
+  --color-trim: var(--trim);
 
-  /* Fonts */
-  --font-arcade: "Space Grotesk", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
-  --font-sans: "Plus Jakarta Sans", sans-serif;
+  /* Text-safe ink variants (for accents used as text on parchment) */
+  --color-coin-text: var(--coin-text);
+  --color-secondary-text: var(--secondary-text);
+  --color-primary-text: var(--primary-text);
+  --color-on-accent: var(--on-accent);
+
+  /* Fonts — carnival billboard & warm friendly */
+  --font-arcade: "Lilita One", cursive;
+  --font-mono: "DM Mono", monospace;
+  --font-sans: "Nunito", sans-serif;
 
   /* Border radius */
   --radius-micro: 0.5rem;
-  --radius-card: 0.625rem;
+  --radius-card: 0.875rem;
+}
+
+/* ─── Crew & Hub Navigation Bars ────────────────────────────────── */
+.crew-bar {
+  height: var(--crew-h);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 0.75rem;
+}
+
+.crew-bar .status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.crew-bar .status-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.crew-bar .badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  background: rgba(245, 166, 35, 0.12);
+  white-space: nowrap;
+}
+
+.back-to-hub-bar {
+  height: var(--crew-h);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 0.75rem;
+}
+
+/* Locked pages (booth, admin, cashier, prizes, cards) park their header
+   directly under the crew bar. Deriving the offset from the token keeps the
+   two bars welded together when --crew-h changes. */
+.page-header-offset {
+  top: var(--crew-h);
+}
+
+/* Header bars breathe: the shell centres its row and the row keeps a real
+   padding block, so controls never sit flush against the border. */
+.page-header {
+  display: flex;
+  align-items: center;
+}
+
+/* Controls inside a locked-page header. They sit inside the 40px strip on
+   pointer devices and stretch to fill it on phones, so the touch target never
+   collapses to chip size and nothing spills past the bar's border. */
+.page-header .header-row {
+  width: 100%;
+  padding-block: 10px;
+}
+
+.page-header .header-back {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.page-header .header-action {
+  min-height: 28px;
+  font-size: 11px;
+}
+
+@media (max-width: 1023px) {
+  .page-header .header-row {
+    padding-block: 6px;
+  }
+
+  .page-header .header-back,
+  .page-header .header-action {
+    min-height: 40px;
+  }
+}
+
+/* Mobile touch targets */
+@media (max-width: 640px) {
+  .btn, button {
+    min-height: 44px;
+  }
+  input, select, textarea {
+    min-height: 44px;
+  }
 }
 
 /* ─── Base styles ──────────────────────────────────────────────── */
@@ -77,7 +202,12 @@ html {
 }
 
 body {
+  /* Warm ivory ground under a big-top spotlight, with a crimson haze at the base. */
   background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 95% 62% at 50% -14%, rgba(245, 166, 35, 0.3), rgba(245, 166, 35, 0) 64%),
+    linear-gradient(180deg, rgba(192, 57, 43, 0) 48%, rgba(192, 57, 43, 0.08) 100%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -88,6 +218,37 @@ body {
   position: relative;
 }
 
+/* Sunburst rays fanning out from the top of the big top. Three widths of
+   crimson and amber keep the fan from reading as a single flat stripe. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: repeating-conic-gradient(
+    from -6deg at 50% -8%,
+    rgba(192, 57, 43, 0.16) 0deg 5deg,
+    rgba(232, 130, 26, 0.13) 5deg 12deg,
+    rgba(192, 57, 43, 0.1) 12deg 16deg,
+    rgba(245, 166, 35, 0.02) 16deg 26deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 50% -4%, #000 0%, rgba(0, 0, 0, 0.7) 46%, transparent 84%);
+  mask-image: radial-gradient(ellipse 88% 82% at 50% -4%, #000 0%, rgba(0, 0, 0, 0.7) 46%, transparent 84%);
+}
+
+/* Warm halftone dot grain sitting over the rays (felt, not seen) */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.05;
+  background-image: radial-gradient(rgba(139, 69, 19, 0.85) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
 @layer base {
   h1, h2, h3 {
     text-wrap: balance;
@@ -95,21 +256,6 @@ body {
   p {
     text-wrap: pretty;
   }
-}
-
-/* Subtle halftone dot-matrix texture (felt, not seen) */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.04;
-  background-image: radial-gradient(rgba(243, 244, 246, 0.85) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-@layer base {
   body > * {
     position: relative;
     z-index: 1;
@@ -117,8 +263,12 @@ body::before {
 }
 
 @media print {
-  body::before {
+  body::before,
+  body::after {
     display: none;
+  }
+  body {
+    background-image: none;
   }
 }
 
@@ -174,8 +324,8 @@ input[type="password"],
 input[type="email"],
 select,
 textarea {
-  background-color: var(--bg);
-  border: 1px solid var(--border);
+  background-color: #FFFDF7;
+  border: 1px solid rgba(200, 150, 62, 0.7);
   border-radius: var(--radius-micro);
   color: var(--text);
   caret-color: var(--primary);
@@ -190,58 +340,195 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--primary);
-  background-color: var(--surface);
+  background-color: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.12);
 }
 
-/* ─── Surface & Accent Utilities ───────────────────────────────── */
+/* ─── Accent glow & bevel utilities ────────────────────────────── */
 .glow-primary,
-.glow-magenta,
-.glow-ok,
-.glow-coin,
+.glow-ok {
+  /* Clean surfaces — glow is reserved for currency and win moments */
+}
+
+.glow-coin {
+  text-shadow: 0 0 10px rgba(245, 166, 35, 0.55);
+}
+
 .glow-ticket {
-  /* Intentionally clean — no blurry neon halos */
+  text-shadow: 0 0 10px rgba(192, 57, 43, 0.45);
 }
 
-.cyber-bevel {
-  border-radius: var(--radius-micro);
+.glow-amber {
+  box-shadow: var(--glow-amber);
 }
 
-.crt-scanlines {
-  background-image: repeating-linear-gradient(
-    0deg,
-    rgba(9, 10, 13, 0.22) 0px,
-    rgba(9, 10, 13, 0.22) 1px,
-    transparent 1px,
-    transparent 3px
-  );
+/* Marquee bulb strip — a row of glowing amber bulbs */
+.bulb-strip {
+  height: 12px;
+  flex-shrink: 0;
+  background-image: radial-gradient(circle, #FFDFA0 0 2px, rgba(245, 166, 35, 0) 2.6px);
+  background-size: 18px 12px;
+  background-position: center;
+  filter: drop-shadow(0 0 5px rgba(245, 166, 35, 0.85));
 }
 
 /* ─── Cards & Panels ───────────────────────────────────────────── */
 .nav-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: var(--radius-card);
   transition: transform 180ms var(--ease-arcade), border-color 180ms var(--ease-arcade), background-color 180ms var(--ease-arcade);
 }
 .nav-card:hover {
   background: var(--surface-2);
-  border-color: #3a4154;
+  border-color: var(--curtain);
   transform: translateY(-1px);
 }
 
 .card {
-  background: linear-gradient(180deg, #161922 0%, #101116 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
+  background: linear-gradient(180deg, #FFFCF3 0%, var(--surface) 100%);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 4px 16px rgba(139, 69, 19, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   transition: border-color 180ms var(--ease-arcade);
 }
 
 .card-elevated {
-  background: linear-gradient(180deg, #181c26 0%, #101116 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 16px;
-  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(180deg, #FFFDF6 0%, var(--surface) 100%);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 18px 40px -22px rgba(107, 63, 31, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* Poster tile — the interactive cards on the hub */
+.card-interactive {
+  position: relative;
+  background: linear-gradient(180deg, #FFFCF3 0%, var(--surface) 100%);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 4px 16px rgba(139, 69, 19, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition:
+    transform 180ms var(--ease-arcade),
+    box-shadow 180ms var(--ease-arcade),
+    border-color 180ms var(--ease-arcade);
+}
+.card-interactive:hover {
+  border-color: var(--curtain);
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 28px -14px rgba(107, 63, 31, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.card-interactive:focus-within {
+  border-color: var(--primary);
+}
+
+/* ─── Curtain motifs ───────────────────────────────────────────── */
+/* Velvet valance across the top, sunlit parchment body underneath. */
+.curtain-header {
+  position: relative;
+  isolation: isolate;
+  padding-top: 28px;
+  border: 2px solid var(--border);
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 50% -10%, rgba(245, 166, 35, 0.28), transparent 66%),
+    linear-gradient(180deg, #FFFDF6 0%, var(--surface) 100%);
+  box-shadow:
+    0 18px 38px -24px rgba(107, 63, 31, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  overflow: hidden;
+}
+.curtain-header::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 28px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.22) 0 1px,
+      rgba(0, 0, 0, 0) 1px 14px
+    ),
+    linear-gradient(180deg, var(--curtain-hi) 0%, var(--curtain) 55%, var(--curtain-deep) 100%);
+  border-bottom: 2px solid var(--trim);
+  box-shadow: inset 0 -8px 12px -8px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+}
+/* Poster sunburst behind the hero copy */
+.curtain-header::after {
+  content: "";
+  position: absolute;
+  inset: 28px 0 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: repeating-conic-gradient(
+    from -8deg at 50% -18%,
+    rgba(245, 166, 35, 0.24) 0deg 7deg,
+    rgba(192, 57, 43, 0.14) 7deg 15deg,
+    rgba(232, 130, 26, 0.04) 15deg 26deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse 78% 120% at 50% 0%, #000 0%, transparent 76%);
+  mask-image: radial-gradient(ellipse 78% 120% at 50% 0%, #000 0%, transparent 76%);
+}
+
+/* Full velvet curtain panel (win moments, stage headers). */
+.curtain-card {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.18) 0 1px,
+      rgba(0, 0, 0, 0) 1px 18px
+    ),
+    linear-gradient(180deg, var(--curtain-hi) 0%, var(--curtain) 55%, var(--curtain-deep) 100%);
+  border: 2px solid var(--trim);
+  color: var(--on-accent);
+  box-shadow:
+    0 24px 50px -20px rgba(91, 22, 16, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.curtain-card .font-arcade,
+.curtain-card .text-text {
+  color: var(--on-accent);
+  text-shadow: 0 2px 0 rgba(91, 22, 16, 0.55);
+}
+.curtain-card .label-caps {
+  color: #FFE2A8;
+}
+.curtain-card .font-mono {
+  color: #FFE9BE;
+}
+
+/* ─── Confetti ─────────────────────────────────────────────────── */
+@keyframes confettiFall {
+  0% {
+    transform: translate3d(0, -18px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--dx, 0px), 240px, 0) rotate(var(--rot, 480deg));
+    opacity: 0;
+  }
+}
+
+.confetti-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti-piece {
+  position: absolute;
+  top: -10px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  animation: confettiFall 1.6s ease-in forwards;
 }
 
 /* ─── Button base ──────────────────────────────────────────────── */
@@ -255,10 +542,10 @@ textarea:focus {
   border-radius: var(--radius-micro);
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 800;
+  letter-spacing: -0.005em;
   cursor: pointer;
-  transition: background-color 150ms var(--ease-arcade), border-color 150ms var(--ease-arcade), transform 100ms var(--ease-arcade), opacity 150ms var(--ease-arcade);
+  transition: background-color 150ms var(--ease-arcade), border-color 150ms var(--ease-arcade), transform 100ms var(--ease-arcade), opacity 150ms var(--ease-arcade), box-shadow 150ms var(--ease-arcade);
   border: 1px solid transparent;
 }
 .btn:active {
@@ -269,57 +556,84 @@ textarea:focus {
   pointer-events: none;
 }
 
-.btn-primary {
-  background: var(--primary);
-  color: #090a0d;
-}
-.btn-primary:hover {
-  background: #60ccf9;
+.btn-sm {
+  min-height: 34px;
+  padding: 0 0.75rem;
+  font-size: 0.75rem;
+  border-radius: 0.4rem;
 }
 
+.btn-lg {
+  min-height: 52px;
+  padding: 0 1.5rem;
+  font-size: 1rem;
+}
+
+/* Crimson velvet CTA — cream billboard lettering */
+.btn-primary {
+  background: linear-gradient(180deg, var(--curtain-hi) 0%, var(--curtain) 60%, var(--curtain-deep) 100%);
+  border-color: var(--curtain-deep);
+  color: var(--on-accent);
+  box-shadow: 0 2px 0 #6B1B13, 0 6px 14px -8px rgba(123, 31, 23, 0.8);
+}
+.btn-primary:hover {
+  background: linear-gradient(180deg, #D8452F 0%, var(--curtain-hi) 60%, var(--curtain) 100%);
+}
+
+/* Parchment secondary */
 .btn-secondary {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--text);
 }
 .btn-secondary:hover {
-  background: var(--raised);
-  border-color: #3a4154;
+  background: var(--surface-2);
+  border-color: var(--curtain);
 }
 
-.btn-laser {
-  background: rgba(251, 113, 133, 0.14);
-  border: 1px solid rgba(251, 113, 133, 0.45);
-  color: var(--secondary);
+/* Marquee bulbs — amber outline with a warm glow */
+.btn-marquee {
+  background: rgba(245, 166, 35, 0.12);
+  border: 1.5px solid rgba(245, 166, 35, 0.6);
+  color: var(--secondary-text);
+  box-shadow: inset 0 0 10px rgba(245, 166, 35, 0.16);
 }
-.btn-laser:hover {
-  background: rgba(251, 113, 133, 0.22);
-  border-color: var(--secondary);
+.btn-marquee:hover {
+  background: rgba(245, 166, 35, 0.22);
+  border-color: var(--coin);
+  box-shadow: var(--glow-amber);
 }
 
+/* Gold currency button */
 .btn-coin {
-  background: var(--coin);
-  color: #090a0d;
+  background: linear-gradient(180deg, #FFC65A 0%, var(--coin) 70%, #E08E0B 100%);
+  border-color: #C57E00;
+  color: #3A1F00;
+  box-shadow: 0 2px 0 #B97600;
 }
 .btn-coin:hover {
-  background: #fbbf24;
+  background: linear-gradient(180deg, #FFD180 0%, #FFB63D 70%, var(--coin) 100%);
 }
 
+/* Forest green confirm */
 .btn-ok {
-  background: var(--ok);
-  color: #090a0d;
+  background: linear-gradient(180deg, #3B9240 0%, var(--ok) 70%, #256628 100%);
+  border-color: #1F5522;
+  color: var(--on-accent);
+  box-shadow: 0 2px 0 #1F5522;
 }
 .btn-ok:hover {
-  background: #4ade80;
+  background: linear-gradient(180deg, #47A64C 0%, #35913A 70%, var(--ok) 100%);
 }
 
+/* Deep red destructive */
 .btn-danger {
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(183, 28, 28, 0.12);
+  border: 1.5px solid rgba(183, 28, 28, 0.55);
   color: var(--err);
 }
 .btn-danger:hover {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgba(183, 28, 28, 0.2);
   border-color: var(--err);
 }
 
@@ -329,14 +643,14 @@ textarea:focus {
   font-size: 1rem;
 }
 
-/* ─── Scanner Styles & Animations ───────────────────────────────── */
+/* ─── Scanner Viewfinder ───────────────────────────────────────── */
 #arcade-qr-reader,
 #arcade-qr-reader-inline {
   width: 100% !important;
   height: 100% !important;
   border: none !important;
   position: relative !important;
-  background: #000 !important;
+  background: #1A0A00 !important;
   overflow: hidden !important;
 }
 
@@ -362,7 +676,7 @@ textarea:focus {
   display: none !important;
 }
 
-@keyframes qrLaserSweep {
+@keyframes scanSweep {
   0% {
     top: 8%;
     opacity: 0.45;
@@ -377,8 +691,8 @@ textarea:focus {
   }
 }
 
-.animate-laser {
-  animation: qrLaserSweep 2.2s ease-in-out infinite;
+.animate-scan-sweep {
+  animation: scanSweep 2.2s ease-in-out infinite;
 }
 
 @keyframes qrSuccessPop {
@@ -421,7 +735,7 @@ textarea:focus {
   animation: panelFadeIn 200ms var(--ease-arcade);
 }
 
-@keyframes arcadeMarquee {
+@keyframes marqueeScroll {
   0% { transform: translateX(0%); }
   100% { transform: translateX(-50%); }
 }
@@ -429,7 +743,17 @@ textarea:focus {
 .animate-marquee {
   display: inline-flex;
   white-space: nowrap;
-  animation: arcadeMarquee 32s linear infinite;
+  animation: marqueeScroll 32s linear infinite;
+}
+
+/* Slow pursuit of the marquee bulbs for stage headers */
+@keyframes bulbChase {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.animate-bulb-chase {
+  animation: bulbChase 1.8s ease-in-out infinite;
 }
 
 /* ─── Reduced-motion ───────────────────────────────────────────── */

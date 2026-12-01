@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import {
   subscribeInventory,
   ArcadeAnalytics,
 } from "@/lib/cards";
+import { cardLookupFailureMessage, newRequestId } from "@/lib/cards";
 import rewardsData from "@/data/rewards.json";
 import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
@@ -56,6 +57,14 @@ export default function CashierPage() {
   const [editingSection, setEditingSection] = useState(false);
   const [pesos, setPesos] = useState("");
   const [loading, setLoading] = useState(false);
+  // Synchronous in-flight guard: `loading` lags a render, so a double tap would
+  // otherwise start a second recharge for the same cash payment.
+  const actionLockRef = useRef(false);
+  const pendingRechargeRef = useRef<{
+    id: string;
+    cardId: string;
+    pesos: number;
+  } | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [newBalance, setNewBalance] = useState<number | null>(null);
   const [lastReceipt, setLastReceipt] = useState<{
@@ -128,7 +137,7 @@ export default function CashierPage() {
     try {
       const found = await getCard(target);
       if (!found) {
-        showToast("Card not found. Check the QR and scan again.", false);
+        showToast(await cardLookupFailureMessage(target), false);
         return;
       }
       if (found.frozen) {
@@ -139,8 +148,9 @@ export default function CashierPage() {
       playScanSound();
       hapticSuccess();
       setCard(found);
+      setCardId(found.id);
       if (found.section) setSection(found.section);
-      if (found.name === null) {
+      if (!found.name) {
         setStep("identity");
       } else {
         setStep("load");
@@ -193,11 +203,31 @@ export default function CashierPage() {
   }
 
   async function handleRecharge() {
+    if (actionLockRef.current) return;
     const amount = Math.max(0, parseFloat(pesos));
     if (!amount || amount <= 0) return;
+    actionLockRef.current = true;
     setLoading(true);
+    // Reuse the previous request id when the last attempt failed, so a retry after
+    // a time-out can never load the same cash payment twice.
+    const previous = pendingRechargeRef.current;
+    const requestId =
+      previous && previous.cardId === cardId.trim() && previous.pesos === amount
+        ? previous.id
+        : newRequestId();
+    pendingRechargeRef.current = { id: requestId, cardId: cardId.trim(), pesos: amount };
     try {
-      const { newBalance: bal } = await rechargeCard(cardId.trim(), amount);
+      const { newBalance: bal, duplicate } = await rechargeCard(cardId.trim(), amount, {
+        requestId,
+      });
+      pendingRechargeRef.current = null;
+      if (duplicate) {
+        setNewBalance(bal);
+        setCard((prev) => (prev ? { ...prev, coins: bal } : prev));
+        showToast("This payment was already loaded — no second load applied.", true);
+        setStep("done");
+        return;
+      }
       const addedCoins = Math.round(amount * 50);
       setNewBalance(bal);
       setCard((prev) => (prev ? { ...prev, coins: bal } : prev));
@@ -223,6 +253,7 @@ export default function CashierPage() {
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Unknown error", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
@@ -287,14 +318,14 @@ export default function CashierPage() {
         className="min-h-dvh flex flex-col relative"
         style={{
           backgroundImage:
-            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 158, 11, 0.14), transparent 70%)",
+            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 166, 35, 0.14), transparent 70%)",
         }}
       >
         {toast && (
           <div
             className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
             style={{
-              background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
+              background: toast.ok ? "rgba(46, 125, 50, 0.16)" : "rgba(183, 28, 28, 0.2)",
               border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
               color: toast.ok ? "var(--ok)" : "var(--err)",
               maxWidth: "calc(100vw - 2rem)",
@@ -308,17 +339,17 @@ export default function CashierPage() {
 
         {/* POS Header */}
         <header
-          className="sticky top-[45px] z-30 border-b backdrop-blur-md"
+          className="page-header sticky page-header-offset z-30 border-b backdrop-blur-md"
           style={{
-            background: "rgba(9, 10, 13, 0.88)",
-            borderColor: "rgba(245, 158, 11, 0.28)",
+            background: "rgba(253, 244, 227, 0.95)",
+            borderColor: "rgba(245, 166, 35, 0.35)",
+            minHeight: "var(--crew-h)",
           }}
         >
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <div className="header-row max-w-4xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2">
             <Link
               href="/"
-              className="btn btn-secondary text-xs px-3.5"
-              style={{ minHeight: "38px" }}
+              className="btn btn-secondary header-back text-xs px-3.5 py-1.5"
               id="cashier-back"
             >
               ← Hub
@@ -328,8 +359,8 @@ export default function CashierPage() {
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ background: "var(--coin)", boxShadow: "0 0 8px var(--coin)" }}
               />
-              <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
-                COIN <span style={{ color: "var(--coin)" }}>REGISTER</span>
+              <span className="font-arcade text-base sm:text-lg text-text truncate tracking-wide">
+                COIN <span style={{ color: "var(--coin-text)" }}>REGISTER</span>
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -339,12 +370,11 @@ export default function CashierPage() {
                   playTapSound();
                   setDrawerOpen(true);
                 }}
-                className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold shrink-0 cursor-pointer active:scale-[0.96]"
+                className="header-action px-3 py-1 rounded-lg font-mono font-bold shrink-0 cursor-pointer active:scale-[0.96]"
                 style={{
-                  minHeight: "38px",
-                  background: "rgba(245, 158, 11, 0.12)",
-                  border: "1px solid rgba(245, 158, 11, 0.35)",
-                  color: "var(--coin)",
+                  background: "rgba(245, 166, 35, 0.12)",
+                  border: "1px solid rgba(245, 166, 35, 0.35)",
+                  color: "var(--coin-text)",
                 }}
               >
                 📊 Shift {rechargeLog.length > 0 ? `(${rechargeLog.length})` : ""}
@@ -352,9 +382,8 @@ export default function CashierPage() {
               {step !== "scan" && (
                 <button
                   id="cashier-reset"
-                  className="btn btn-danger text-xs px-3 active:scale-[0.96]"
+                  className="btn btn-danger header-action px-3 active:scale-[0.96]"
                   onClick={() => reset(false)}
-                  style={{ minHeight: "38px" }}
                 >
                   Clear
                 </button>
@@ -378,17 +407,17 @@ export default function CashierPage() {
                         background: isActive
                           ? "var(--coin)"
                           : isComplete
-                          ? "rgba(34, 197, 94, 0.18)"
-                          : "#111318",
+                          ? "rgba(46, 125, 50, 0.18)"
+                          : "var(--surface)",
                         border: `1px solid ${
                           isActive
                             ? "var(--coin)"
                             : isComplete
                             ? "var(--ok)"
-                            : "rgba(255,255,255,0.12)"
+                            : "rgba(200, 150, 62, 0.12)"
                         }`,
-                        color: isActive ? "#090a0d" : isComplete ? "var(--ok)" : "var(--dim)",
-                        boxShadow: isActive ? "0 0 14px -2px rgba(245, 158, 11, 0.65)" : "none",
+                        color: isActive ? "var(--bg)" : isComplete ? "var(--ok)" : "var(--dim-text)",
+                        boxShadow: isActive ? "0 0 14px -2px rgba(245, 166, 35, 0.65)" : "none",
                       }}
                     >
                       {isComplete ? "✓" : idx + 1}
@@ -397,7 +426,7 @@ export default function CashierPage() {
                       className="label-caps hidden sm:inline"
                       style={{
                         fontSize: "10px",
-                        color: isActive ? "#fff" : isComplete ? "var(--ok)" : "var(--dim)",
+                        color: isActive ? "var(--text)" : isComplete ? "var(--ok)" : "var(--dim-text)",
                       }}
                     >
                       {s.label}
@@ -407,7 +436,7 @@ export default function CashierPage() {
                     <div
                       className="h-0.5 flex-1 rounded-full"
                       style={{
-                        background: isComplete ? "var(--ok)" : "rgba(255, 255, 255, 0.08)",
+                        background: isComplete ? "var(--ok)" : "rgba(200, 150, 62, 0.08)",
                       }}
                     />
                   )}
@@ -421,19 +450,19 @@ export default function CashierPage() {
             <section
               className="rounded-2xl overflow-hidden max-w-md w-full mx-auto my-auto shadow-2xl animate-panel-in"
               style={{
-                background: "linear-gradient(180deg, #1b1710 0%, #101116 100%)",
-                border: "1px solid rgba(245, 158, 11, 0.4)",
-                boxShadow: "0 20px 50px -20px rgba(245, 158, 11, 0.25)",
+                background: "linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 100%)",
+                border: "1px solid rgba(245, 166, 35, 0.4)",
+                boxShadow: "0 20px 50px -20px rgba(245, 166, 35, 0.25)",
               }}
             >
               <div
                 className="px-5 py-3 flex items-center justify-between border-b"
                 style={{
-                  background: "rgba(245, 158, 11, 0.09)",
-                  borderColor: "rgba(245, 158, 11, 0.25)",
+                  background: "rgba(245, 166, 35, 0.09)",
+                  borderColor: "rgba(245, 166, 35, 0.25)",
                 }}
               >
-                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                   🪙 POS Terminal · ₱1 = 50c
                 </span>
                 <button
@@ -447,9 +476,9 @@ export default function CashierPage() {
                   className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
                   style={{
                     fontSize: "9px",
-                    background: keepCameraOpen ? "rgba(245, 158, 11, 0.2)" : "rgba(255, 255, 255, 0.05)",
+                    background: keepCameraOpen ? "rgba(245, 166, 35, 0.2)" : "rgba(200, 150, 62, 0.05)",
                     color: keepCameraOpen ? "var(--coin)" : "var(--muted)",
-                    border: `1px solid ${keepCameraOpen ? "var(--coin)" : "rgba(255, 255, 255, 0.12)"}`,
+                    border: `1px solid ${keepCameraOpen ? "var(--coin)" : "rgba(200, 150, 62, 0.12)"}`,
                   }}
                 >
                   {keepCameraOpen ? "📷 Always-On: ON" : "📷 Keep Camera Open"}
@@ -458,7 +487,7 @@ export default function CashierPage() {
 
               <div className="p-5 sm:p-6 flex flex-col gap-4">
                 <div className="text-center">
-                  <h2 className="font-arcade text-xl text-white">Scan Player Card</h2>
+                  <h2 className="font-arcade text-xl text-text">Scan Player Card</h2>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
                     Register new passes or top up coins from cash.
                   </p>
@@ -487,10 +516,10 @@ export default function CashierPage() {
                     className="w-full rounded-xl py-4 px-5 font-arcade text-base font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
                     style={{
                       minHeight: "58px",
-                      background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                      color: "#090a0d",
-                      borderBottom: "4px solid #92400e",
-                      boxShadow: "0 10px 25px -8px rgba(245, 158, 11, 0.45)",
+                      background: "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                      color: "var(--bg)",
+                      borderBottom: "4px solid var(--muted)",
+                      boxShadow: "0 10px 25px -8px rgba(245, 166, 35, 0.45)",
                     }}
                   >
                     <span>📷 Scan QR with Camera</span>
@@ -498,11 +527,11 @@ export default function CashierPage() {
                 )}
 
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 h-px" style={{ background: "rgba(255, 255, 255, 0.08)" }} />
-                  <span className="label-caps" style={{ color: "var(--dim)" }}>
+                  <div className="flex-1 h-px" style={{ background: "rgba(200, 150, 62, 0.08)" }} />
+                  <span className="label-caps" style={{ color: "var(--dim-text)" }}>
                     or enter manually
                   </span>
-                  <div className="flex-1 h-px" style={{ background: "rgba(255, 255, 255, 0.08)" }} />
+                  <div className="flex-1 h-px" style={{ background: "rgba(200, 150, 62, 0.08)" }} />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -539,19 +568,19 @@ export default function CashierPage() {
             <section
               className="rounded-2xl overflow-hidden max-w-md w-full mx-auto shadow-2xl animate-panel-in"
               style={{
-                background: "linear-gradient(180deg, #1b1710 0%, #101116 100%)",
-                border: "1px solid rgba(245, 158, 11, 0.4)",
+                background: "linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 100%)",
+                border: "1px solid rgba(245, 166, 35, 0.4)",
               }}
             >
               <div
                 className="px-5 py-3 flex items-center justify-between gap-2 border-b"
-                style={{ background: "rgba(245, 158, 11, 0.09)", borderColor: "rgba(245, 158, 11, 0.25)" }}
+                style={{ background: "rgba(245, 166, 35, 0.09)", borderColor: "rgba(245, 166, 35, 0.25)" }}
               >
                 <div>
-                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                     New Pass Registration
                   </span>
-                  <h2 className="font-arcade text-lg text-white">Player Identity</h2>
+                  <h2 className="font-arcade text-lg text-text">Player Identity</h2>
                 </div>
                 <button
                   type="button"
@@ -560,9 +589,9 @@ export default function CashierPage() {
                   className="label-caps px-2.5 py-1 rounded cursor-pointer active:scale-[0.96]"
                   style={{
                     fontSize: "9px",
-                    background: "rgba(239, 68, 68, 0.14)",
+                    background: "rgba(183, 28, 28, 0.14)",
                     color: "var(--err)",
-                    border: "1px solid rgba(239, 68, 68, 0.4)",
+                    border: "1px solid rgba(183, 28, 28, 0.4)",
                   }}
                 >
                   ✕ Cancel
@@ -596,7 +625,7 @@ export default function CashierPage() {
                       Section (Optional)
                     </label>
                     {sectionsList.length > 0 && (
-                      <span className="text-[10px]" style={{ color: "var(--dim)" }}>
+                      <span className="text-[10px]" style={{ color: "var(--dim-text)" }}>
                         {sectionsList.length} saved
                       </span>
                     )}
@@ -608,7 +637,7 @@ export default function CashierPage() {
                       onChange={(e) => setSection(e.target.value)}
                       className="w-full px-3 py-2.5 text-sm rounded"
                       style={{
-                        background: "#090a0d",
+                        background: "var(--bg)",
                         border: "1px solid var(--border)",
                         color: "var(--text)",
                       }}
@@ -639,9 +668,9 @@ export default function CashierPage() {
                   disabled={loading || !name.trim()}
                   style={{
                     minHeight: "52px",
-                    background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                    color: "#090a0d",
-                    borderBottom: "4px solid #92400e",
+                    background: "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                    color: "var(--bg)",
+                    borderBottom: "4px solid var(--muted)",
                   }}
                 >
                   {loading ? "Saving…" : "Continue to Register →"}
@@ -657,24 +686,24 @@ export default function CashierPage() {
               <section
                 className="rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-xl"
                 style={{
-                  background: "linear-gradient(135deg, #17140e 0%, #0a0b10 100%)",
-                  border: "1px solid rgba(245, 158, 11, 0.45)",
+                  background: "linear-gradient(135deg, var(--surface-2) 0%, var(--surface) 100%)",
+                  border: "1px solid rgba(245, 166, 35, 0.45)",
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="label-caps block" style={{ fontSize: "9px", color: "var(--coin)" }}>
+                    <span className="label-caps block" style={{ fontSize: "9px", color: "var(--coin-text)" }}>
                       Customer Display
                     </span>
                     <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                      <p className="font-arcade text-xl text-white truncate">{card.name}</p>
+                      <p className="font-arcade text-xl text-text truncate">{card.name}</p>
                       {card.section && (
                         <span
                           className="px-2 py-0.5 rounded text-[11px] font-bold"
                           style={{
-                            background: "rgba(56, 189, 248, 0.14)",
-                            border: "1px solid rgba(56, 189, 248, 0.4)",
-                            color: "var(--primary)",
+                            background: "rgba(245, 166, 35, 0.14)",
+                            border: "1px solid rgba(245, 166, 35, 0.4)",
+                            color: "var(--primary-text)",
                           }}
                         >
                           🏫 {card.section}
@@ -724,32 +753,32 @@ export default function CashierPage() {
                           onClick={handleRenamePlayer}
                           disabled={renameSaving || !renameValue.trim()}
                           className="btn text-xs px-3 py-1 shrink-0"
-                          style={{ minHeight: "32px", background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.35)" }}
+                          style={{ minHeight: "32px", background: "rgba(46, 125, 50, 0.14)", color: "var(--ok)", border: "1px solid rgba(46, 125, 50, 0.35)" }}
                         >
                           {renameSaving ? "…" : "Save"}
                         </button>
                       </div>
                     )}
-                    <p className="text-xs font-mono mt-0.5" style={{ color: "var(--dim)" }}>
+                    <p className="text-xs font-mono mt-0.5" style={{ color: "var(--dim-text)" }}>
                       ID #{cardId.slice(0, 8).toUpperCase()}
                     </p>
                   </div>
 
                   <div
                     className="px-3.5 py-2 rounded-xl flex items-center gap-3 shrink-0 font-mono"
-                    style={{ background: "#06070a", border: "1px solid rgba(255,255,255,0.08)" }}
+                    style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                   >
                     <div className="text-right">
-                      <span className="font-bold text-xl block leading-none" style={{ color: "var(--coin)" }}>
+                      <span className="font-bold text-xl block leading-none" style={{ color: "var(--coin-text)" }}>
                         {newBalance ?? card.coins}
                       </span>
                       <span className="label-caps" style={{ fontSize: "8px", color: "var(--muted)" }}>
                         Coins
                       </span>
                     </div>
-                    <div className="w-px h-7 bg-white/10" />
+                    <div className="w-px h-7 bg-surface/10" />
                     <div className="text-right">
-                      <span className="font-bold text-xl block leading-none" style={{ color: "var(--secondary)" }}>
+                      <span className="font-bold text-xl block leading-none" style={{ color: "var(--secondary-text)" }}>
                         {card.tickets}
                       </span>
                       <span className="label-caps" style={{ fontSize: "8px", color: "var(--muted)" }}>
@@ -760,7 +789,7 @@ export default function CashierPage() {
                 </div>
 
                 {editingSection && (
-                  <div className="flex flex-wrap gap-1.5 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                     {sectionsList.length > 0 && (
                       <select
                         aria-label="Select section"
@@ -798,9 +827,9 @@ export default function CashierPage() {
                       disabled={sectionSaving || section.trim() === (card.section || "")}
                       className="px-3 py-1 rounded text-xs font-bold cursor-pointer disabled:opacity-40 active:scale-[0.96]"
                       style={{
-                        background: "rgba(56, 189, 248, 0.15)",
-                        border: "1px solid rgba(56, 189, 248, 0.4)",
-                        color: "var(--primary)",
+                        background: "rgba(245, 166, 35, 0.15)",
+                        border: "1px solid rgba(245, 166, 35, 0.4)",
+                        color: "var(--primary-text)",
                       }}
                     >
                       {sectionSaving ? "…" : "Save"}
@@ -813,15 +842,15 @@ export default function CashierPage() {
               <section
                 className="rounded-2xl p-5 flex flex-col gap-4 shadow-2xl"
                 style={{
-                  background: "linear-gradient(180deg, #171922 0%, #0f1016 100%)",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
+                  background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
+                  border: "1px solid rgba(200, 150, 62, 0.12)",
                 }}
               >
                 <div className="flex items-center justify-between">
                   <label htmlFor="cashier-pesos" className="label-caps" style={{ color: "var(--muted)" }}>
                     Cash Denomination (₱)
                   </label>
-                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                     ₱1 = 50 coins
                   </span>
                 </div>
@@ -839,9 +868,9 @@ export default function CashierPage() {
                         }}
                         className="py-3 px-1 rounded-xl text-sm font-mono font-bold transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
                         style={{
-                          background: active ? "rgba(245, 158, 11, 0.22)" : "#090a0d",
-                          border: `1px solid ${active ? "var(--coin)" : "rgba(255,255,255,0.1)"}`,
-                          borderBottom: `4px solid ${active ? "var(--coin)" : "#050608"}`,
+                          background: active ? "rgba(245, 166, 35, 0.22)" : "var(--bg)",
+                          border: `1px solid ${active ? "var(--coin)" : "rgba(200, 150, 62, 0.1)"}`,
+                          borderBottom: `4px solid ${active ? "var(--coin)" : "var(--bg)"}`,
                           color: active ? "var(--coin)" : "var(--text)",
                         }}
                       >
@@ -865,12 +894,12 @@ export default function CashierPage() {
 
                 <div
                   className="flex items-center justify-between px-4 py-3 rounded-xl"
-                  style={{ background: "#07080c", border: "1px solid rgba(245, 158, 11, 0.28)" }}
+                  style={{ background: "var(--bg)", border: "1px solid rgba(245, 166, 35, 0.28)" }}
                 >
                   <span className="label-caps" style={{ color: "var(--muted)" }}>
                     Coin Tray Output
                   </span>
-                  <span className="font-mono font-bold text-2xl" style={{ color: "var(--coin)" }}>
+                  <span className="font-mono font-bold text-2xl" style={{ color: "var(--coin-text)" }}>
                     +{coins} COINS
                   </span>
                 </div>
@@ -882,9 +911,9 @@ export default function CashierPage() {
                   disabled={loading || !pesos || parseFloat(pesos) <= 0}
                   style={{
                     minHeight: "54px",
-                    background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                    color: "#090a0d",
-                    borderBottom: "4px solid #92400e",
+                    background: "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                    color: "var(--bg)",
+                    borderBottom: "4px solid var(--muted)",
                   }}
                 >
                   {loading ? "Dispensing…" : "Insert Coins →"}
@@ -894,9 +923,9 @@ export default function CashierPage() {
               {/* Voucher / Promo Slot */}
               <section
                 className="rounded-2xl p-4 flex flex-col gap-2"
-                style={{ background: "#111318", border: "1px dashed rgba(255, 255, 255, 0.14)" }}
+                style={{ background: "var(--surface)", border: "1px dashed rgba(200, 150, 62, 0.14)" }}
               >
-                <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary)" }}>
+                <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary-text)" }}>
                   🎟️ Promo / Voucher Slot
                 </span>
                 <div className="flex gap-2">
@@ -925,9 +954,9 @@ export default function CashierPage() {
                         key={v.id}
                         className="px-2 py-0.5 rounded text-[11px] font-semibold"
                         style={{
-                          background: "rgba(0, 240, 255, 0.12)",
-                          color: "var(--primary)",
-                          border: "1px solid rgba(0, 240, 255, 0.3)",
+                          background: "rgba(245, 166, 35, 0.12)",
+                          color: "var(--primary-text)",
+                          border: "1px solid rgba(245, 166, 35, 0.3)",
                         }}
                       >
                         🎟️ {v.label}
@@ -944,21 +973,21 @@ export default function CashierPage() {
             <section
               className="rounded-2xl overflow-hidden max-w-md w-full mx-auto my-auto shadow-2xl animate-panel-in"
               style={{
-                background: "#12131a",
-                border: "1px solid rgba(245, 158, 11, 0.4)",
+                background: "var(--surface)",
+                border: "1px solid rgba(245, 166, 35, 0.4)",
               }}
             >
               <div
                 className="px-6 py-5 flex flex-col items-center text-center gap-2 border-b border-dashed"
                 style={{
-                  background: "linear-gradient(180deg, rgba(245,158,11,0.12) 0%, transparent 100%)",
-                  borderColor: "rgba(255, 255, 255, 0.16)",
+                  background: "linear-gradient(180deg, rgba(245, 166, 35, 0.12) 0%, transparent 100%)",
+                  borderColor: "rgba(200, 150, 62, 0.16)",
                 }}
               >
                 <div
                   className="w-14 h-14 rounded-full flex items-center justify-center text-2xl font-bold"
                   style={{
-                    background: "rgba(34, 197, 94, 0.16)",
+                    background: "rgba(46, 125, 50, 0.16)",
                     color: "var(--ok)",
                     border: "1px solid var(--ok)",
                   }}
@@ -968,23 +997,23 @@ export default function CashierPage() {
                 <span
                   className="label-caps px-3 py-1 rounded-full"
                   style={{
-                    background: "rgba(34, 197, 94, 0.14)",
+                    background: "rgba(46, 125, 50, 0.14)",
                     color: "var(--ok)",
                   }}
                 >
                   PAID · RECEIPT
                 </span>
-                <p className="font-arcade text-xl text-white">Recharge Complete</p>
+                <p className="font-arcade text-xl text-text">Recharge Complete</p>
               </div>
 
               <div className="p-6 flex flex-col gap-4">
                 <div
                   className="w-full rounded-xl p-4 flex flex-col gap-2.5 text-sm font-mono"
-                  style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                  style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                 >
                   <div className="flex justify-between">
                     <span style={{ color: "var(--muted)" }}>Player</span>
-                    <span className="text-white font-bold">{card.name}</span>
+                    <span className="text-text font-bold">{card.name}</span>
                   </div>
                   {lastReceipt && (
                     <>
@@ -994,16 +1023,16 @@ export default function CashierPage() {
                       </div>
                       <div className="flex justify-between">
                         <span style={{ color: "var(--muted)" }}>Coins Loaded</span>
-                        <span style={{ color: "var(--coin)" }}>+{lastReceipt.coins}c</span>
+                        <span style={{ color: "var(--coin-text)" }}>+{lastReceipt.coins}c</span>
                       </div>
                     </>
                   )}
                   <div
                     className="flex justify-between pt-2 border-t border-dashed"
-                    style={{ borderColor: "rgba(255, 255, 255, 0.12)" }}
+                    style={{ borderColor: "rgba(200, 150, 62, 0.12)" }}
                   >
                     <span style={{ color: "var(--muted)" }}>New Coin Balance</span>
-                    <span className="font-bold text-white">{newBalance ?? card.coins}c</span>
+                    <span className="font-bold text-text">{newBalance ?? card.coins}c</span>
                   </div>
                 </div>
 
@@ -1016,9 +1045,9 @@ export default function CashierPage() {
                       onClick={() => reset(true)}
                       style={{
                         minHeight: "50px",
-                        background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                        color: "#090a0d",
-                        borderBottom: "4px solid #92400e",
+                        background: "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                        color: "var(--bg)",
+                        borderBottom: "4px solid var(--muted)",
                       }}
                     >
                       📷 Scan Next
@@ -1054,7 +1083,7 @@ export default function CashierPage() {
         {drawerOpen && (
           <div
             className="fixed inset-0 z-50 flex flex-col overflow-y-auto p-4 sm:p-6 animate-panel-in"
-            style={{ background: "rgba(9, 10, 13, 0.96)", backdropFilter: "blur(10px)" }}
+            style={{ background: "rgba(253, 244, 227, 0.96)", backdropFilter: "blur(10px)" }}
           >
             <div className="max-w-3xl w-full mx-auto flex flex-col gap-5 py-2">
               <div
@@ -1062,10 +1091,10 @@ export default function CashierPage() {
                 style={{ borderColor: "var(--border)" }}
               >
                 <div>
-                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                     Register Operations
                   </span>
-                  <h2 className="font-arcade text-xl text-white mt-0.5">
+                  <h2 className="font-arcade text-xl text-text mt-0.5">
                     Shift Summary &amp; Telemetry
                   </h2>
                 </div>
@@ -1085,9 +1114,9 @@ export default function CashierPage() {
               {lowItems.length > 0 && (
                 <div
                   className="rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-2 border text-xs"
-                  style={{ background: "rgba(245, 158, 11, 0.08)", borderColor: "rgba(245, 158, 11, 0.35)" }}
+                  style={{ background: "rgba(245, 166, 35, 0.08)", borderColor: "rgba(245, 166, 35, 0.35)" }}
                 >
-                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
+                  <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin-text)" }}>
                     ⚠️ Prize Counter Low Stock:
                   </span>
                   {lowItems.map((p) => (
@@ -1101,16 +1130,16 @@ export default function CashierPage() {
               <div className="card p-4 grid grid-cols-2 md:grid-cols-3 gap-3">
                 {[
                   { label: "Cash Collected", value: `₱${Math.round((analytics.totalRechargedCoins ?? 0) / 50)}`, color: "var(--ok)" },
-                  { label: "Coins Loaded", value: analytics.totalRechargedCoins ?? 0, color: "var(--coin)" },
-                  { label: "Total Plays", value: analytics.totalPlays ?? 0, color: "var(--primary)" },
-                  { label: "Coins Spent", value: analytics.totalCoinsSpent ?? 0, color: "var(--coin)" },
-                  { label: "Tickets Awarded", value: analytics.totalTicketsAwarded ?? 0, color: "var(--secondary)" },
+                  { label: "Coins Loaded", value: analytics.totalRechargedCoins ?? 0, color: "var(--coin-text)" },
+                  { label: "Total Plays", value: analytics.totalPlays ?? 0, color: "var(--primary-text)" },
+                  { label: "Coins Spent", value: analytics.totalCoinsSpent ?? 0, color: "var(--coin-text)" },
+                  { label: "Tickets Awarded", value: analytics.totalTicketsAwarded ?? 0, color: "var(--secondary-text)" },
                   { label: "Tickets Redeemed", value: analytics.totalTicketsRedeemed ?? 0, color: "var(--err)" },
                 ].map(({ label, value, color }) => (
                   <div
                     key={label}
                     className="flex flex-col gap-0.5 p-3 rounded-lg"
-                    style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.06)" }}
+                    style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.06)" }}
                   >
                     <span className="font-mono font-bold text-lg sm:text-xl" style={{ color }}>
                       {value}
@@ -1132,13 +1161,13 @@ export default function CashierPage() {
                       <>
                         <span
                           className="font-mono text-xs px-2 py-0.5 rounded-full"
-                          style={{ background: "rgba(34, 197, 94, 0.14)", color: "var(--ok)" }}
+                          style={{ background: "rgba(46, 125, 50, 0.14)", color: "var(--ok)" }}
                         >
                           ₱{rechargeLog.reduce((s, e) => s + e.pesos, 0).toLocaleString()}
                         </span>
                         <span
                           className="font-mono text-xs px-2 py-0.5 rounded-full"
-                          style={{ background: "rgba(245, 158, 11, 0.14)", color: "var(--coin)" }}
+                          style={{ background: "rgba(245, 166, 35, 0.14)", color: "var(--coin-text)" }}
                         >
                           +{rechargeLog.reduce((s, e) => s + e.coins, 0).toLocaleString()}c
                         </span>
@@ -1158,21 +1187,21 @@ export default function CashierPage() {
                 </div>
 
                 {rechargeLog.length === 0 ? (
-                  <p className="text-xs italic py-4 text-center" style={{ color: "var(--dim)" }}>
+                  <p className="text-xs italic py-4 text-center" style={{ color: "var(--dim-text)" }}>
                     No recharges recorded yet this session.
                   </p>
                 ) : (
-                  <ul className="divide-y max-h-72 overflow-y-auto" style={{ borderColor: "rgba(255, 255, 255, 0.06)" }}>
+                  <ul className="divide-y max-h-72 overflow-y-auto" style={{ borderColor: "rgba(200, 150, 62, 0.06)" }}>
                     {rechargeLog.map((entry, idx) => (
                       <li key={idx} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                         <div className="flex flex-col gap-0.5 min-w-0">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-semibold text-white truncate">{entry.name}</span>
-                            <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim)" }}>
+                            <span className="font-semibold text-text truncate">{entry.name}</span>
+                            <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim-text)" }}>
                               #{entry.cardId.slice(0, 8).toUpperCase()}
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono" style={{ color: "var(--dim)" }}>
+                          <span className="text-[10px] font-mono" style={{ color: "var(--dim-text)" }}>
                             {entry.time}
                           </span>
                         </div>
@@ -1181,7 +1210,7 @@ export default function CashierPage() {
                           <span className="font-bold" style={{ color: "var(--ok)" }}>
                             ₱{entry.pesos}
                           </span>
-                          <span className="font-bold" style={{ color: "var(--coin)" }}>
+                          <span className="font-bold" style={{ color: "var(--coin-text)" }}>
                             +{entry.coins}c
                           </span>
                         </div>
@@ -1204,3 +1233,6 @@ export default function CashierPage() {
     </HostLock>
   );
 }
+
+
+

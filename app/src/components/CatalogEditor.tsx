@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import {
@@ -62,8 +62,8 @@ function GameEditRow({
     <div
       className="rounded-xl p-4 border flex flex-col gap-3"
       style={{
-        background: "rgba(9, 10, 13, 0.72)",
-        borderColor: hasOverride ? "rgba(56, 189, 248, 0.45)" : "rgba(255, 255, 255, 0.08)",
+        background: "rgba(253, 244, 227, 0.72)",
+        borderColor: hasOverride ? "rgba(245, 166, 35, 0.45)" : "rgba(200, 150, 62, 0.08)",
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -78,7 +78,7 @@ function GameEditRow({
           {hasOverride && (
             <span
               className="label-caps px-1.5 py-0.5 rounded"
-              style={{ fontSize: "9px", background: "rgba(56,189,248,0.16)", color: "var(--primary)" }}
+              style={{ fontSize: "9px", background: "rgba(245, 166, 35, 0.16)", color: "var(--primary-text)" }}
             >
               Modified
             </span>
@@ -118,7 +118,7 @@ function GameEditRow({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
+          <label className="label-caps" style={{ fontSize: "9px", color: "var(--coin-text)" }}>
             Entry (Coins)
           </label>
           <input
@@ -142,7 +142,7 @@ function GameEditRow({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label className="label-caps" style={{ fontSize: "9px", color: "var(--primary)" }}>
+          <label className="label-caps" style={{ fontSize: "9px", color: "var(--primary-text)" }}>
             Minor (Tix)
           </label>
           <input
@@ -228,8 +228,8 @@ function RewardEditRow({
     <div
       className="rounded-xl p-4 border flex flex-col gap-3"
       style={{
-        background: "rgba(9, 10, 13, 0.72)",
-        borderColor: hasOverride ? "rgba(34, 197, 94, 0.45)" : "rgba(255, 255, 255, 0.08)",
+        background: "rgba(253, 244, 227, 0.72)",
+        borderColor: hasOverride ? "rgba(46, 125, 50, 0.45)" : "rgba(200, 150, 62, 0.08)",
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -241,7 +241,7 @@ function RewardEditRow({
           {hasOverride && (
             <span
               className="label-caps px-1.5 py-0.5 rounded"
-              style={{ fontSize: "9px", background: "rgba(34,197,94,0.16)", color: "var(--ok)" }}
+              style={{ fontSize: "9px", background: "rgba(46, 125, 50, 0.16)", color: "var(--ok)" }}
             >
               Modified
             </span>
@@ -282,7 +282,7 @@ function RewardEditRow({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label className="label-caps" style={{ fontSize: "9px", color: "var(--secondary)" }}>
+          <label className="label-caps" style={{ fontSize: "9px", color: "var(--secondary-text)" }}>
             Cost (Tickets)
           </label>
           <input
@@ -348,7 +348,7 @@ export default function CatalogEditor({
       <section className="card-elevated p-5 sm:p-6 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="label-caps" style={{ color: "var(--coin)" }}>
+            <span className="label-caps" style={{ color: "var(--coin-text)" }}>
               Live Game &amp; Prize Properties
             </span>
             <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -411,3 +411,5 @@ export default function CatalogEditor({
     </div>
   );
 }
+
+

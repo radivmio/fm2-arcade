@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
 import Link from "next/link";
@@ -59,13 +59,13 @@ type SortOption = "name" | "coins" | "tickets" | "status" | "recent";
 type AdminTab = "cards" | "analytics" | "promos" | "drops" | "events" | "catalog" | "export";
 
 const ADMIN_TABS: { id: AdminTab; label: string; bg: string; color: string; border: string }[] = [
-  { id: "cards", label: "Cards & Players", bg: "rgba(157, 0, 255, 0.16)", color: "#d59eff", border: "rgba(157, 0, 255, 0.45)" },
-  { id: "analytics", label: "Analytics", bg: "rgba(0, 240, 255, 0.14)", color: "var(--primary)", border: "rgba(0, 240, 255, 0.45)" },
-  { id: "promos", label: "Promo Codes", bg: "rgba(57, 255, 20, 0.14)", color: "var(--ok)", border: "rgba(57, 255, 20, 0.45)" },
-  { id: "drops", label: "Bulk Drops", bg: "rgba(255, 184, 0, 0.16)", color: "var(--coin)", border: "rgba(255, 184, 0, 0.45)" },
-  { id: "events", label: "Events & Live", bg: "rgba(0, 240, 255, 0.16)", color: "var(--primary)", border: "rgba(0, 240, 255, 0.45)" },
-  { id: "catalog", label: "Games & Prizes", bg: "rgba(245, 158, 11, 0.16)", color: "var(--coin)", border: "rgba(245, 158, 11, 0.45)" },
-  { id: "export", label: "CSV Export", bg: "rgba(255, 0, 127, 0.14)", color: "var(--secondary)", border: "rgba(255, 0, 127, 0.45)" },
+  { id: "cards", label: "Cards & Players", bg: "rgba(139, 69, 19, 0.16)", color: "var(--cocoa)", border: "rgba(139, 69, 19, 0.45)" },
+  { id: "analytics", label: "Analytics", bg: "rgba(245, 166, 35, 0.14)", color: "var(--primary-text)", border: "rgba(245, 166, 35, 0.45)" },
+  { id: "promos", label: "Promo Codes", bg: "rgba(46, 125, 50, 0.14)", color: "var(--ok)", border: "rgba(46, 125, 50, 0.45)" },
+  { id: "drops", label: "Bulk Drops", bg: "rgba(245, 166, 35, 0.16)", color: "var(--coin-text)", border: "rgba(245, 166, 35, 0.45)" },
+  { id: "events", label: "Events & Live", bg: "rgba(245, 166, 35, 0.16)", color: "var(--primary-text)", border: "rgba(245, 166, 35, 0.45)" },
+  { id: "catalog", label: "Games & Prizes", bg: "rgba(245, 166, 35, 0.16)", color: "var(--coin-text)", border: "rgba(245, 166, 35, 0.45)" },
+  { id: "export", label: "CSV Export", bg: "rgba(192, 57, 43, 0.14)", color: "var(--secondary-text)", border: "rgba(192, 57, 43, 0.45)" },
 ];
 
 export default function AdminPage() {
@@ -943,14 +943,14 @@ export default function AdminPage() {
         className="min-h-dvh flex flex-col relative"
         style={{
           backgroundImage:
-            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(192, 132, 252, 0.14), transparent 70%)",
+            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(139, 69, 19, 0.14), transparent 70%)",
         }}
       >
       {toast && (
         <div
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
           style={{
-            background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
+            background: toast.ok ? "rgba(46, 125, 50, 0.16)" : "rgba(183, 28, 28, 0.2)",
             border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
             color: toast.ok ? "var(--ok)" : "var(--err)",
             maxWidth: "calc(100vw - 2rem)",
@@ -964,17 +964,17 @@ export default function AdminPage() {
 
       {/* Hardware Header */}
       <header
-        className="sticky top-[45px] z-30 border-b backdrop-blur-md"
+        className="page-header sticky page-header-offset z-30 border-b backdrop-blur-md"
         style={{
-          background: "rgba(9, 10, 13, 0.88)",
-          borderColor: "rgba(192, 132, 252, 0.3)",
+          background: "rgba(253, 244, 227, 0.95)",
+          borderColor: "rgba(122, 59, 15, 0.35)",
+          minHeight: "var(--crew-h)",
         }}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div className="header-row max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           <Link
             href="/"
-            className="btn btn-secondary text-xs px-3.5"
-            style={{ minHeight: "38px" }}
+            className="btn btn-secondary header-back text-xs px-3.5 py-1.5"
             id="admin-back"
           >
             ← Hub
@@ -982,18 +982,19 @@ export default function AdminPage() {
           <div className="flex items-center gap-2 min-w-0">
             <span
               className="w-2 h-2 rounded-full shrink-0"
-              style={{ background: "var(--purple)", boxShadow: "0 0 8px var(--purple)" }}
+              style={{ background: "var(--cocoa)", boxShadow: "0 0 8px var(--cocoa)" }}
             />
-            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
-              ADMIN <span style={{ color: "var(--purple)" }}>CONSOLE</span>
+            <span className="font-arcade text-base sm:text-lg text-text truncate tracking-wide">
+              ADMIN <span style={{ color: "var(--cocoa)" }}>CONSOLE</span>
             </span>
           </div>
           <span
-            className="label-caps px-2.5 py-1 rounded-lg font-mono shrink-0"
+            className="label-caps px-2.5 py-1 rounded-lg font-mono shrink-0 hidden sm:inline-block"
             style={{
-              background: "#090a0d",
-              color: "#d59eff",
-              border: "1px solid rgba(192, 132, 252, 0.4)",
+              fontSize: "11px",
+              background: "var(--bg)",
+              color: "var(--cocoa)",
+              border: "1px solid rgba(139, 69, 19, 0.4)",
             }}
           >
             Host Control
@@ -1008,16 +1009,16 @@ export default function AdminPage() {
             { label: "Total Cards", value: stats.total, color: "var(--text)" },
             { label: "Registered", value: stats.registered, color: "var(--ok)" },
             { label: "Blank", value: stats.unregistered, color: "var(--muted)" },
-            { label: "Frozen", value: stats.frozen, color: stats.frozen > 0 ? "var(--err)" : "var(--dim)" },
-            { label: "Total Coins", value: stats.totalCoins.toLocaleString(), color: "var(--coin)" },
-            { label: "Total Tickets", value: stats.totalTickets.toLocaleString(), color: "var(--secondary)" },
+            { label: "Frozen", value: stats.frozen, color: stats.frozen > 0 ? "var(--err)" : "var(--dim-text)" },
+            { label: "Total Coins", value: stats.totalCoins.toLocaleString(), color: "var(--coin-text)" },
+            { label: "Total Tickets", value: stats.totalTickets.toLocaleString(), color: "var(--secondary-text)" },
           ].map((stat) => (
             <div
               key={stat.label}
               className="p-3.5 rounded-xl flex flex-col gap-1"
               style={{
-                background: "#090a0d",
-                border: "1px solid rgba(255, 255, 255, 0.1)",
+                background: "var(--bg)",
+                border: "1px solid rgba(200, 150, 62, 0.1)",
               }}
             >
               <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -1033,7 +1034,7 @@ export default function AdminPage() {
         {/* Admin Tab Switcher */}
         <div
           className="flex flex-wrap gap-1.5 p-1.5 rounded-xl w-fit max-w-full"
-          style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.1)" }}
+          style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.1)" }}
         >
           {ADMIN_TABS.map((t) => {
             const active = activeTab === t.id;
@@ -1060,7 +1061,7 @@ export default function AdminPage() {
             {/* 1. Dynamic Promo / Voucher Codes */}
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div>
-                <span className="label-caps" style={{ color: "var(--primary)" }}>
+                <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                   Dynamic Promo &amp; Voucher Codes
                 </span>
                 <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1111,7 +1112,7 @@ export default function AdminPage() {
 
                 <RewardSelector value={promoReward} onChange={setPromoReward} />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 border" style={{ background: "rgba(9,10,13,0.65)", borderColor: "rgba(255,255,255,0.08)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 border" style={{ background: "rgba(253, 244, 227, 0.65)", borderColor: "rgba(200, 150, 62, 0.08)" }}>
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span className="label-caps text-[10px]" style={{ color: "var(--muted)" }}>
                       {promoBundle.length > 0 ? `Combo Bundle (${promoBundle.length}):` : "Single reward — or build a combo:"}
@@ -1121,16 +1122,16 @@ export default function AdminPage() {
                         key={`${item.type}-${idx}`}
                         className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono border"
                         style={{
-                          background: "rgba(56,189,248,0.12)",
-                          borderColor: "rgba(56,189,248,0.35)",
-                          color: "var(--primary)",
+                          background: "rgba(245, 166, 35, 0.12)",
+                          borderColor: "rgba(245, 166, 35, 0.35)",
+                          color: "var(--primary-text)",
                         }}
                       >
                         {formatRewardSummary(item)}
                         <button
                           type="button"
                           onClick={() => setPromoBundle((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-[11px] hover:text-white cursor-pointer"
+                          className="text-[11px] hover:text-text cursor-pointer"
                           title="Remove from bundle"
                         >
                           ×
@@ -1153,7 +1154,7 @@ export default function AdminPage() {
                       type="button"
                       onClick={() => setPromoBundle((prev) => [...prev, { ...promoReward }])}
                       className="btn btn-secondary text-xs px-3"
-                      style={{ minHeight: "30px", borderColor: "rgba(56,189,248,0.4)", color: "var(--primary)" }}
+                      style={{ minHeight: "30px", borderColor: "rgba(245, 166, 35, 0.4)", color: "var(--primary-text)" }}
                     >
                       + Add to Bundle
                     </button>
@@ -1187,14 +1188,14 @@ export default function AdminPage() {
 
               {/* Active Promo Codes List */}
               {promos.length === 0 ? (
-                <p className="text-xs py-4 text-center" style={{ color: "var(--dim)" }}>
+                <p className="text-xs py-4 text-center" style={{ color: "var(--dim-text)" }}>
                   No promo codes created yet. Create one above whenever you need it.
                 </p>
               ) : (
                 <div className="overflow-x-auto max-h-72 overflow-y-auto">
                   <table className="w-full text-left text-xs sm:text-sm border-collapse">
                     <thead>
-                      <tr className="border-b" style={{ borderColor: "rgba(255,255,255,0.08)", color: "var(--muted)" }}>
+                      <tr className="border-b" style={{ borderColor: "rgba(200, 150, 62, 0.08)", color: "var(--muted)" }}>
                         <th className="py-2 pr-4 label-caps">Code</th>
                         <th className="py-2 pr-4 label-caps">Label</th>
                         <th className="py-2 pr-4 label-caps">Reward</th>
@@ -1205,13 +1206,13 @@ export default function AdminPage() {
                     </thead>
                     <tbody>
                       {promos.map((p) => (
-                        <tr key={p.code} className="border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                          <td className="py-2.5 pr-4 font-mono font-bold text-white whitespace-nowrap">
+                        <tr key={p.code} className="border-b" style={{ borderColor: "rgba(200, 150, 62, 0.05)" }}>
+                          <td className="py-2.5 pr-4 font-mono font-bold text-text whitespace-nowrap">
                             {p.code}
                             {(p.rewards?.length ?? 0) > 1 && (
                               <span
                                 className="ml-1.5 label-caps px-1.5 py-0.5 rounded"
-                                style={{ fontSize: "9px", background: "rgba(56,189,248,0.16)", color: "var(--primary)" }}
+                                style={{ fontSize: "9px", background: "rgba(245, 166, 35, 0.16)", color: "var(--primary-text)" }}
                               >
                                 COMBO ×{p.rewards!.length}
                               </span>
@@ -1228,7 +1229,7 @@ export default function AdminPage() {
                             <span
                               className="label-caps px-2 py-0.5 rounded"
                               style={{
-                                background: p.active ? "rgba(57,255,20,0.12)" : "rgba(255,184,0,0.12)",
+                                background: p.active ? "rgba(46, 125, 50, 0.12)" : "rgba(245, 166, 35, 0.12)",
                                 color: p.active ? "var(--ok)" : "var(--coin)",
                               }}
                             >
@@ -1285,7 +1286,7 @@ export default function AdminPage() {
             {/* Dynamic Bulk Drops */}
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div>
-                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                   Bulk Reward &amp; Voucher Drops
                 </span>
                 <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1342,7 +1343,7 @@ export default function AdminPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span className="text-xs font-mono" style={{ color: "var(--primary)" }}>
+                <span className="text-xs font-mono" style={{ color: "var(--primary-text)" }}>
                   Preview: Will award {formatRewardSummary(dropReward)} to {dropPreviewRecipients.length} active players
                 </span>
                 <button
@@ -1357,14 +1358,14 @@ export default function AdminPage() {
               </div>
 
               {drops.length > 0 && (
-                <div className="pt-3 border-t flex flex-col gap-2" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                <div className="pt-3 border-t flex flex-col gap-2" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                   <span className="label-caps" style={{ color: "var(--muted)" }}>
                     Recent Drop History
                   </span>
                   <ul className="flex flex-col gap-1.5 max-h-44 overflow-y-auto text-xs">
                     {drops.map((d) => (
-                      <li key={d.id} className="flex items-center justify-between py-1 border-b" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                        <span className="text-white font-semibold truncate">{d.label}</span>
+                      <li key={d.id} className="flex items-center justify-between py-1 border-b" style={{ borderColor: "rgba(200, 150, 62, 0.05)" }}>
+                        <span className="text-text font-semibold truncate">{d.label}</span>
                         <span className="font-mono shrink-0 ml-3" style={{ color: (d.rewardType ?? d.currency) === "coins" ? "var(--coin)" : (d.rewardType ?? d.currency) === "tickets" ? "var(--secondary)" : "var(--primary)" }}>
                           {formatRewardSummary(d)} × {d.recipientCount} players
                         </span>
@@ -1383,7 +1384,7 @@ export default function AdminPage() {
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                     📣 Live Event Promo Banner
                   </span>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1393,9 +1394,9 @@ export default function AdminPage() {
                 <span
                   className="label-caps px-2.5 py-1 rounded"
                   style={{
-                    background: eventBannerState?.active ? "rgba(57,255,20,0.14)" : "rgba(255,255,255,0.06)",
+                    background: eventBannerState?.active ? "rgba(46, 125, 50, 0.14)" : "rgba(200, 150, 62, 0.06)",
                     color: eventBannerState?.active ? "var(--ok)" : "var(--muted)",
-                    border: `1px solid ${eventBannerState?.active ? "rgba(57,255,20,0.4)" : "rgba(255,255,255,0.1)"}`,
+                    border: `1px solid ${eventBannerState?.active ? "rgba(46, 125, 50, 0.4)" : "rgba(200, 150, 62, 0.1)"}`,
                   }}
                 >
                   {eventBannerState?.active ? "LIVE ON SCREENS" : "PAUSED"}
@@ -1472,9 +1473,9 @@ export default function AdminPage() {
                     className="px-3 py-2 text-xs"
                   >
                     <option value="coin">Amber / Gold</option>
-                    <option value="primary">Cyan</option>
-                    <option value="secondary">Pink / Magenta</option>
-                    <option value="ok">Neon Green</option>
+                    <option value="primary">Crimson</option>
+                    <option value="secondary">Warm Orange</option>
+                    <option value="ok">Forest Green</option>
                   </select>
                 </div>
               </div>
@@ -1503,9 +1504,9 @@ export default function AdminPage() {
               </div>
 
               {/* Happy Hour Ticket Multiplier */}
-              <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+              <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                 <div>
-                  <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                  <span className="label-caps" style={{ color: "var(--secondary-text)" }}>
                     ⚡ Happy Hour Ticket Multiplier
                   </span>
                   <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
@@ -1532,10 +1533,10 @@ export default function AdminPage() {
               </div>
 
               {/* Global Event Play & Prize Discounts */}
-              <div className="pt-4 border-t grid grid-cols-1 md:grid-cols-2 gap-4" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+              <div className="pt-4 border-t grid grid-cols-1 md:grid-cols-2 gap-4" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                 <div className="flex flex-col gap-2">
                   <div>
-                    <span className="label-caps" style={{ color: "var(--coin)" }}>
+                    <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                       🏷️ Global Booth Play Discount
                     </span>
                     <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
@@ -1583,7 +1584,7 @@ export default function AdminPage() {
                           style={{
                             minHeight: "34px",
                             ...(isCurrent
-                              ? { background: "var(--ok)", color: "#090a0d", borderColor: "var(--ok)" }
+                              ? { background: "var(--ok)", color: "var(--bg)", borderColor: "var(--ok)" }
                               : {}),
                           }}
                         >
@@ -1596,7 +1597,7 @@ export default function AdminPage() {
               </div>
 
               {/* Community Goal & Scrolling Ticker */}
-              <div className="pt-4 border-t flex flex-col gap-3" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+              <div className="pt-4 border-t flex flex-col gap-3" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="label-caps" style={{ color: "var(--ok)" }}>
@@ -1615,7 +1616,7 @@ export default function AdminPage() {
                         await saveBannerPatch({ communityGoalTarget: 0 }, "Community Goal removed from Jumbotron TV.");
                       }}
                       className="btn btn-ghost text-xs px-3 py-1.5 shrink-0"
-                      style={{ minHeight: "32px", borderColor: "rgba(239,68,68,0.4)", color: "var(--err)" }}
+                      style={{ minHeight: "32px", borderColor: "rgba(183, 28, 28, 0.4)", color: "var(--err)" }}
                     >
                       Remove Goal
                     </button>
@@ -1693,7 +1694,7 @@ export default function AdminPage() {
             {/* 2. Live Lucky Draw / Raffle */}
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div>
-                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                   🎲 Jumbotron Lucky Draw (Raffle)
                 </span>
                 <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1716,7 +1717,7 @@ export default function AdminPage() {
                         onClick={() => setDrawFilter(opt.id)}
                         className="px-2.5 py-1 rounded text-[11px] font-semibold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
                         style={{
-                          background: active ? "rgba(255,184,0,0.18)" : "#0a0b10",
+                          background: active ? "rgba(245, 166, 35, 0.18)" : "var(--surface)",
                           color: active ? "var(--coin)" : "var(--muted)",
                           border: `1px solid ${active ? "var(--coin)" : "var(--border)"}`,
                         }}
@@ -1781,13 +1782,13 @@ export default function AdminPage() {
               {luckyDrawState?.active && (
                 <div
                   className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3 border"
-                  style={{ background: "var(--bg)", borderColor: "var(--coin)" }}
+                  style={{ background: "var(--bg)", borderColor: "var(--coin-text)" }}
                 >
                   <div className="min-w-0">
-                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin)" }}>
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin-text)" }}>
                       Current TV Spotlight Winner
                     </span>
-                    <p className="font-arcade text-xl text-white truncate">{luckyDrawState.winnerName}</p>
+                    <p className="font-arcade text-xl text-text truncate">{luckyDrawState.winnerName}</p>
                     <p className="font-mono text-xs truncate" style={{ color: "var(--muted)" }}>
                       #{luckyDrawState.winnerId.slice(0, 8).toUpperCase()} · {luckyDrawState.prizeNote}
                     </p>
@@ -1800,7 +1801,7 @@ export default function AdminPage() {
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                  <span className="label-caps" style={{ color: "var(--secondary-text)" }}>
                     Timed Flash Event
                   </span>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1872,7 +1873,7 @@ export default function AdminPage() {
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                     Trivia / Challenge of the Hour
                   </span>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1936,7 +1937,7 @@ export default function AdminPage() {
                     🎉 Award Trivia Winner (Instant Drop + Jumbotron Spotlight)
                   </span>
                   {eventBannerState?.triviaWinnerName && (
-                    <span className="font-mono text-xs truncate max-w-full" style={{ color: "var(--coin)" }}>
+                    <span className="font-mono text-xs truncate max-w-full" style={{ color: "var(--coin-text)" }}>
                       Last Winner: {eventBannerState.triviaWinnerName} ({eventBannerState.triviaWinnerReward})
                     </span>
                   )}
@@ -1983,7 +1984,7 @@ export default function AdminPage() {
             <section className="card-elevated p-5 sm:p-6 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                     🔨 Live Ticket Auction
                   </span>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -1993,7 +1994,7 @@ export default function AdminPage() {
                 {auctionState?.active && !auctionState.settled && (
                   <span
                     className="px-2.5 py-1 rounded text-xs font-mono font-bold max-w-full truncate"
-                    style={{ background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.4)" }}
+                    style={{ background: "rgba(46, 125, 50, 0.14)", color: "var(--ok)", border: "1px solid rgba(46, 125, 50, 0.4)" }}
                   >
                     LIVE · {auctionState.currentBid} tix {auctionState.highestBidderName ? `(${auctionState.highestBidderName})` : "(no bids)"}
                   </span>
@@ -2009,7 +2010,7 @@ export default function AdminPage() {
                     value={auctionPrizeId}
                     onChange={(e) => setAuctionPrizeId(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded"
-                    style={{ background: "#0a0b10", border: "1px solid var(--border)", color: "var(--text)" }}
+                    style={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}
                   >
                     {rewardsData.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -2088,7 +2089,7 @@ export default function AdminPage() {
             <section className="card-elevated p-5 sm:p-6 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                     ⚡ Timed Flash Bounty
                   </span>
                   <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -2098,7 +2099,7 @@ export default function AdminPage() {
                 {flashBountyState?.active && flashBountyState.remainingClaims > 0 && (
                   <span
                     className="px-2.5 py-1 rounded text-xs font-mono font-bold"
-                    style={{ background: "rgba(0,240,255,0.14)", color: "var(--primary)", border: "1px solid rgba(0,240,255,0.4)" }}
+                    style={{ background: "rgba(245, 166, 35, 0.14)", color: "var(--primary-text)", border: "1px solid rgba(245, 166, 35, 0.4)" }}
                   >
                     ACTIVE · {flashBountyState.remainingClaims}/{flashBountyState.totalClaims} left
                   </span>
@@ -2114,7 +2115,7 @@ export default function AdminPage() {
                     value={bountyGameId}
                     onChange={(e) => setBountyGameId(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded"
-                    style={{ background: "#0a0b10", border: "1px solid var(--border)", color: "var(--text)" }}
+                    style={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}
                   >
                     <option value="any">🌟 Any Booth</option>
                     {gamesData.map((g) => (
@@ -2211,7 +2212,7 @@ export default function AdminPage() {
             {/* 6b. Jumbotron Playback Controls */}
             <section className="card-elevated p-5 flex flex-col gap-4">
               <div>
-                <span className="label-caps" style={{ color: "var(--primary)" }}>
+                <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                   📺 Jumbotron Playback Controls
                 </span>
                 <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -2245,7 +2246,7 @@ export default function AdminPage() {
             {/* 7. Closing Ceremony Awards Mode */}
             <section className="card-elevated p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <span className="label-caps" style={{ color: "var(--coin)" }}>
+                <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                   Closing Ceremony — Awards Mode
                 </span>
                 <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
@@ -2271,7 +2272,7 @@ export default function AdminPage() {
           <div className="flex flex-col gap-6 animate-panel-in">
             <section className="card-elevated p-5 sm:p-6 flex flex-col gap-5">
               <div>
-                <span className="label-caps" style={{ color: "var(--secondary)" }}>
+                <span className="label-caps" style={{ color: "var(--secondary-text)" }}>
                   End-of-Event Reports
                 </span>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: "var(--muted)" }}>
@@ -2317,16 +2318,16 @@ export default function AdminPage() {
             <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {[
                 { label: "Cash Recharged", value: `₱${(analytics.totalRechargedPesos ?? 0).toLocaleString()}`, color: "var(--ok)" },
-                { label: "Coins Issued", value: (analytics.totalRechargedCoins ?? 0).toLocaleString(), color: "var(--coin)" },
-                { label: "Total Plays", value: (analytics.totalPlays ?? 0).toLocaleString(), color: "var(--primary)" },
-                { label: "Coins Spent", value: (analytics.totalCoinsSpent ?? 0).toLocaleString(), color: "var(--coin)" },
-                { label: "Tix Awarded", value: (analytics.totalTicketsAwarded ?? 0).toLocaleString(), color: "var(--secondary)" },
-                { label: "Tix Redeemed", value: (analytics.totalTicketsRedeemed ?? 0).toLocaleString(), color: "#c97aff" },
+                { label: "Coins Issued", value: (analytics.totalRechargedCoins ?? 0).toLocaleString(), color: "var(--coin-text)" },
+                { label: "Total Plays", value: (analytics.totalPlays ?? 0).toLocaleString(), color: "var(--primary-text)" },
+                { label: "Coins Spent", value: (analytics.totalCoinsSpent ?? 0).toLocaleString(), color: "var(--coin-text)" },
+                { label: "Tix Awarded", value: (analytics.totalTicketsAwarded ?? 0).toLocaleString(), color: "var(--secondary-text)" },
+                { label: "Tix Redeemed", value: (analytics.totalTicketsRedeemed ?? 0).toLocaleString(), color: "var(--cocoa)" },
               ].map((m) => (
                 <div
                   key={m.label}
                   className="p-3.5 rounded-lg flex flex-col gap-1"
-                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                  style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                 >
                   <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
                     {m.label}
@@ -2344,12 +2345,12 @@ export default function AdminPage() {
             <section className="card overflow-hidden">
               <div
                 className="px-4 py-3 border-b flex items-center justify-between"
-                style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}
               >
                 <span className="label-caps" style={{ color: "var(--muted)" }}>
                   Booth Revenue &amp; Payout Breakdown
                 </span>
-                <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+                <span className="font-mono text-xs" style={{ color: "var(--dim-text)" }}>
                   {boothRows.length} booths
                 </span>
               </div>
@@ -2358,7 +2359,7 @@ export default function AdminPage() {
                   <thead>
                     <tr
                       className="border-b label-caps"
-                      style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10", color: "var(--muted)" }}
+                      style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)", color: "var(--muted)" }}
                     >
                       <th className="px-4 py-2.5">Booth</th>
                       <th className="px-4 py-2.5 text-right">Plays</th>
@@ -2372,21 +2373,21 @@ export default function AdminPage() {
                       <tr
                         key={b.id}
                         style={{
-                          background: idx % 2 === 0 ? "#12131c" : "#161824",
-                          borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                          background: idx % 2 === 0 ? "var(--surface)" : "var(--surface)",
+                          borderBottom: "1px solid rgba(200, 150, 62, 0.04)",
                         }}
                       >
                         <td className="px-4 py-2.5">
-                          <div className="font-semibold text-white">{b.name}</div>
-                          <div className="text-[11px]" style={{ color: "var(--dim)" }}>{b.mathConcept}</div>
+                          <div className="font-semibold text-text">{b.name}</div>
+                          <div className="text-[11px]" style={{ color: "var(--dim-text)" }}>{b.mathConcept}</div>
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--primary)" }}>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--primary-text)" }}>
                           {b.plays}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--coin)" }}>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--coin-text)" }}>
                           {b.coinsSpent.toLocaleString()}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--secondary)" }}>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold" style={{ color: "var(--secondary-text)" }}>
                           {b.ticketsAwarded.toLocaleString()}
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-xs" style={{ color: "var(--muted)" }}>
@@ -2403,12 +2404,12 @@ export default function AdminPage() {
             <section className="card overflow-hidden">
               <div
                 className="px-4 py-3 border-b flex items-center justify-between"
-                style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}
               >
                 <span className="label-caps" style={{ color: "var(--muted)" }}>
                   Prize Redemption Breakdown
                 </span>
-                <span className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+                <span className="font-mono text-xs" style={{ color: "var(--dim-text)" }}>
                   {prizeRows.reduce((s, p) => s + p.claimed, 0)} claimed
                 </span>
               </div>
@@ -2417,7 +2418,7 @@ export default function AdminPage() {
                   <thead>
                     <tr
                       className="border-b label-caps"
-                      style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10", color: "var(--muted)" }}
+                      style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)", color: "var(--muted)" }}
                     >
                       <th className="px-4 py-2.5">Prize</th>
                       <th className="px-4 py-2.5 text-right">Cost</th>
@@ -2431,15 +2432,15 @@ export default function AdminPage() {
                       <tr
                         key={p.id}
                         style={{
-                          background: idx % 2 === 0 ? "#12131c" : "#161824",
-                          borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                          background: idx % 2 === 0 ? "var(--surface)" : "var(--surface)",
+                          borderBottom: "1px solid rgba(200, 150, 62, 0.04)",
                         }}
                       >
-                        <td className="px-4 py-2.5 font-semibold text-white">
+                        <td className="px-4 py-2.5 font-semibold text-text">
                           <span className="mr-2">{p.icon}</span>
                           {p.name}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono" style={{ color: "var(--secondary)" }}>
+                        <td className="px-4 py-2.5 text-right font-mono" style={{ color: "var(--secondary-text)" }}>
                           {p.cost} tix
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono" style={{ color: "var(--muted)" }}>
@@ -2469,13 +2470,13 @@ export default function AdminPage() {
         <section
           className="card p-4 flex flex-col gap-3"
           style={{
-            background: silentPanelOpen ? "rgba(157, 0, 255, 0.08)" : "rgba(18, 19, 28, 0.9)",
-            border: silentPanelOpen ? "1px solid rgba(192, 132, 252, 0.45)" : "1px solid rgba(255,255,255,0.08)",
+            background: silentPanelOpen ? "rgba(139, 69, 19, 0.08)" : "rgba(253, 244, 227, 0.9)",
+            border: silentPanelOpen ? "1px solid rgba(139, 69, 19, 0.45)" : "1px solid rgba(200, 150, 62, 0.08)",
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-arcade text-sm text-white">🕶️ Silent Admin Actions</span>
+              <span className="font-arcade text-sm text-text">🕶️ Silent Admin Actions</span>
               <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>
                 Recharge coins, add tickets, redeem promo codes, or grant vouchers with zero logs, zero analytics impact, and zero promo usage count.
               </p>
@@ -2491,9 +2492,9 @@ export default function AdminPage() {
           </div>
 
           {silentPanelOpen && (
-            <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+            <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
               <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-                <label className="label-caps shrink-0" style={{ color: "#d59eff", fontSize: "10px" }}>
+                <label className="label-caps shrink-0" style={{ color: "var(--cocoa)", fontSize: "10px" }}>
                   Target Card
                 </label>
                 <select
@@ -2520,9 +2521,9 @@ export default function AdminPage() {
                       className="btn text-xs px-3 py-2 shrink-0"
                       style={{
                         minHeight: "36px",
-                        background: selected.stealth ? "rgba(192, 132, 252, 0.2)" : "rgba(255,255,255,0.06)",
-                        color: selected.stealth ? "#d59eff" : "var(--muted)",
-                        border: selected.stealth ? "1px solid rgba(192, 132, 252, 0.5)" : "1px solid rgba(255,255,255,0.12)",
+                        background: selected.stealth ? "rgba(139, 69, 19, 0.2)" : "rgba(200, 150, 62, 0.06)",
+                        color: selected.stealth ? "var(--cocoa)" : "var(--muted)",
+                        border: selected.stealth ? "1px solid rgba(139, 69, 19, 0.5)" : "1px solid rgba(200, 150, 62, 0.12)",
                       }}
                     >
                       {selected.stealth ? "🕶️ Card is Stealth (Click to Disable)" : "Mark Card as Stealth"}
@@ -2533,8 +2534,8 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Silent Coins */}
-                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
-                  <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin-text)", fontSize: "10px" }}>
                     Silent Coins (No Money / No Log)
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -2564,7 +2565,7 @@ export default function AdminPage() {
                       disabled={silentBusy || !silentCardId}
                       onClick={() => handleSilentCoins(Number(silentCoinsInput))}
                       className="btn text-xs px-3 py-1.5 shrink-0"
-                      style={{ minHeight: "32px", background: "rgba(245, 158, 11, 0.16)", color: "var(--coin)", border: "1px solid rgba(245, 158, 11, 0.4)" }}
+                      style={{ minHeight: "32px", background: "rgba(245, 166, 35, 0.16)", color: "var(--coin-text)", border: "1px solid rgba(245, 166, 35, 0.4)" }}
                     >
                       Apply Coins
                     </button>
@@ -2572,8 +2573,8 @@ export default function AdminPage() {
                 </div>
 
                 {/* Silent Tickets */}
-                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
-                  <span className="label-caps" style={{ color: "var(--secondary)", fontSize: "10px" }}>
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--secondary-text)", fontSize: "10px" }}>
                     Silent Tickets (Unlogged)
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -2603,7 +2604,7 @@ export default function AdminPage() {
                       disabled={silentBusy || !silentCardId}
                       onClick={() => handleSilentTickets(Number(silentTicketsInput))}
                       className="btn text-xs px-3 py-1.5 shrink-0"
-                      style={{ minHeight: "32px", background: "rgba(251, 113, 133, 0.16)", color: "var(--secondary)", border: "1px solid rgba(251, 113, 133, 0.4)" }}
+                      style={{ minHeight: "32px", background: "rgba(192, 57, 43, 0.16)", color: "var(--secondary-text)", border: "1px solid rgba(192, 57, 43, 0.4)" }}
                     >
                       Apply Tickets
                     </button>
@@ -2613,8 +2614,8 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Silent Promo Redeem */}
-                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
-                  <span className="label-caps" style={{ color: "var(--primary)", fontSize: "10px" }}>
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.06)" }}>
+                  <span className="label-caps" style={{ color: "var(--primary-text)", fontSize: "10px" }}>
                     Silent Promo Code Redeem (No Uses Consumed)
                   </span>
                   <div className="flex gap-1.5">
@@ -2638,7 +2639,7 @@ export default function AdminPage() {
                 </div>
 
                 {/* Silent Voucher / Reward */}
-                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.06)" }}>
+                <div className="rounded-xl p-3 flex flex-col gap-2" style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.06)" }}>
                   <span className="label-caps" style={{ color: "var(--ok)", fontSize: "10px" }}>
                     Silent Voucher / Reward
                   </span>
@@ -2648,7 +2649,7 @@ export default function AdminPage() {
                     disabled={silentBusy || !silentCardId}
                     onClick={handleSilentReward}
                     className="btn text-xs px-3 py-1.5 self-start"
-                    style={{ minHeight: "32px", background: "rgba(57, 255, 20, 0.14)", color: "var(--ok)", border: "1px solid rgba(57, 255, 20, 0.35)" }}
+                    style={{ minHeight: "32px", background: "rgba(46, 125, 50, 0.14)", color: "var(--ok)", border: "1px solid rgba(46, 125, 50, 0.35)" }}
                   >
                     Grant Silently
                   </button>
@@ -2672,7 +2673,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer hover:text-text"
                 style={{ color: "var(--muted)" }}
               >
                 ✕
@@ -2711,7 +2712,7 @@ export default function AdminPage() {
           <div className="py-16 flex flex-col items-center justify-center gap-3">
             <div
               className="w-9 h-9 rounded-full border-2 border-t-transparent animate-spin"
-              style={{ borderColor: "var(--primary)", borderTopColor: "transparent" }}
+              style={{ borderColor: "var(--primary-text)", borderTopColor: "transparent" }}
             />
             <span className="label-caps" style={{ color: "var(--muted)" }}>
               Loading Player Database…
@@ -2726,7 +2727,7 @@ export default function AdminPage() {
               <thead>
                 <tr
                   className="border-b label-caps"
-                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10", color: "var(--muted)" }}
+                  style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)", color: "var(--muted)" }}
                 >
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Player Name</th>
@@ -2743,14 +2744,14 @@ export default function AdminPage() {
                   return (
                     <tr
                       key={c.id}
-                      className="hover:bg-[#25283d]/45 transition-colors"
+                      className="hover:bg-[var(--raised)]/45 transition-colors"
                       style={{
                         background: c.frozen
-                          ? "rgba(255, 77, 109, 0.07)"
+                          ? "rgba(192, 57, 43, 0.07)"
                           : idx % 2 === 0
-                          ? "#12131c"
-                          : "#161824",
-                        borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                          ? "var(--surface)"
+                          : "var(--surface)",
+                        borderBottom: "1px solid rgba(200, 150, 62, 0.04)",
                       }}
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -2760,9 +2761,9 @@ export default function AdminPage() {
                               className="label-caps px-2 py-0.5 rounded"
                               style={{
                                 fontSize: "9px",
-                                background: "rgba(255, 77, 109, 0.18)",
+                                background: "rgba(192, 57, 43, 0.18)",
                                 color: "var(--err)",
-                                border: "1px solid rgba(255, 77, 109, 0.45)",
+                                border: "1px solid rgba(192, 57, 43, 0.45)",
                               }}
                             >
                               Frozen
@@ -2772,9 +2773,9 @@ export default function AdminPage() {
                               className="label-caps px-2 py-0.5 rounded"
                               style={{
                                 fontSize: "9px",
-                                background: "rgba(57, 255, 20, 0.14)",
+                                background: "rgba(46, 125, 50, 0.14)",
                                 color: "var(--ok)",
-                                border: "1px solid rgba(57, 255, 20, 0.35)",
+                                border: "1px solid rgba(46, 125, 50, 0.35)",
                               }}
                             >
                               Active
@@ -2784,9 +2785,9 @@ export default function AdminPage() {
                               className="label-caps px-2 py-0.5 rounded"
                               style={{
                                 fontSize: "9px",
-                                background: "rgba(255, 255, 255, 0.05)",
-                                color: "var(--dim)",
-                                border: "1px solid rgba(255, 255, 255, 0.1)",
+                                background: "rgba(200, 150, 62, 0.05)",
+                                color: "var(--dim-text)",
+                                border: "1px solid rgba(200, 150, 62, 0.1)",
                               }}
                             >
                               Blank
@@ -2798,9 +2799,9 @@ export default function AdminPage() {
                               title="Stealth Admin Card: unlogged, excluded from leaderboards & analytics"
                               style={{
                                 fontSize: "9px",
-                                background: "rgba(192, 132, 252, 0.18)",
-                                color: "#d59eff",
-                                border: "1px solid rgba(192, 132, 252, 0.45)",
+                                background: "rgba(139, 69, 19, 0.18)",
+                                color: "var(--cocoa)",
+                                border: "1px solid rgba(139, 69, 19, 0.45)",
                               }}
                             >
                               🕶️ Stealth
@@ -2829,7 +2830,7 @@ export default function AdminPage() {
                               onClick={() => handleRenameCard(c.id)}
                               disabled={renameSaving || !renameValue.trim()}
                               className="btn text-[11px] px-2 py-1 shrink-0"
-                              style={{ minHeight: "28px", background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.35)" }}
+                              style={{ minHeight: "28px", background: "rgba(46, 125, 50, 0.14)", color: "var(--ok)", border: "1px solid rgba(46, 125, 50, 0.35)" }}
                             >
                               {renameSaving ? "…" : "Save"}
                             </button>
@@ -2844,29 +2845,29 @@ export default function AdminPage() {
                           </div>
                         ) : c.name ? (
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-white truncate" title={c.name}>{c.name}</span>
+                            <span className="text-text truncate" title={c.name}>{c.name}</span>
                             {c.section && (
                               <span
                                 className="px-1.5 py-0.5 rounded text-[10px] font-mono shrink-0"
-                                style={{ background: "rgba(0,240,255,0.1)", color: "var(--primary)" }}
+                                style={{ background: "rgba(245, 166, 35, 0.1)", color: "var(--primary-text)" }}
                               >
                                 {c.section}
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span style={{ color: "var(--dim)" }} className="italic font-normal">
+                          <span style={{ color: "var(--dim-text)" }} className="italic font-normal">
                             (Unregistered)
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs font-semibold" style={{ color: "var(--primary)" }}>
+                      <td className="px-4 py-3 font-mono text-xs font-semibold" style={{ color: "var(--primary-text)" }}>
                         #{c.id.slice(0, 8).toUpperCase()}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold" style={{ color: "var(--coin)" }}>
+                      <td className="px-4 py-3 text-right font-mono font-bold" style={{ color: "var(--coin-text)" }}>
                         {c.coins}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold" style={{ color: "var(--secondary)" }}>
+                      <td className="px-4 py-3 text-right font-mono font-bold" style={{ color: "var(--secondary-text)" }}>
                         {c.tickets}
                       </td>
                       <td className="px-4 py-3 text-xs" style={{ color: "var(--muted)", maxWidth: "220px" }}>
@@ -2875,7 +2876,7 @@ export default function AdminPage() {
                             {lastLog.label}
                           </div>
                         ) : (
-                          <span style={{ color: "var(--dim)" }}>No activity</span>
+                          <span style={{ color: "var(--dim-text)" }}>No activity</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
@@ -2888,9 +2889,9 @@ export default function AdminPage() {
                             className="btn text-xs px-2.5 py-1"
                             style={{
                               minHeight: "32px",
-                              background: c.stealth ? "rgba(192, 132, 252, 0.2)" : "rgba(255,255,255,0.06)",
-                              color: c.stealth ? "#d59eff" : "var(--muted)",
-                              border: c.stealth ? "1px solid rgba(192, 132, 252, 0.5)" : "1px solid rgba(255,255,255,0.12)",
+                              background: c.stealth ? "rgba(139, 69, 19, 0.2)" : "rgba(200, 150, 62, 0.06)",
+                              color: c.stealth ? "var(--cocoa)" : "var(--muted)",
+                              border: c.stealth ? "1px solid rgba(139, 69, 19, 0.5)" : "1px solid rgba(200, 150, 62, 0.12)",
                             }}
                           >
                             {c.stealth ? "🕶️ On" : "🕶️"}
@@ -2913,7 +2914,7 @@ export default function AdminPage() {
                               setRenamingCardId(c.id);
                               setRenameValue(c.name || "");
                             }}
-                            className="btn btn-secondary text-xs px-3 py-1"
+                            className="btn btn-secondary text-xs px-3.5 py-1.5"
                             style={{ minHeight: "32px" }}
                           >
                             ✏️ Rename
@@ -2953,19 +2954,19 @@ export default function AdminPage() {
                       ? "3px solid var(--err)"
                       : c.name
                       ? "3px solid var(--ok)"
-                      : "3px solid var(--dim)",
+                      : "3px solid var(--dim-text)",
                   }}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-arcade text-base text-white truncate">
+                        <span className="font-arcade text-base text-text truncate">
                           {c.name || "Unregistered"}
                         </span>
                         {c.frozen && (
                           <span
                             className="label-caps px-1.5 py-0.5 rounded shrink-0"
-                            style={{ fontSize: "9px", background: "rgba(255, 77, 109, 0.2)", color: "var(--err)" }}
+                            style={{ fontSize: "9px", background: "rgba(192, 57, 43, 0.2)", color: "var(--err)" }}
                           >
                             FROZEN
                           </span>
@@ -2973,13 +2974,13 @@ export default function AdminPage() {
                         {c.stealth && (
                           <span
                             className="label-caps px-1.5 py-0.5 rounded shrink-0"
-                            style={{ fontSize: "9px", background: "rgba(192, 132, 252, 0.2)", color: "#d59eff" }}
+                            style={{ fontSize: "9px", background: "rgba(139, 69, 19, 0.2)", color: "var(--cocoa)" }}
                           >
                             🕶️ STEALTH
                           </span>
                         )}
                       </div>
-                      <p className="font-mono text-xs mt-0.5" style={{ color: "var(--primary)" }}>
+                      <p className="font-mono text-xs mt-0.5" style={{ color: "var(--primary-text)" }}>
                         #{c.id.slice(0, 8).toUpperCase()}
                       </p>
                     </div>
@@ -2992,9 +2993,9 @@ export default function AdminPage() {
                         className="btn text-xs px-2.5 py-1"
                         style={{
                           minHeight: "34px",
-                          background: c.stealth ? "rgba(192, 132, 252, 0.2)" : "rgba(255,255,255,0.06)",
-                          color: c.stealth ? "#d59eff" : "var(--muted)",
-                          border: c.stealth ? "1px solid rgba(192, 132, 252, 0.5)" : "1px solid rgba(255,255,255,0.12)",
+                          background: c.stealth ? "rgba(139, 69, 19, 0.2)" : "rgba(200, 150, 62, 0.06)",
+                          color: c.stealth ? "var(--cocoa)" : "var(--muted)",
+                          border: c.stealth ? "1px solid rgba(139, 69, 19, 0.5)" : "1px solid rgba(200, 150, 62, 0.12)",
                         }}
                       >
                         🕶️
@@ -3044,7 +3045,7 @@ export default function AdminPage() {
                         onClick={() => handleRenameCard(c.id)}
                         disabled={renameSaving || !renameValue.trim()}
                         className="btn text-[11px] px-2 py-1 shrink-0"
-                        style={{ minHeight: "28px", background: "rgba(57,255,20,0.14)", color: "var(--ok)", border: "1px solid rgba(57,255,20,0.35)" }}
+                        style={{ minHeight: "28px", background: "rgba(46, 125, 50, 0.14)", color: "var(--ok)", border: "1px solid rgba(46, 125, 50, 0.35)" }}
                       >
                         {renameSaving ? "…" : "Save"}
                       </button>
@@ -3061,13 +3062,13 @@ export default function AdminPage() {
 
                   <div
                     className="flex items-center justify-between gap-2 flex-wrap border-t pt-2.5"
-                    style={{ borderColor: "rgba(255, 255, 255, 0.08)" }}
+                    style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}
                   >
                     <div className="flex gap-4">
-                      <div className="font-mono text-sm font-bold" style={{ color: "var(--coin)" }}>
+                      <div className="font-mono text-sm font-bold" style={{ color: "var(--coin-text)" }}>
                         {c.coins} <span className="text-[10px] font-normal">coins</span>
                       </div>
-                      <div className="font-mono text-sm font-bold" style={{ color: "var(--secondary)" }}>
+                      <div className="font-mono text-sm font-bold" style={{ color: "var(--secondary-text)" }}>
                         {c.tickets} <span className="text-[10px] font-normal">tix</span>
                       </div>
                     </div>
@@ -3097,19 +3098,19 @@ export default function AdminPage() {
                 type="button"
                 onClick={() => setCardPage((p) => Math.max(1, p - 1))}
                 disabled={safeCardPage <= 1}
-                className="btn btn-secondary text-xs px-3 py-1"
+                className="btn btn-secondary text-xs px-3.5 py-1.5"
                 style={{ minHeight: "34px" }}
               >
                 ← Prev
               </button>
-              <span className="font-mono text-xs text-white">
+              <span className="font-mono text-xs text-text">
                 Page {safeCardPage} / {totalCardPages}
               </span>
               <button
                 type="button"
                 onClick={() => setCardPage((p) => Math.min(totalCardPages, p + 1))}
                 disabled={safeCardPage >= totalCardPages}
-                className="btn btn-secondary text-xs px-3 py-1"
+                className="btn btn-secondary text-xs px-3.5 py-1.5"
                 style={{ minHeight: "34px" }}
               >
                 Next →
@@ -3121,7 +3122,7 @@ export default function AdminPage() {
         {/* Empty State */}
         {!loading && filteredCards.length === 0 && (
           <div className="card p-8 text-center flex flex-col items-center gap-2">
-            <p className="font-arcade text-base text-white">No matching cards found</p>
+            <p className="font-arcade text-base text-text">No matching cards found</p>
             <p className="text-xs" style={{ color: "var(--muted)" }}>
               Try searching for a different name or ID, or generate cards at the Card Generator.
             </p>
@@ -3134,3 +3135,6 @@ export default function AdminPage() {
     </HostLock>
   );
 }
+
+
+

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
@@ -181,30 +181,19 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
   if (isUnlocked) {
     return (
       <div className="relative animate-panel-in">
-        {/* Crew Status Bar */}
+        {/* Crew Status Bar — thinner, consistent height */}
         <div
-          className="w-full py-2 px-4 flex items-center justify-between text-xs border-b sticky top-0 z-40"
-          style={{
-            background: "var(--bg)",
-            borderColor: "var(--border)",
-          }}
+          className="w-full flex items-center justify-between text-xs border-b sticky top-0 z-40 crew-bar bg-surface-2"
         >
           <div className="flex items-center gap-2.5">
             <span
-              className="w-2 h-2 rounded-full"
+              className="status-indicator"
               style={{ background: "var(--ok)" }}
             />
-            <span className="label-caps" style={{ color: "var(--muted)" }}>
+            <span className="status-label" style={{ color: "var(--muted)" }}>
               {isMasterSession ? "Master Access" : "Crew Active"}
             </span>
-            <span
-              className="label-caps px-2 py-0.5 rounded"
-              style={{
-                background: "var(--surface-2)",
-                border: "1px solid var(--border)",
-                color: config.accentColor,
-              }}
-            >
+            <span className="badge" style={{ color: config.accentColor }}>
               {screenTitle}
             </span>
           </div>
@@ -212,8 +201,8 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
           <button
             type="button"
             onClick={handleLock}
-            className="btn btn-danger text-xs px-3 py-1"
-            style={{ minHeight: "28px" }}
+            className="btn btn-danger text-xs px-4 py-1.5"
+            style={{ minHeight: "32px", fontSize: "13px" }}
             title="Lock screen immediately"
           >
             Lock
@@ -259,7 +248,7 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
           >
             {screenTitle}
           </div>
-          <h1 className="font-arcade text-xl tracking-tight text-white">
+          <h1 className="font-arcade text-xl tracking-tight text-text">
             Crew Authorization
           </h1>
           <p className="text-xs" style={{ color: "var(--muted)" }}>
@@ -362,10 +351,11 @@ export default function HostLock({ children, screenTitle, screenKey }: HostLockP
           </button>
         </div>
 
-        <p className="text-[11px] text-center" style={{ color: "var(--dim)" }}>
+        <p className="text-[11px] text-center" style={{ color: "var(--dim-text)" }}>
           Station-scoped access · Ask event lead if locked
         </p>
       </div>
     </div>
   );
 }
+

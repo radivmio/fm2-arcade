@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#090a0d",
+  themeColor: "#C0392B",
 };
 
 export default function RootLayout({
@@ -25,11 +25,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        {/* Google Fonts — PixelPulse Neon Arcade typography */}
+        {/* Google Fonts — Carnival Billboard & Warm Friendly typography */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Lilita+One&family=Nunito:wght@400;600;700;800&display=swap"
           rel="stylesheet"
         />
       </head>

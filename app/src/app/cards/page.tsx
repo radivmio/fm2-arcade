@@ -1,9 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from "react";
 import QRCode from "react-qr-code";
 import Link from "next/link";
-import { createBlankCard, subscribeCardCounts } from "@/lib/cards";
+import { createBlankCard, isTestMode, subscribeCardCounts } from "@/lib/cards";
 import HostLock from "@/components/HostLock";
 import gamesData from "@/data/games.json";
 
@@ -43,15 +43,26 @@ export default function CardsPage() {
   }
 
   function generate() {
-    setCards(Array.from({ length: count }, () => ({ id: shortId(), saved: false })));
+    // Test Mode cards are tagged so a printed card can never be mistaken for a
+    // real player pass (and so the ID itself says which dataset holds it).
+    const prefix = isTestMode() ? "TEST-" : "";
+    setCards(
+      Array.from({ length: count }, () => ({ id: `${prefix}${shortId()}`, saved: false }))
+    );
   }
 
   async function saveToFirestore() {
     setSaving(true);
     try {
-      await Promise.all(cards.map((c) => createBlankCard(c.id)));
+      const created = await Promise.all(cards.map((c) => createBlankCard(c.id)));
+      const skipped = created.filter((ok) => !ok).length;
       setCards((prev) => prev.map((c) => ({ ...c, saved: true })));
-      showToast(`${cards.length} card${cards.length > 1 ? "s" : ""} saved. Ready to print.`, true);
+      showToast(
+        skipped > 0
+          ? `${created.length - skipped} saved. ${skipped} ID${skipped > 1 ? "s" : ""} already existed — left untouched so no player was wiped.`
+          : `${cards.length} card${cards.length > 1 ? "s" : ""} saved. Ready to print.`,
+        true
+      );
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Unknown error", false);
     } finally {
@@ -78,21 +89,21 @@ export default function CardsPage() {
     const cardsHtml = cards
       .map((card, i) => {
         const accent = GAME_COLORS[i % GAME_COLORS.length];
-        const qrSvg = qrHtmlMap[card.id] ?? `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="#eee"/></svg>`;
+        const qrSvg = qrHtmlMap[card.id] ?? `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84"><rect width="84" height="84" fill="#FFFFFF"/></svg>`;
         const groupedId = card.id.toUpperCase();
 
         return `
 <div class="wrap">
   <div class="card" style="--a:${accent}">
-    <div class="stripe"></div>
+    <div class="curtain"></div>
     <div class="body">
       <div class="left">
         <p class="p1">PROBABILITY</p>
-        <p class="p2" style="color:${accent};text-shadow:0 0 8px ${accent}88;">ARCADE</p>
+        <p class="p2">ARCADE</p>
         <p class="sub">₱1 = 50 COINS</p>
         <div class="dots">
-          <i class="dot" style="background:#ffb800"></i>
-          <i class="dot" style="background:#ff007f"></i>
+          <i class="dot" style="background:#F5A623"></i>
+          <i class="dot" style="background:#C0392B"></i>
           <i class="dot" style="background:${accent}"></i>
         </div>
       </div>
@@ -102,7 +113,7 @@ export default function CardsPage() {
       </div>
     </div>
     <div class="foot">
-      <span class="badge" style="color:${accent};border-color:${accent}88;background:${accent}22">PLAYER PASS</span>
+      <span class="badge" style="color:${accent};border-color:${accent}66;background:${accent}1A">PLAYER PASS</span>
       <span class="tagline">BEAT THE ODDS · KNOW THE MATH</span>
     </div>
   </div>
@@ -117,7 +128,7 @@ export default function CardsPage() {
   <title>Probability Arcade — Player Passes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Lilita+One&family=Nunito:wght@600;700;800" rel="stylesheet"/>
   <style>
     *, *::before, *::after {
       box-sizing: border-box; margin: 0; padding: 0;
@@ -125,59 +136,65 @@ export default function CardsPage() {
       print-color-adjust: exact !important;
     }
     @page { size: A4 portrait; margin: 8mm; }
-    body { background: #fff; font-family: 'Plus Jakarta Sans', sans-serif; }
+    body { background: #fff; font-family: 'Nunito', sans-serif; }
     .grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 8mm; }
     .wrap { break-inside: avoid; page-break-inside: avoid; }
     .card {
       width: 85.6mm;
       height: 54mm;
-      background-color: #0a0b10;
-      border: 1.5px solid var(--a);
+      background-color: #F5E6C8;
+      background-image: linear-gradient(180deg, #FFFDF6 0%, #F5E6C8 100%);
+      border: 1.5px solid #C8963E;
       border-radius: 3.5mm;
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
-    .stripe { height: 2.5mm; background-color: var(--a); flex-shrink: 0; }
+    .curtain {
+      height: 3.2mm;
+      flex-shrink: 0;
+      background-color: #A62E22;
+      background-image: repeating-linear-gradient(90deg, rgba(0,0,0,0.22) 0 1px, rgba(0,0,0,0) 1px 4mm);
+      border-bottom: 0.5mm solid #E8C97A;
+    }
     .body { flex: 1; display: flex; align-items: center; padding: 2.5mm 4mm; gap: 3mm; }
     .left { flex: 1; display: flex; flex-direction: column; gap: 0.6mm; }
-    .p1 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 9pt; color: #ffffff; letter-spacing: -0.02em; line-height: 1.1; }
-    .p2 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 9pt; letter-spacing: -0.02em; line-height: 1.1; }
-    .sub { font-family: 'JetBrains Mono', monospace; font-size: 5.5pt; color: #a0a6c2; margin-top: 1.5mm; font-weight: 600; letter-spacing: 0.08em; }
+    .p1 { font-family: 'Lilita One', cursive; font-size: 9.5pt; color: #1A0A00; line-height: 1.05; }
+    .p2 { font-family: 'Lilita One', cursive; font-size: 9.5pt; color: var(--a); line-height: 1.05; }
+    .sub { font-family: 'DM Mono', monospace; font-size: 5.5pt; color: #7A4E2D; margin-top: 1.5mm; font-weight: 500; letter-spacing: 0.06em; }
     .dots { display: flex; gap: 1.5mm; margin-top: 2mm; }
     .dot { display: inline-block; width: 2.2mm; height: 2.2mm; border-radius: 50%; font-style: normal; }
-    .right { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; }
-    .qr-wrap { background: #fff; padding: 1.8mm; border-radius: 1.5mm; line-height: 0; }
+    .right { display: flex; flex-direction: column; align-items: center; gap: 1.2mm; }
+    .qr-wrap { background: #fff; padding: 1.6mm; border-radius: 1.5mm; border: 0.4mm solid #E8C97A; line-height: 0; }
     .qr-wrap svg { display: block; }
-    .cid { font-family: 'JetBrains Mono', monospace; font-size: 7.5pt; color: #ffffff; letter-spacing: 0.14em; font-weight: 700; text-align: center; }
+    .cid { font-family: 'DM Mono', monospace; font-size: 7.5pt; color: #1A0A00; letter-spacing: 0.14em; font-weight: 500; text-align: center; }
     .foot {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 1.5mm 4mm;
-      background-color: #12131c;
-      border-top: 1px solid #25283d;
+      background-color: #EDD9A3;
+      border-top: 0.4mm dashed #C8963E;
       flex-shrink: 0;
     }
     .badge {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'DM Mono', monospace;
       font-size: 5pt;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: 0.1em;
       padding: 0.7mm 2mm;
-      border: 1px solid;
+      border: 0.3mm solid;
       border-radius: 1mm;
       display: inline-block;
     }
     .tagline {
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: 'Nunito', sans-serif;
       font-size: 5pt;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: 0.05em;
-      color: #a0a6c2;
+      color: #7A4E2D;
       text-transform: uppercase;
     }
-  </style>
 </head>
 <body>
   <div class="grid">${cardsHtml}</div>
@@ -206,14 +223,14 @@ export default function CardsPage() {
         className="min-h-dvh flex flex-col relative"
         style={{
           backgroundImage:
-            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(34, 197, 94, 0.13), transparent 70%)",
+            "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 166, 35, 0.16), transparent 70%)",
         }}
       >
       {toast && (
         <div
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
           style={{
-            background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
+            background: toast.ok ? "rgba(46, 125, 50, 0.14)" : "rgba(183, 28, 28, 0.14)",
             border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
             color: toast.ok ? "var(--ok)" : "var(--err)",
             maxWidth: "calc(100vw - 2rem)",
@@ -227,17 +244,17 @@ export default function CardsPage() {
 
       {/* Hardware Header */}
       <header
-        className="sticky top-[45px] z-30 border-b backdrop-blur-md"
+        className="page-header sticky page-header-offset z-30 border-b backdrop-blur-md"
         style={{
-          background: "rgba(9, 10, 13, 0.88)",
-          borderColor: "rgba(34, 197, 94, 0.28)",
+          background: "rgba(253, 244, 227, 0.95)",
+          borderColor: "rgba(46, 125, 50, 0.35)",
+          minHeight: "var(--crew-h)",
         }}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div className="header-row max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           <Link
             href="/"
-            className="btn btn-secondary text-xs px-3.5"
-            style={{ minHeight: "38px" }}
+            className="btn btn-secondary header-back text-xs px-3.5 py-1.5"
             id="cards-back"
           >
             ← Hub
@@ -247,15 +264,16 @@ export default function CardsPage() {
               className="w-2 h-2 rounded-full shrink-0"
               style={{ background: "var(--ok)", boxShadow: "0 0 8px var(--ok)" }}
             />
-            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
+            <span className="font-arcade text-base sm:text-lg text-text truncate tracking-wide">
               CARD <span style={{ color: "var(--ok)" }}>GENERATOR</span>
             </span>
           </div>
           <span
-            className="label-caps px-2.5 py-1 rounded-lg font-mono shrink-0"
+            className="label-caps px-2.5 py-1 rounded-lg font-mono shrink-0 hidden sm:inline-block"
             style={{
-              background: "#090a0d",
-              border: "1px solid rgba(34, 197, 94, 0.35)",
+              fontSize: "11px",
+              background: "var(--bg)",
+              border: "1px solid rgba(46, 125, 50, 0.35)",
               color: "var(--ok)",
             }}
           >
@@ -269,35 +287,35 @@ export default function CardsPage() {
         <div className="grid grid-cols-2 gap-3 max-w-xl">
           <div
             className="flex flex-col gap-1 px-4 py-3.5 rounded-xl"
-            style={{ background: "#090a0d", border: "1px solid rgba(56, 189, 248, 0.3)" }}
+            style={{ background: "var(--surface)", border: "1.5px solid var(--border)" }}
           >
             <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
               In Database
             </span>
             <span
               className="font-mono font-bold text-2xl sm:text-3xl"
-              style={{ color: totalCount === null ? "var(--dim)" : "var(--primary)" }}
+              style={{ color: totalCount === null ? "var(--dim-text)" : "var(--primary)" }}
             >
               {totalCount === null ? "—" : totalCount}
             </span>
-            <span className="text-xs" style={{ color: "var(--dim)" }}>
+            <span className="text-xs" style={{ color: "var(--dim-text)" }}>
               cards saved
             </span>
           </div>
           <div
             className="flex flex-col gap-1 px-4 py-3.5 rounded-xl"
-            style={{ background: "#090a0d", border: "1px solid rgba(34, 197, 94, 0.3)" }}
+            style={{ background: "var(--surface)", border: "1.5px solid rgba(46, 125, 50, 0.45)" }}
           >
             <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
               Registered
             </span>
             <span
               className="font-mono font-bold text-2xl sm:text-3xl"
-              style={{ color: registeredCount === null ? "var(--dim)" : "var(--ok)" }}
+              style={{ color: registeredCount === null ? "var(--dim-text)" : "var(--ok)" }}
             >
               {registeredCount === null ? "—" : registeredCount}
             </span>
-            <span className="text-xs" style={{ color: "var(--dim)" }}>
+            <span className="text-xs" style={{ color: "var(--dim-text)" }}>
               with player names
             </span>
           </div>
@@ -307,18 +325,18 @@ export default function CardsPage() {
         <section
           className="rounded-2xl overflow-hidden max-w-xl shadow-2xl"
           style={{
-            background: "linear-gradient(180deg, #111c17 0%, #101116 100%)",
-            border: "1px solid rgba(34, 197, 94, 0.35)",
+            background: "linear-gradient(180deg, #FFFDF6 0%, var(--surface) 100%)",
+            border: "1.5px solid var(--border)",
           }}
         >
           <div
             className="px-5 py-3 flex items-center justify-between border-b"
             style={{
-              background: "rgba(34, 197, 94, 0.08)",
-              borderColor: "rgba(34, 197, 94, 0.22)",
+              background: "var(--curtain)",
+              borderColor: "var(--curtain-deep)",
             }}
           >
-            <span className="label-caps" style={{ color: "var(--ok)" }}>
+            <span className="label-caps" style={{ color: "var(--on-accent)" }}>
               🃏 Batch Pass Encoder
             </span>
             <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
@@ -386,11 +404,11 @@ export default function CardsPage() {
         {cards.length > 0 && (
           <section className="flex flex-col gap-3">
             <div>
-              <span className="label-caps" style={{ color: "var(--primary)" }}>
+              <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                 Pass Preview ({cards.length})
               </span>
               <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
-                Enable <strong className="text-white">Background graphics</strong> in the print dialog for dark obsidian card backgrounds.
+                Enable <strong className="text-text">Background graphics</strong> in the print dialog for warm carnival card backgrounds.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 max-h-[70vh] overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
@@ -414,7 +432,7 @@ export default function CardsPage() {
 function CardPreview({
   id,
   saved,
-  accent = "#00f0ff",
+  accent = "#C0392B",
 }: {
   id: string;
   saved: boolean;
@@ -422,63 +440,68 @@ function CardPreview({
 }) {
   return (
     <div
-      className="relative w-full flex flex-col overflow-hidden rounded-lg transition-transform hover:-translate-y-0.5"
+      className="relative w-full flex flex-col overflow-hidden rounded-xl transition-transform hover:-translate-y-0.5"
       style={{
         aspectRatio: "85.6 / 54",
         maxWidth: "380px",
-        background: "#0a0b10",
-        border: `1.5px solid ${accent}`,
-        boxShadow: `0 0 20px -4px ${accent}55`,
+        background: "linear-gradient(180deg, #FFFDF6 0%, var(--surface) 100%)",
+        border: "1.5px solid var(--border)",
+        boxShadow: "0 10px 24px -16px rgba(107, 63, 31, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
       }}
     >
       {saved && (
         <span
           className="absolute top-3 right-2.5 z-10 label-caps px-2 py-0.5 rounded shadow"
-          style={{ fontSize: "9px", background: "var(--ok)", color: "#0a0b10" }}
+          style={{ fontSize: "9px", background: "var(--coin)", color: "#3A1F00" }}
         >
           ✓ Saved
         </span>
       )}
 
-      {/* Top Scanline Accent Strip */}
-      <div className="h-2 crt-scanlines shrink-0" style={{ backgroundColor: accent }} aria-hidden />
+      {/* Velvet valance */}
+      <div
+        className="h-2.5 shrink-0"
+        style={{
+          background:
+            "repeating-linear-gradient(90deg, rgba(0,0,0,0.22) 0 1px, rgba(0,0,0,0) 1px 10px), linear-gradient(180deg, var(--curtain-hi), var(--curtain-deep))",
+          borderBottom: "2px solid var(--trim)",
+        }}
+        aria-hidden
+      />
 
       {/* Body */}
       <div className="flex flex-1 items-center gap-4 px-4 py-2.5 min-w-0">
         <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-          <p className="font-arcade text-sm text-white leading-tight">PROBABILITY</p>
-          <p
-            className="font-arcade text-sm leading-tight"
-            style={{ color: accent, textShadow: `0 0 10px ${accent}88` }}
-          >
+          <p className="font-arcade text-sm leading-tight text-text">PROBABILITY</p>
+          <p className="font-arcade text-sm leading-tight" style={{ color: accent }}>
             ARCADE
           </p>
-          <p className="font-mono text-[10px] mt-1.5 font-semibold" style={{ color: "var(--muted)" }}>
+          <p className="font-mono text-[10px] mt-1.5 font-medium" style={{ color: "var(--muted)" }}>
             ₱1 = 50 COINS
           </p>
           <div className="flex gap-1.5 mt-2">
-            <span className="inline-block w-2 h-2 rounded-full" style={{ background: "#ffb800" }} />
-            <span className="inline-block w-2 h-2 rounded-full" style={{ background: "#ff007f" }} />
+            <span className="inline-block w-2 h-2 rounded-full" style={{ background: "var(--coin)" }} />
+            <span className="inline-block w-2 h-2 rounded-full" style={{ background: "var(--ticket)" }} />
             <span className="inline-block w-2 h-2 rounded-full" style={{ background: accent }} />
           </div>
         </div>
 
         <div className="flex flex-col items-center gap-1.5">
-          <div className="rounded p-1.5 shadow bg-white leading-none">
+          <div className="rounded p-1.5 bg-white leading-none" style={{ border: "1px solid var(--trim)" }}>
             <div data-qr-container={id}>
               <QRCode value={id} size={70} level="M" />
             </div>
           </div>
-          <p className="font-mono font-bold text-[11px] tracking-widest text-white">
+          <p className="font-mono font-medium text-[11px] tracking-widest text-text">
             {id.toUpperCase()}
           </p>
         </div>
       </div>
 
-      {/* Bottom Bar */}
+      {/* Perforated ticket footer */}
       <div
         className="flex items-center justify-between px-3.5 py-1.5 shrink-0"
-        style={{ background: "#12131c", borderTop: "1px solid #25283d" }}
+        style={{ background: "var(--surface-2)", borderTop: "1px dashed var(--border)" }}
       >
         <span
           className="label-caps rounded px-1.5 py-0.5"
@@ -486,7 +509,7 @@ function CardPreview({
             fontSize: "8px",
             color: accent,
             border: `1px solid ${accent}66`,
-            background: `${accent}18`,
+            background: `${accent}1A`,
           }}
         >
           PLAYER PASS

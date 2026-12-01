@@ -163,7 +163,7 @@ export default function GlobalKeybinds() {
           className="fixed bottom-4 right-4 z-50 card-elevated px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 max-w-[calc(100vw-2rem)] pointer-events-none"
           style={{ borderColor: "var(--primary)" }}
         >
-          <span className="label-caps text-xs" style={{ color: "var(--primary)" }}>
+          <span className="label-caps text-xs" style={{ color: "var(--primary-text)" }}>
             G →
           </span>
           <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
@@ -175,7 +175,7 @@ export default function GlobalKeybinds() {
       {showHelp && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "rgba(9, 10, 13, 0.8)" }}
+          style={{ background: "rgba(253, 244, 227, 0.9)" }}
           onClick={() => setShowHelp(false)}
         >
           <div
@@ -200,41 +200,41 @@ export default function GlobalKeybinds() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="label-caps text-[10px]" style={{ color: "var(--dim)" }}>
+              <span className="label-caps text-[10px]" style={{ color: "var(--dim-text)" }}>
                 Global Actions
               </span>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-                <dt className="font-mono text-white">/</dt>
+                <dt className="font-mono text-text">/</dt>
                 <dd style={{ color: "var(--muted)" }}>Focus search or card lookup</dd>
-                <dt className="font-mono text-white">Esc</dt>
+                <dt className="font-mono text-text">Esc</dt>
                 <dd style={{ color: "var(--muted)" }}>Blur input or close modal</dd>
-                <dt className="font-mono text-white">?</dt>
+                <dt className="font-mono text-text">?</dt>
                 <dd style={{ color: "var(--muted)" }}>Toggle this shortcut guide</dd>
               </dl>
             </div>
 
             {pathname === "/admin" && (
               <div className="flex flex-col gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
-                <span className="label-caps text-[10px]" style={{ color: "var(--dim)" }}>
+                <span className="label-caps text-[10px]" style={{ color: "var(--dim-text)" }}>
                   Admin Tabs
                 </span>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-                  <dt className="font-mono text-white">← / →</dt>
+                  <dt className="font-mono text-text">← / →</dt>
                   <dd style={{ color: "var(--muted)" }}>Previous / next admin tab</dd>
-                  <dt className="font-mono text-white">1 – 6</dt>
+                  <dt className="font-mono text-text">1 – 6</dt>
                   <dd style={{ color: "var(--muted)" }}>Jump to tab (Cards → Export)</dd>
                 </dl>
               </div>
             )}
 
             <div className="flex flex-col gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
-              <span className="label-caps text-[10px]" style={{ color: "var(--dim)" }}>
+              <span className="label-caps text-[10px]" style={{ color: "var(--dim-text)" }}>
                 Go To Route (press G, then key)
               </span>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                 {ROUTE_CHORDS.map((r) => (
                   <div key={r.key} className="flex items-center gap-2">
-                    <kbd className="font-mono text-white">G {r.key.toUpperCase()}</kbd>
+                    <kbd className="font-mono text-text">G {r.key.toUpperCase()}</kbd>
                     <span style={{ color: "var(--muted)" }}>{r.label}</span>
                   </div>
                 ))}
@@ -246,3 +246,4 @@ export default function GlobalKeybinds() {
     </>
   );
 }
+

@@ -11,7 +11,7 @@
       "minor": 60,
       "loss": 0
     },
-    "color": "#7CFF4F"
+    "color": "#2E7D32"
   },
   {
     "id": "pmp",
@@ -25,7 +25,7 @@
       "minor": 30,
       "loss": 0
     },
-    "color": "#22E4FF"
+    "color": "#C0392B"
   },
   {
     "id": "hm",
@@ -39,7 +39,7 @@
       "minor": 50,
       "loss": 0
     },
-    "color": "#FFD21F"
+    "color": "#9A6B00"
   },
   {
     "id": "spin",
@@ -53,7 +53,7 @@
       "minor": 45,
       "loss": 0
     },
-    "color": "#FF8A1F"
+    "color": "#B85C00"
   },
   {
     "id": "iay",
@@ -67,7 +67,7 @@
       "minor": 40,
       "loss": 0
     },
-    "color": "#FF3EA5"
+    "color": "#B02E4B"
   },
   {
     "id": "gkn",
@@ -81,7 +81,7 @@
       "minor": 75,
       "loss": 0
     },
-    "color": "#A855F7"
+    "color": "#6A1B4D"
   },
   {
     "id": "koin",
@@ -95,7 +95,7 @@
       "minor": 75,
       "loss": 0
     },
-    "color": "#FFE600"
+    "color": "#7D6608"
   },
   {
     "id": "sashay",
@@ -115,7 +115,7 @@
       "minor": 60,
       "loss": 0
     },
-    "color": "#FF4D4D"
+    "color": "#B71C1C"
   },
   {
     "id": "lrl",
@@ -138,7 +138,7 @@
       "minor": 117,
       "loss": 0
     },
-    "color": "#E11D48"
+    "color": "#9C2542"
   },
   {
     "id": "rainbow",
@@ -157,7 +157,7 @@
       "minor": 50,
       "loss": 0
     },
-    "color": "#FB923C"
+    "color": "#D35400"
   },
   {
     "id": "bba",
@@ -176,7 +176,7 @@
       "minor": 120,
       "loss": 0
     },
-    "color": "#FACC15"
+    "color": "#A0522D"
   },
   {
     "id": "plinko",
@@ -196,7 +196,7 @@
       "minor": 80,
       "loss": 32
     },
-    "color": "#00FFD1"
+    "color": "#1F6F5C"
   },
   {
     "id": "mindtupad",
@@ -219,7 +219,7 @@
       "minor": 102,
       "loss": 0
     },
-    "color": "#B388FF"
+    "color": "#7E5A38"
   },
   {
     "id": "lucky-snow",
@@ -236,7 +236,7 @@
       "minor": 98,
       "loss": 0
     },
-    "color": "#4D8BFF"
+    "color": "#34568B"
   },
   {
     "id": "pinnocube",
@@ -254,7 +254,7 @@
       "minor": 21,
       "loss": 0
     },
-    "color": "#FF6B9A"
+    "color": "#A64D79"
   },
   {
     "id": "plinko-once",
@@ -275,6 +275,6 @@
       "minor": 80,
       "loss": 32
     },
-    "color": "#00E5FF"
+    "color": "#8B4513"
   }
 ]

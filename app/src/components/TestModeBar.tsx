@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { isTestMode, setTestMode, seedTestMockData } from "@/lib/cards";
@@ -40,18 +40,18 @@ export default function TestModeBar() {
       <div
         className="w-full border-t px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-40"
         style={{
-          background: "linear-gradient(90deg, rgba(167, 139, 250, 0.2), rgba(245, 158, 11, 0.16))",
-          borderColor: "rgba(167, 139, 250, 0.55)",
+          background: "linear-gradient(90deg, rgba(139, 69, 19, 0.2), rgba(245, 166, 35, 0.16))",
+          borderColor: "rgba(139, 69, 19, 0.55)",
         }}
       >
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span
             className="label-caps px-2 py-0.5 rounded font-bold"
-            style={{ background: "rgba(167, 139, 250, 0.28)", color: "#e9d5ff", fontSize: "10px" }}
+            style={{ background: "rgba(139, 69, 19, 0.28)", color: "var(--cocoa)", fontSize: "10px" }}
           >
             🧪 TEST MODE ACTIVE
           </span>
-          <span className="text-xs text-white">
+          <span className="text-xs text-text">
             Using isolated mock data (<code className="font-mono">test_*</code>). Real event data is untouched.
           </span>
           {msg && (
@@ -87,20 +87,20 @@ export default function TestModeBar() {
     <div
       className="w-full border-t px-4 py-2 flex items-center justify-between gap-3 text-xs"
       style={{
-        background: "#090a0d",
-        borderColor: "rgba(255, 255, 255, 0.06)",
-        color: "var(--dim)",
+        background: "var(--bg)",
+        borderColor: "rgba(200, 150, 62, 0.06)",
+        color: "var(--dim-text)",
       }}
     >
       <span>Probability Arcade · Live Mode</span>
       <button
         type="button"
         onClick={() => setTestMode(true)}
-        className="px-2.5 py-1 rounded border text-[11px] font-mono cursor-pointer transition-colors hover:text-white"
+        className="px-2.5 py-1 rounded border text-[11px] font-mono cursor-pointer transition-colors hover:text-text"
         style={{
-          background: "rgba(167, 139, 250, 0.08)",
-          borderColor: "rgba(167, 139, 250, 0.28)",
-          color: "var(--purple)",
+          background: "rgba(139, 69, 19, 0.08)",
+          borderColor: "rgba(139, 69, 19, 0.28)",
+          color: "var(--cocoa)",
         }}
       >
         🧪 Switch to Test Mode
@@ -108,3 +108,4 @@ export default function TestModeBar() {
     </div>
   );
 }
+

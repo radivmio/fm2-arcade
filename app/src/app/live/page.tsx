@@ -1,6 +1,6 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef, type CSSProperties } from "react";
 import Link from "next/link";
 import {
   subscribeLeaderboard,
@@ -38,19 +38,19 @@ const PROBABILITY_FACTS = [
     title: "Monty Hall Paradox",
     stat: "66.7%",
     fact: "Switching doors after a host reveals a goat doubles your win probability from 1/3 to 2/3.",
-    color: "var(--primary)",
+    color: "var(--primary-text)",
   },
   {
     title: "Two-Dice Most Common Sum",
     stat: "7 (16.7%)",
     fact: "There are 6 ways to roll a 7 out of 36 outcomes — making 7 the single most likely roll.",
-    color: "var(--coin)",
+    color: "var(--coin-text)",
   },
   {
     title: "Plinko & Pascal's Triangle",
     stat: "Binomial",
     fact: "Every peg bounce is a 50/50 trial. Center slots collect the most paths, forming a bell curve.",
-    color: "var(--secondary)",
+    color: "var(--secondary-text)",
   },
   {
     title: "Gambler's Fallacy",
@@ -62,20 +62,35 @@ const PROBABILITY_FACTS = [
     title: "Law of Large Numbers",
     stat: "n → ∞",
     fact: "Short streaks can swing wildly, but over hundreds of plays, outcomes converge to expected value.",
-    color: "var(--primary)",
+    color: "var(--primary-text)",
   },
   {
     title: "Birthday Paradox",
     stat: "23 People",
     fact: "In a group of just 23 students, there is already a >50% chance two share a birthday.",
-    color: "var(--coin)",
+    color: "var(--coin-text)",
   },
 ];
 
+const CONFETTI = [
+  { left: 6, color: "#F5A623", delay: 0, dx: 18, rot: 420 },
+  { left: 14, color: "#C0392B", delay: 0.15, dx: -22, rot: 380 },
+  { left: 22, color: "#E8C97A", delay: 0.05, dx: 12, rot: 520 },
+  { left: 30, color: "#FFF8EC", delay: 0.25, dx: -16, rot: 460 },
+  { left: 38, color: "#E8821A", delay: 0.1, dx: 20, rot: 400 },
+  { left: 46, color: "#F5A623", delay: 0.3, dx: -12, rot: 560 },
+  { left: 54, color: "#C0392B", delay: 0.08, dx: 16, rot: 440 },
+  { left: 62, color: "#FFF8EC", delay: 0.22, dx: -18, rot: 500 },
+  { left: 70, color: "#E8C97A", delay: 0.12, dx: 22, rot: 420 },
+  { left: 78, color: "#E8821A", delay: 0.28, dx: -14, rot: 480 },
+  { left: 86, color: "#F5A623", delay: 0.04, dx: 12, rot: 540 },
+  { left: 93, color: "#C0392B", delay: 0.18, dx: -20, rot: 400 },
+];
+
 const BOOTH_STATUS_META: Record<BoothStatus, { label: string; color: string; bg: string; border: string }> = {
-  open: { label: "Open", color: "var(--ok)", bg: "rgba(34, 197, 94, 0.1)", border: "rgba(34, 197, 94, 0.35)" },
-  busy: { label: "Busy", color: "var(--coin)", bg: "rgba(245, 158, 11, 0.1)", border: "rgba(245, 158, 11, 0.35)" },
-  break: { label: "Break", color: "var(--err)", bg: "rgba(239, 68, 68, 0.1)", border: "rgba(239, 68, 68, 0.35)" },
+  open: { label: "Open", color: "var(--ok)", bg: "rgba(46, 125, 50, 0.1)", border: "rgba(46, 125, 50, 0.35)" },
+  busy: { label: "Busy", color: "var(--coin-text)", bg: "rgba(245, 166, 35, 0.1)", border: "rgba(245, 166, 35, 0.35)" },
+  break: { label: "Break", color: "var(--err)", bg: "rgba(183, 28, 28, 0.1)", border: "rgba(183, 28, 28, 0.35)" },
 };
 
 interface TitleAward {
@@ -173,18 +188,18 @@ function computePlayerTitles(cards: ArcadeCard[]): TitleAward[] {
     score: (p: (typeof enriched)[number]) => number;
     format: (s: number) => string;
   }[] = [
-    { id: "tycoon", icon: "🏆", title: "Ticket Tycoon", subtitle: "Most tickets", color: "var(--secondary)", score: (p) => p.tickets, format: (s) => `${s.toLocaleString()} tix` },
-    { id: "whale", icon: "🪙", title: "Coin Whale", subtitle: "Most coins", color: "var(--coin)", score: (p) => p.coins, format: (s) => `${s.toLocaleString()} coins` },
+    { id: "tycoon", icon: "🏆", title: "Ticket Tycoon", subtitle: "Most tickets", color: "var(--secondary-text)", score: (p) => p.tickets, format: (s) => `${s.toLocaleString()} tix` },
+    { id: "whale", icon: "🪙", title: "Coin Whale", subtitle: "Most coins", color: "var(--coin-text)", score: (p) => p.coins, format: (s) => `${s.toLocaleString()} coins` },
     { id: "jackpot", icon: "🎟️", title: "Jackpot Winner", subtitle: "Biggest single win", color: "var(--ok)", score: (p) => p.maxWin, format: (s) => `+${s.toLocaleString()} tix` },
-    { id: "spender", icon: "💸", title: "Big Spender", subtitle: "Most coins spent", color: "var(--primary)", score: (p) => p.coinsSpent, format: (s) => `${s.toLocaleString()} spent` },
+    { id: "spender", icon: "💸", title: "Big Spender", subtitle: "Most coins spent", color: "var(--primary-text)", score: (p) => p.coinsSpent, format: (s) => `${s.toLocaleString()} spent` },
     { id: "master", icon: "🎓", title: "Math Master", subtitle: "Full passport", color: "var(--ok)", score: (p) => p.isMathMaster, format: () => "All stamps!" },
-    { id: "hopper", icon: "🧭", title: "Booth Hopper", subtitle: "Most booths tried", color: "var(--primary)", score: (p) => p.boothsCount, format: (s) => `${s} booths` },
-    { id: "regular", icon: "🕹️", title: "Arcade Regular", subtitle: "Most plays", color: "var(--secondary)", score: (p) => p.plays, format: (s) => `${s} plays` },
-    { id: "streak", icon: "🔥", title: "Hot Streak", subtitle: "Consecutive wins", color: "var(--coin)", score: (p) => p.bestStreak, format: (s) => `${s} in a row` },
+    { id: "hopper", icon: "🧭", title: "Booth Hopper", subtitle: "Most booths tried", color: "var(--primary-text)", score: (p) => p.boothsCount, format: (s) => `${s} booths` },
+    { id: "regular", icon: "🕹️", title: "Arcade Regular", subtitle: "Most plays", color: "var(--secondary-text)", score: (p) => p.plays, format: (s) => `${s} plays` },
+    { id: "streak", icon: "🔥", title: "Hot Streak", subtitle: "Consecutive wins", color: "var(--coin-text)", score: (p) => p.bestStreak, format: (s) => `${s} in a row` },
     { id: "lucky", icon: "🍀", title: "Lucky Duck", subtitle: "Best win rate (3+)", color: "var(--ok)", score: (p) => p.winRate, format: (s) => `${s}% wins` },
-    { id: "hunter", icon: "🎁", title: "Prize Hunter", subtitle: "Most redemptions", color: "var(--secondary)", score: (p) => p.redeems, format: (s) => `${s} claimed` },
+    { id: "hunter", icon: "🎁", title: "Prize Hunter", subtitle: "Most redemptions", color: "var(--secondary-text)", score: (p) => p.redeems, format: (s) => `${s} claimed` },
     { id: "house", icon: "💀", title: "House Favorite", subtitle: "Never gives up", color: "var(--err)", score: (p) => p.losses, format: (s) => `${s} losses` },
-    { id: "patron", icon: "🏦", title: "VIP Patron", subtitle: "Most coin reloads", color: "var(--coin)", score: (p) => p.recharges, format: (s) => `${s} reloads` },
+    { id: "patron", icon: "🏦", title: "VIP Patron", subtitle: "Most coin reloads", color: "var(--coin-text)", score: (p) => p.recharges, format: (s) => `${s} reloads` },
   ];
 
   return specs.map(({ id, icon, title, subtitle, color, score, format }) => ({
@@ -713,24 +728,24 @@ export default function LeaderboardPage() {
       className={tvMode ? "h-dvh overflow-hidden flex flex-col relative" : "min-h-dvh flex flex-col relative"}
       style={{
         backgroundImage:
-          "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 158, 11, 0.13), transparent 70%)",
+          "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 166, 35, 0.13), transparent 70%)",
       }}
     >
       {/* Hardware Header — hidden in TV/Jumbotron mode */}
       {!tvMode && (
       <header
-        className="sticky top-0 z-30 border-b shrink-0 backdrop-blur-md"
+        className="page-header sticky top-0 z-30 border-b shrink-0 backdrop-blur-md"
         style={{
-          background: "rgba(9, 10, 13, 0.88)",
-          borderColor: "rgba(245, 158, 11, 0.28)",
+          background: "rgba(253, 244, 227, 0.95)",
+          borderColor: "rgba(245, 166, 35, 0.35)",
+          minHeight: "var(--crew-h)",
         }}
       >
-        <div className="max-w-5xl py-3 mx-auto px-4 sm:px-6 flex items-center justify-between gap-2">
+        <div className="header-row max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2">
           {!isFullscreen ? (
             <Link
               href="/"
-              className="btn btn-secondary text-xs px-3.5 shrink-0"
-              style={{ minHeight: "38px" }}
+              className="btn btn-secondary header-back text-xs px-3.5 py-1.5 shrink-0"
               id="leaderboard-back"
             >
               ← Hub
@@ -741,8 +756,8 @@ export default function LeaderboardPage() {
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ background: "var(--coin)", boxShadow: "0 0 8px var(--coin)" }}
               />
-              <span className="font-arcade text-xs sm:text-sm text-white truncate">
-                Probability <span style={{ color: "var(--primary)" }}>Arcade</span>
+              <span className="font-arcade text-xs sm:text-sm text-text truncate">
+                Probability <span style={{ color: "var(--primary-text)" }}>Arcade</span>
               </span>
             </div>
           )}
@@ -752,8 +767,8 @@ export default function LeaderboardPage() {
               className="w-2 h-2 rounded-full shrink-0"
               style={{ background: "var(--coin)", boxShadow: "0 0 8px var(--coin)" }}
             />
-            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
-              LIVE <span style={{ color: "var(--coin)" }}>LEADERBOARD</span>
+            <span className="font-arcade text-sm sm:text-base text-text truncate tracking-wide">
+              LIVE <span style={{ color: "var(--coin-text)" }}>LEADERBOARD</span>
             </span>
           </div>
 
@@ -761,9 +776,9 @@ export default function LeaderboardPage() {
             <div
               className="flex items-center gap-2 label-caps px-3 py-1.5 rounded-lg border"
               style={{
-                background: "#090a0d",
+                background: "var(--bg)",
                 color: "var(--ok)",
-                borderColor: "rgba(34, 197, 94, 0.35)",
+                borderColor: "rgba(46, 125, 50, 0.35)",
               }}
             >
               <span
@@ -777,7 +792,7 @@ export default function LeaderboardPage() {
               type="button"
               onClick={toggleTvMode}
               className="btn btn-secondary text-xs px-3 active:scale-[0.96]"
-              style={{ minHeight: "38px" }}
+              style={{ minHeight: "32px" }}
               title="TV / Projector Mode (auto-cycles & hides bars)"
             >
               📺 TV Mode
@@ -787,7 +802,7 @@ export default function LeaderboardPage() {
               type="button"
               onClick={toggleFullscreen}
               className="btn btn-secondary text-xs px-3 active:scale-[0.96]"
-              style={{ minHeight: "38px" }}
+              style={{ minHeight: "32px" }}
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen / Kiosk Mode"}
             >
               {isFullscreen ? "✕ Exit" : "Fullscreen"}
@@ -800,23 +815,25 @@ export default function LeaderboardPage() {
       {/* Dedicated Jumbotron Broadcast View (TV Mode) */}
       {tvMode ? (
         <main className="flex-1 min-h-0 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-2 flex flex-col gap-2 overflow-hidden animate-panel-in">
+          <div className="bulb-strip" aria-hidden />
 
           {/* ── AWARDS MODE — overrides all other Jumbotron content ── */}
           {eventBanner?.awardsMode ? (
             <div className="flex flex-col justify-between gap-3 flex-1 min-h-0 overflow-hidden animate-panel-in">
+          <div className="bulb-strip" aria-hidden />
               <div className="text-center shrink-0">
-                <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>🏆 Closing Ceremony</span>
-                <h2 className="font-arcade text-2xl sm:text-4xl text-white mt-0.5 tracking-tight">
-                  Awards <span style={{ color: "var(--coin)" }}>Presentation</span>
+                <span className="label-caps" style={{ color: "var(--coin-text)", fontSize: "10px" }}>🏆 Closing Ceremony</span>
+                <h2 className="font-arcade text-2xl sm:text-4xl text-text mt-0.5 tracking-tight">
+                  Awards <span style={{ color: "var(--coin-text)" }}>Presentation</span>
                 </h2>
               </div>
 
               {/* Top 3 Podium — compact */}
               <div className="grid grid-cols-3 gap-3 items-end shrink-0">
                 {[
-                  { player: top2, rank: "#2", color: "var(--primary)", border: "rgba(0,240,255,0.5)", bg: "rgba(0,240,255,0.1)", py: "py-4" },
-                  { player: top1, rank: "#1", color: "var(--coin)", border: "rgba(255,184,0,0.65)", bg: "rgba(255,184,0,0.14)", py: "py-6" },
-                  { player: top3, rank: "#3", color: "var(--secondary)", border: "rgba(255,0,127,0.5)", bg: "rgba(255,0,127,0.1)", py: "py-3" },
+                  { player: top2, rank: "#2", color: "var(--primary-text)", border: "rgba(245, 166, 35, 0.5)", bg: "rgba(245, 166, 35, 0.1)", py: "py-4" },
+                  { player: top1, rank: "#1", color: "var(--coin-text)", border: "rgba(245, 166, 35, 0.65)", bg: "rgba(245, 166, 35, 0.14)", py: "py-6" },
+                  { player: top3, rank: "#3", color: "var(--secondary-text)", border: "rgba(192, 57, 43, 0.5)", bg: "rgba(192, 57, 43, 0.1)", py: "py-3" },
                 ].map(({ player, rank, color, border, bg, py }) => (
                   <div
                     key={rank}
@@ -824,7 +841,7 @@ export default function LeaderboardPage() {
                     style={{ background: bg, border: `2px solid ${border}` }}
                   >
                     <span className="font-arcade text-2xl sm:text-3xl" style={{ color }}>{rank}</span>
-                    <span className="font-arcade text-base sm:text-xl text-white truncate max-w-full">
+                    <span className="font-arcade text-base sm:text-xl text-text truncate max-w-full">
                       {player ? player.name || "Player" : "—"}
                     </span>
                     <span className="font-mono font-bold text-2xl sm:text-3xl lg:text-4xl leading-none truncate max-w-full" style={{ color }}>
@@ -839,7 +856,7 @@ export default function LeaderboardPage() {
 
               {/* Hall of Titles — All superlatives */}
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                <p className="label-caps mb-2 shrink-0" style={{ color: "var(--primary)", fontSize: "10px" }}>👑 Hall of Titles</p>
+                <p className="label-caps mb-2 shrink-0" style={{ color: "var(--primary-text)", fontSize: "10px" }}>👑 Hall of Titles</p>
                 <AutoScrollBox className="flex-1 min-h-0">
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                     {playerTitles.map((t) => (
@@ -847,17 +864,17 @@ export default function LeaderboardPage() {
                         key={t.id}
                         className="rounded-xl p-2.5 flex flex-col gap-1 min-w-0"
                         style={{
-                          background: t.winner ? "rgba(18,19,28,0.92)" : "rgba(10,11,16,0.7)",
-                          border: `1px solid ${t.winner ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.05)"}`,
+                          background: t.winner ? "rgba(253, 244, 227, 0.92)" : "rgba(253, 244, 227, 0.7)",
+                          border: `1px solid ${t.winner ? "rgba(200, 150, 62, 0.14)" : "rgba(200, 150, 62, 0.05)"}`,
                         }}
                       >
                         <p className="font-arcade text-xs truncate" style={{ color: t.color }}>
                           {t.icon} {t.title}
                         </p>
-                        <p className="text-[10px] truncate" style={{ color: "var(--dim)" }}>{t.subtitle}</p>
-                        <div className="pt-1 border-t flex items-baseline justify-between gap-2 min-w-0" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                          <span className="font-semibold text-xs text-white truncate min-w-0">{t.winner ?? "—"}</span>
-                          <span className="font-mono text-[11px] font-bold shrink-0" style={{ color: t.winner ? t.color : "var(--dim)" }}>{t.stat}</span>
+                        <p className="text-[10px] truncate" style={{ color: "var(--dim-text)" }}>{t.subtitle}</p>
+                        <div className="pt-1 border-t flex items-baseline justify-between gap-2 min-w-0" style={{ borderColor: "rgba(200, 150, 62, 0.06)" }}>
+                          <span className="font-semibold text-xs text-text truncate min-w-0">{t.winner ?? "—"}</span>
+                          <span className="font-mono text-[11px] font-bold shrink-0" style={{ color: t.winner ? t.color : "var(--dim-text)" }}>{t.stat}</span>
                         </div>
                       </div>
                     ))}
@@ -870,8 +887,8 @@ export default function LeaderboardPage() {
           <div
             className="rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 shadow-xl"
             style={{
-              background: "linear-gradient(180deg, #161922 0%, #0e1016 100%)",
-              border: "1px solid rgba(245, 158, 11, 0.32)",
+              background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
+              border: "1px solid rgba(245, 166, 35, 0.32)",
             }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -883,23 +900,23 @@ export default function LeaderboardPage() {
                 className="label-caps px-2.5 py-0.5 rounded-md border shrink-0"
                 style={{
                   fontSize: "9px",
-                  background: "#090a0d",
-                  color: "var(--coin)",
-                  borderColor: "rgba(245, 158, 11, 0.35)",
+                  background: "var(--bg)",
+                  color: "var(--coin-text)",
+                  borderColor: "rgba(245, 166, 35, 0.35)",
                 }}
               >
                 Jumbotron
               </span>
-              <h1 className="font-arcade text-lg sm:text-2xl lg:text-3xl text-white tracking-tight truncate">
-                Probability Arcade <span style={{ color: "var(--primary)" }}>Live Standings</span>
+              <h1 className="font-arcade text-lg sm:text-2xl lg:text-3xl text-text tracking-tight truncate">
+                Probability Arcade <span style={{ color: "var(--primary-text)" }}>Live Standings</span>
               </h1>
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <EventCountdown compact />
               {clock && (
                 <span
-                  className="font-mono text-base sm:text-xl font-bold text-white px-3 py-1 rounded-lg border"
-                  style={{ background: "#090a0d", borderColor: "rgba(255, 255, 255, 0.1)" }}
+                  className="font-mono text-base sm:text-xl font-bold text-text px-3 py-1 rounded-lg border"
+                  style={{ background: "var(--bg)", borderColor: "rgba(200, 150, 62, 0.1)" }}
                 >
                   {clock}
                 </span>
@@ -910,17 +927,34 @@ export default function LeaderboardPage() {
           {/* ── Jackpot Alert Overlay ── */}
           {jackpotAlert && (
             <div className="fixed inset-x-0 top-20 z-50 flex justify-center px-4 animate-panel-in pointer-events-none">
-              <div
-                className="rounded-2xl px-8 py-5 max-w-[90vw] flex flex-col items-center gap-2 text-center shadow-2xl overflow-hidden"
-                style={{
-                  background: "linear-gradient(135deg, rgba(255,184,0,0.3), rgba(57,255,20,0.2))",
-                  border: "2px solid var(--coin)",
-                }}
-              >
-                <span className="label-caps" style={{ color: "var(--coin)" }}>🎉 JACKPOT!</span>
-                <p className="font-arcade text-3xl text-white truncate max-w-full">{jackpotAlert.player}</p>
-                <p className="font-mono text-lg" style={{ color: "var(--ok)" }}>+{jackpotAlert.delta.toLocaleString()} TICKETS</p>
-                <p className="text-xs truncate max-w-full" style={{ color: "var(--muted)" }}>{jackpotAlert.label}</p>
+              <div className="curtain-card relative rounded-2xl px-8 py-5 max-w-[90vw] flex flex-col items-center gap-2 text-center overflow-hidden">
+                <div className="confetti-field" aria-hidden>
+                  {CONFETTI.map((c, i) => (
+                    <span
+                      key={i}
+                      className="confetti-piece"
+                      style={
+                        {
+                          left: `${c.left}%`,
+                          background: c.color,
+                          animationDelay: `${c.delay}s`,
+                          "--dx": `${c.dx}px`,
+                          "--rot": `${c.rot}deg`,
+                        } as CSSProperties
+                      }
+                    />
+                  ))}
+                </div>
+                <span className="label-caps relative animate-bulb-chase" style={{ fontSize: "11px" }}>
+                  ★ JACKPOT ★
+                </span>
+                <p className="font-arcade text-3xl truncate max-w-full">{jackpotAlert.player}</p>
+                <p className="font-mono text-lg font-bold">
+                  +{jackpotAlert.delta.toLocaleString()} TICKETS
+                </p>
+                <p className="text-xs truncate max-w-full" style={{ color: "#FFE2A8" }}>
+                  {jackpotAlert.label}
+                </p>
               </div>
             </div>
           )}
@@ -931,7 +965,7 @@ export default function LeaderboardPage() {
             const current = activeSpots[spotlightIdx % activeSpots.length];
 
             const dots = activeSpots.length > 1 && (
-              <div className="flex items-center gap-1.5 ml-3 pl-3 border-l" style={{ borderColor: "rgba(255,255,255,0.14)" }}>
+              <div className="flex items-center gap-1.5 ml-3 pl-3 border-l" style={{ borderColor: "rgba(200, 150, 62, 0.14)" }}>
                 {activeSpots.map((k, idx) => (
                   <button
                     key={k}
@@ -939,7 +973,7 @@ export default function LeaderboardPage() {
                     onClick={() => setSpotlightIdx(idx)}
                     className="relative w-2 h-2 rounded-full transition-[transform,background-color,box-shadow] cursor-pointer after:absolute after:inset-[-6px]"
                     style={{
-                      background: k === current ? "#ffffff" : "rgba(255,255,255,0.28)",
+                      background: k === current ? "var(--text)" : "rgba(200, 150, 62, 0.28)",
                       transform: k === current ? "scale(1.3)" : "scale(1)",
                     }}
                     title={k}
@@ -953,36 +987,36 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(255, 184, 0, 0.22), rgba(255, 0, 127, 0.18))",
-                    borderColor: "var(--coin)",
-                    boxShadow: "0 0 36px -6px rgba(255, 184, 0, 0.55)",
+                    background: "linear-gradient(135deg, rgba(245, 166, 35, 0.22), rgba(192, 57, 43, 0.18))",
+                    borderColor: "var(--coin-text)",
+                    boxShadow: "0 0 36px -6px rgba(245, 166, 35, 0.55)",
                   }}
                 >
                   <div className="flex items-center gap-4 min-w-0">
                     <span className="text-4xl shrink-0" aria-hidden>{drawSpinName ? "🎰" : "🎲"}</span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="label-caps" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                        <span className="label-caps" style={{ color: "var(--coin-text)", fontSize: "10px" }}>
                           {drawSpinName ? "Drawing Lucky Winner…" : "🎉 Lucky Draw Winner!"}
                         </span>
                         {luckyDraw.filterLabel && !drawSpinName && (
                           <span
                             className="label-caps px-2 py-0.5 rounded"
-                            style={{ fontSize: "9px", background: "rgba(0,240,255,0.16)", color: "var(--primary)", border: "1px solid rgba(0,240,255,0.4)" }}
+                            style={{ fontSize: "9px", background: "rgba(245, 166, 35, 0.16)", color: "var(--primary-text)", border: "1px solid rgba(245, 166, 35, 0.4)" }}
                           >
                             {luckyDraw.filterLabel}
                           </span>
                         )}
                       </div>
-                      <p className="font-arcade text-2xl sm:text-3xl text-white truncate">
+                      <p className="font-arcade text-2xl sm:text-3xl text-text truncate">
                         {drawSpinName ?? luckyDraw.winnerName}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center shrink-0 max-w-[45%] min-w-0">
                     <div className="text-right min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "9px" }}>Reward</span>
-                      <p className="font-arcade text-lg sm:text-xl text-white truncate">{luckyDraw.prizeNote}</p>
+                      <span className="label-caps block" style={{ color: "var(--secondary-text)", fontSize: "9px" }}>Reward</span>
+                      <p className="font-arcade text-lg sm:text-xl text-text truncate">{luckyDraw.prizeNote}</p>
                     </div>
                     {dots}
                   </div>
@@ -996,18 +1030,18 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(255, 184, 0, 0.2), rgba(168, 85, 247, 0.16))",
-                    borderColor: "var(--coin)",
-                    boxShadow: "0 0 32px -6px rgba(255, 184, 0, 0.5)",
+                    background: "linear-gradient(135deg, rgba(245, 166, 35, 0.2), rgba(139, 69, 19, 0.16))",
+                    borderColor: "var(--coin-text)",
+                    boxShadow: "0 0 32px -6px rgba(245, 166, 35, 0.5)",
                   }}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <span className="text-4xl shrink-0">{liveAuction.itemIcon}</span>
                     <div className="min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--coin)", fontSize: "10px" }}>
+                      <span className="label-caps block" style={{ color: "var(--coin-text)", fontSize: "10px" }}>
                         🔨 LIVE TICKET AUCTION · {liveAuction.bidCount} BIDS
                       </span>
-                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">{liveAuction.itemName}</p>
+                      <p className="font-arcade text-xl sm:text-2xl text-text truncate">{liveAuction.itemName}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 max-w-[55%] min-w-0">
@@ -1017,16 +1051,16 @@ export default function LeaderboardPage() {
                           ? `Lead: ${liveAuction.highestBidderName}${liveAuction.highestBidderSection ? ` (${liveAuction.highestBidderSection})` : ""}`
                           : "Starting Bid"}
                       </span>
-                      <span className="font-mono font-bold text-2xl sm:text-3xl leading-none block truncate" style={{ color: "var(--coin)" }}>
+                      <span className="font-mono font-bold text-2xl sm:text-3xl leading-none block truncate" style={{ color: "var(--coin-text)" }}>
                         {liveAuction.currentBid.toLocaleString()} tix
                       </span>
                     </div>
                     <span
                       className="font-mono font-bold text-xl px-3 py-1.5 rounded-lg"
                       style={{
-                        background: "#0a0b10",
+                        background: "var(--surface)",
                         color: secsLeft <= 15 ? "var(--err)" : "var(--primary)",
-                        border: "1px solid rgba(255,255,255,0.16)",
+                        border: "1px solid rgba(200, 150, 62, 0.16)",
                       }}
                     >
                       {secsLeft}s
@@ -1042,21 +1076,21 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(255, 0, 127, 0.16), rgba(255, 184, 0, 0.1))",
-                    borderColor: "var(--secondary)",
-                    boxShadow: "0 0 30px -8px rgba(255, 0, 127, 0.55)",
+                    background: "linear-gradient(135deg, rgba(192, 57, 43, 0.16), rgba(245, 166, 35, 0.1))",
+                    borderColor: "var(--secondary-text)",
+                    boxShadow: "0 0 30px -8px rgba(192, 57, 43, 0.55)",
                   }}
                 >
                   <div className="min-w-0">
-                    <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "10px" }}>
+                    <span className="label-caps block" style={{ color: "var(--secondary-text)", fontSize: "10px" }}>
                       ⚡ Flash Event Active
                     </span>
-                    <p className="font-arcade text-xl sm:text-2xl text-white truncate">{eventBanner.flashLabel}</p>
+                    <p className="font-arcade text-xl sm:text-2xl text-text truncate">{eventBanner.flashLabel}</p>
                   </div>
                   <div className="flex items-center shrink-0">
                     <div
                       className="font-mono font-bold text-3xl sm:text-4xl leading-none"
-                      style={{ color: flashRemainingSec <= 60 ? "var(--err)" : "var(--secondary)" }}
+                      style={{ color: flashRemainingSec <= 60 ? "var(--err)" : "var(--secondary-text)" }}
                     >
                       {Math.floor(flashRemainingSec / 60)}:{String(flashRemainingSec % 60).padStart(2, "0")}
                     </div>
@@ -1072,27 +1106,27 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(57, 255, 20, 0.08))",
-                    borderColor: "var(--primary)",
-                    boxShadow: "0 0 28px -8px rgba(0, 240, 255, 0.5)",
+                    background: "linear-gradient(135deg, rgba(245, 166, 35, 0.16), rgba(46, 125, 50, 0.08))",
+                    borderColor: "var(--primary-text)",
+                    boxShadow: "0 0 28px -8px rgba(245, 166, 35, 0.5)",
                   }}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <span className="text-3xl shrink-0">⚡</span>
                     <div className="min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "10px" }}>
+                      <span className="label-caps block" style={{ color: "var(--primary-text)", fontSize: "10px" }}>
                         FLASH BOUNTY · {flashBounty.remainingClaims} CLAIM{flashBounty.remainingClaims === 1 ? "" : "S"} LEFT
                       </span>
-                      <p className="font-arcade text-lg sm:text-xl text-white truncate">
-                        Win at <span style={{ color: "var(--primary)" }}>{flashBounty.gameName}</span> for{" "}
-                        <span style={{ color: "var(--coin)" }}>
+                      <p className="font-arcade text-lg sm:text-xl text-text truncate">
+                        Win at <span style={{ color: "var(--primary-text)" }}>{flashBounty.gameName}</span> for{" "}
+                        <span style={{ color: "var(--coin-text)" }}>
                           +{flashBounty.bonusTickets} tix &amp; +{flashBounty.bonusCoins} coins
                         </span>
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center shrink-0">
-                    <span className="font-mono font-bold text-xl" style={{ color: "var(--primary)" }}>
+                    <span className="font-mono font-bold text-xl" style={{ color: "var(--primary-text)" }}>
                       {secsLeft}s
                     </span>
                     {dots}
@@ -1114,7 +1148,7 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(16, 17, 22, 0.9))",
+                    background: "linear-gradient(135deg, rgba(245, 166, 35, 0.14), rgba(253, 244, 227, 0.9))",
                     borderColor: accentColor,
                     boxShadow: `0 0 28px -8px ${accentColor}`,
                   }}
@@ -1125,7 +1159,7 @@ export default function LeaderboardPage() {
                       <span className="label-caps block" style={{ color: accentColor, fontSize: "10px" }}>
                         📣 Live Announcement
                       </span>
-                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">{eventBanner.title}</p>
+                      <p className="font-arcade text-xl sm:text-2xl text-text truncate">{eventBanner.title}</p>
                     </div>
                   </div>
                   <div className="flex items-center shrink-0 max-w-[45%] min-w-0">
@@ -1146,18 +1180,18 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(251, 113, 133, 0.22), rgba(245, 158, 11, 0.12))",
-                    borderColor: "var(--secondary)",
-                    boxShadow: "0 0 32px -6px rgba(251, 113, 133, 0.55)",
+                    background: "linear-gradient(135deg, rgba(192, 57, 43, 0.22), rgba(245, 166, 35, 0.12))",
+                    borderColor: "var(--secondary-text)",
+                    boxShadow: "0 0 32px -6px rgba(192, 57, 43, 0.55)",
                   }}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <span className="text-3xl shrink-0">⚡</span>
                     <div className="min-w-0">
-                      <span className="label-caps block" style={{ color: "var(--secondary)", fontSize: "10px" }}>
+                      <span className="label-caps block" style={{ color: "var(--secondary-text)", fontSize: "10px" }}>
                         ⚡ Global Ticket Multiplier Active
                       </span>
-                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                      <p className="font-arcade text-xl sm:text-2xl text-text truncate">
                         HAPPY HOUR: {mult}× TICKETS ON ALL BOOTHS!
                       </p>
                     </div>
@@ -1165,7 +1199,7 @@ export default function LeaderboardPage() {
                   <div className="flex items-center shrink-0">
                     <span
                       className="font-mono font-bold text-2xl sm:text-3xl px-3.5 py-1 rounded-lg"
-                      style={{ background: "#090a0d", color: "var(--secondary)", border: "1px solid rgba(251, 113, 133, 0.45)" }}
+                      style={{ background: "var(--bg)", color: "var(--secondary-text)", border: "1px solid rgba(192, 57, 43, 0.45)" }}
                     >
                       {mult}× TIX
                     </span>
@@ -1184,8 +1218,8 @@ export default function LeaderboardPage() {
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
                     background: isFree
-                      ? "linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(16, 17, 22, 0.9))"
-                      : "linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(16, 17, 22, 0.9))",
+                      ? "linear-gradient(135deg, rgba(46, 125, 50, 0.22), rgba(253, 244, 227, 0.9))"
+                      : "linear-gradient(135deg, rgba(245, 166, 35, 0.22), rgba(253, 244, 227, 0.9))",
                     borderColor: color,
                     boxShadow: `0 0 32px -6px ${color}`,
                   }}
@@ -1196,7 +1230,7 @@ export default function LeaderboardPage() {
                       <span className="label-caps block" style={{ color, fontSize: "10px" }}>
                         {isFree ? "🎮 Global Free Play Event" : "🪙 Global Booth Play Discount"}
                       </span>
-                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                      <p className="font-arcade text-xl sm:text-2xl text-text truncate">
                         {isFree ? "FREE PLAY ON ALL GAME BOOTHS!" : `${pct}% OFF ENTRY COST AT ALL BOOTHS!`}
                       </p>
                     </div>
@@ -1204,7 +1238,7 @@ export default function LeaderboardPage() {
                   <div className="flex items-center shrink-0">
                     <span
                       className="font-mono font-bold text-xl sm:text-2xl px-3.5 py-1 rounded-lg"
-                      style={{ background: "#090a0d", color, border: `1px solid ${color}` }}
+                      style={{ background: "var(--bg)", color, border: `1px solid ${color}` }}
                     >
                       {isFree ? "0 COINS" : `-${pct}%`}
                     </span>
@@ -1220,9 +1254,9 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                   style={{
-                    background: "linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(251, 113, 133, 0.16))",
+                    background: "linear-gradient(135deg, rgba(46, 125, 50, 0.18), rgba(192, 57, 43, 0.16))",
                     borderColor: "var(--ok)",
-                    boxShadow: "0 0 32px -6px rgba(34, 197, 94, 0.5)",
+                    boxShadow: "0 0 32px -6px rgba(46, 125, 50, 0.5)",
                   }}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
@@ -1231,7 +1265,7 @@ export default function LeaderboardPage() {
                       <span className="label-caps block" style={{ color: "var(--ok)", fontSize: "10px" }}>
                         🎁 Global Prize Counter Sale
                       </span>
-                      <p className="font-arcade text-xl sm:text-2xl text-white truncate">
+                      <p className="font-arcade text-xl sm:text-2xl text-text truncate">
                         {pct}% OFF ALL PRIZES AT THE PRIZE COUNTER!
                       </p>
                     </div>
@@ -1239,7 +1273,7 @@ export default function LeaderboardPage() {
                   <div className="flex items-center shrink-0">
                     <span
                       className="font-mono font-bold text-xl sm:text-2xl px-3.5 py-1 rounded-lg"
-                      style={{ background: "#090a0d", color: "var(--ok)", border: "1px solid var(--ok)" }}
+                      style={{ background: "var(--bg)", color: "var(--ok)", border: "1px solid var(--ok)" }}
                     >
                       -{pct}% TIX
                     </span>
@@ -1253,31 +1287,31 @@ export default function LeaderboardPage() {
               <div
                 className="rounded-xl px-5 py-3 flex items-center justify-between gap-4 border-2 shrink-0 animate-panel-in"
                 style={{
-                  background: "linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(0, 240, 255, 0.06))",
-                  borderColor: "var(--primary)",
-                  boxShadow: "0 0 28px -8px rgba(0, 240, 255, 0.45)",
+                  background: "linear-gradient(135deg, rgba(245, 166, 35, 0.14), rgba(245, 166, 35, 0.06))",
+                  borderColor: "var(--primary-text)",
+                  boxShadow: "0 0 28px -8px rgba(245, 166, 35, 0.45)",
                 }}
               >
                 <div className="min-w-0">
-                  <span className="label-caps block" style={{ color: "var(--primary)", fontSize: "10px" }}>
+                  <span className="label-caps block" style={{ color: "var(--primary-text)", fontSize: "10px" }}>
                     🧠 Challenge of the Hour
                   </span>
                   {eventBanner?.triviaQuestion && (
-                    <p className="font-arcade text-lg sm:text-xl text-white truncate">{eventBanner.triviaQuestion}</p>
+                    <p className="font-arcade text-lg sm:text-xl text-text truncate">{eventBanner.triviaQuestion}</p>
                   )}
                   {eventBanner?.triviaHint && (
-                    <p className="font-mono text-xs truncate" style={{ color: "var(--coin)" }}>{eventBanner.triviaHint}</p>
+                    <p className="font-mono text-xs truncate" style={{ color: "var(--coin-text)" }}>{eventBanner.triviaHint}</p>
                   )}
                 </div>
                 <div className="flex items-center shrink-0 max-w-[45%] min-w-0">
                   {eventBanner?.triviaWinnerName && (
                     <div
                       className="rounded-lg px-3 py-1.5 border flex items-center gap-2 min-w-0 max-w-full"
-                      style={{ background: "rgba(57,255,20,0.14)", borderColor: "var(--ok)" }}
+                      style={{ background: "rgba(46, 125, 50, 0.14)", borderColor: "var(--ok)" }}
                     >
-                      <span className="font-arcade text-sm text-white truncate min-w-0">🎉 {eventBanner.triviaWinnerName}</span>
+                      <span className="font-arcade text-sm text-text truncate min-w-0">🎉 {eventBanner.triviaWinnerName}</span>
                       {eventBanner.triviaWinnerReward && (
-                        <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--coin)" }}>
+                        <span className="font-mono text-xs font-bold shrink-0" style={{ color: "var(--coin-text)" }}>
                           {eventBanner.triviaWinnerReward}
                         </span>
                       )}
@@ -1302,12 +1336,12 @@ export default function LeaderboardPage() {
                 <div
                   className="rounded-lg px-3 py-1.5 flex flex-col justify-center gap-1 min-w-0"
                   style={{
-                    background: reached ? "rgba(57, 255, 20, 0.1)" : "rgba(18, 19, 28, 0.9)",
-                    border: `1px solid ${reached ? "rgba(57, 255, 20, 0.5)" : "rgba(0, 240, 255, 0.3)"}`,
+                    background: reached ? "rgba(46, 125, 50, 0.1)" : "rgba(253, 244, 227, 0.9)",
+                    border: `1px solid ${reached ? "rgba(46, 125, 50, 0.5)" : "rgba(245, 166, 35, 0.3)"}`,
                   }}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-white truncate">
+                    <span className="font-semibold text-text truncate">
                       <span className="label-caps mr-1.5" style={{ color: reached ? "var(--ok)" : "var(--primary)", fontSize: "9px" }}>
                         {reached ? "🎉 Goal Reached!" : "🔥 Community Goal"}
                       </span>
@@ -1334,21 +1368,21 @@ export default function LeaderboardPage() {
               <div
                 className="rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 text-xs min-w-0"
                 style={{
-                  background: "rgba(18, 19, 28, 0.9)",
-                  border: "1px solid rgba(255, 184, 0, 0.35)",
+                  background: "rgba(253, 244, 227, 0.9)",
+                  border: "1px solid rgba(245, 166, 35, 0.35)",
                 }}
               >
                 {recordToBeat ? (
                   <>
-                    <span className="font-arcade text-xs text-white truncate">
-                      👾 Record: <span style={{ color: "var(--coin)" }}>{recordToBeat.delta.toLocaleString()} tix</span>
+                    <span className="font-arcade text-xs text-text truncate">
+                      👾 Record: <span style={{ color: "var(--coin-text)" }}>{recordToBeat.delta.toLocaleString()} tix</span>
                     </span>
                     <span className="font-mono text-[11px] truncate" style={{ color: "var(--muted)" }}>
                       {recordToBeat.player} · {recordToBeat.label}
                     </span>
                   </>
                 ) : (
-                  <span className="font-mono text-xs font-bold text-white truncate">{rivalryCallout}</span>
+                  <span className="font-mono text-xs font-bold text-text truncate">{rivalryCallout}</span>
                 )}
               </div>
             )}
@@ -1360,7 +1394,7 @@ export default function LeaderboardPage() {
             <section className="md:col-span-7 flex flex-col gap-2 min-h-0 overflow-hidden">
               {/* Slide indicator dots */}
               <div className="flex items-center justify-between">
-                <span className="label-caps text-xs" style={{ color: currentSlide === "leaderboard" ? (metric === "tickets" ? "var(--secondary)" : "var(--coin)") : currentSlide === "booths" ? "var(--primary)" : currentSlide === "titles" ? "var(--coin)" : currentSlide === "facts" ? "var(--primary)" : "var(--secondary)" }}>
+                <span className="label-caps text-xs" style={{ color: currentSlide === "leaderboard" ? (metric === "tickets" ? "var(--secondary-text)" : "var(--coin-text)") : currentSlide === "booths" ? "var(--primary)" : currentSlide === "titles" ? "var(--coin-text)" : currentSlide === "facts" ? "var(--primary)" : "var(--secondary-text)" }}>
                   {currentSlide === "leaderboard"
                     ? (metric === "tickets" ? "🏆 Top Ticket High Rollers" : "🪙 Top Coin Holders")
                     : currentSlide === "booths"
@@ -1379,8 +1413,8 @@ export default function LeaderboardPage() {
                       onClick={() => setCurrentSlide(s)}
                       className="relative w-2 h-2 rounded-full transition-[transform,background-color,box-shadow] cursor-pointer after:absolute after:inset-[-6px]"
                       style={{
-                        background: currentSlide === s ? "var(--primary)" : "rgba(255,255,255,0.18)",
-                        boxShadow: currentSlide === s ? "0 0 8px rgba(0,240,255,0.7)" : "none",
+                        background: currentSlide === s ? "var(--primary)" : "rgba(200, 150, 62, 0.18)",
+                        boxShadow: currentSlide === s ? "0 0 8px rgba(245, 166, 35, 0.7)" : "none",
                         transform: currentSlide === s ? "scale(1.4)" : "scale(1)",
                       }}
                       title={s}
@@ -1395,9 +1429,9 @@ export default function LeaderboardPage() {
                         className="label-caps px-2.5 py-1 rounded cursor-pointer"
                         style={{
                           fontSize: "9px",
-                          background: metric === "tickets" ? "rgba(255,0,127,0.18)" : "rgba(255,255,255,0.04)",
-                          color: metric === "tickets" ? "var(--secondary)" : "var(--muted)",
-                          border: `1px solid ${metric === "tickets" ? "rgba(255,0,127,0.5)" : "rgba(255,255,255,0.08)"}`,
+                          background: metric === "tickets" ? "rgba(192, 57, 43, 0.18)" : "rgba(200, 150, 62, 0.04)",
+                          color: metric === "tickets" ? "var(--secondary-text)" : "var(--muted)",
+                          border: `1px solid ${metric === "tickets" ? "rgba(192, 57, 43, 0.5)" : "rgba(200, 150, 62, 0.08)"}`,
                         }}
                       >
                         Tickets
@@ -1408,9 +1442,9 @@ export default function LeaderboardPage() {
                         className="label-caps px-2.5 py-1 rounded cursor-pointer"
                         style={{
                           fontSize: "9px",
-                          background: metric === "coins" ? "rgba(255,184,0,0.18)" : "rgba(255,255,255,0.04)",
-                          color: metric === "coins" ? "var(--coin)" : "var(--muted)",
-                          border: `1px solid ${metric === "coins" ? "rgba(255,184,0,0.5)" : "rgba(255,255,255,0.08)"}`,
+                          background: metric === "coins" ? "rgba(245, 166, 35, 0.18)" : "rgba(200, 150, 62, 0.04)",
+                          color: metric === "coins" ? "var(--coin-text)" : "var(--muted)",
+                          border: `1px solid ${metric === "coins" ? "rgba(245, 166, 35, 0.5)" : "rgba(200, 150, 62, 0.08)"}`,
                         }}
                       >
                         Coins
@@ -1426,9 +1460,9 @@ export default function LeaderboardPage() {
                   {/* Podium */}
                   <div className="grid grid-cols-3 gap-2.5 items-end shrink-0">
                     {[
-                      { player: top2, rank: "#2", color: "var(--primary)", border: "rgba(0,240,255,0.45)", bg: "rgba(0,240,255,0.08)", size: "py-2" },
-                      { player: top1, rank: "#1", color: "var(--coin)", border: "rgba(255,184,0,0.6)", bg: "rgba(255,184,0,0.12)", size: "py-3.5" },
-                      { player: top3, rank: "#3", color: "var(--secondary)", border: "rgba(255,0,127,0.45)", bg: "rgba(255,0,127,0.08)", size: "py-1.5" },
+                      { player: top2, rank: "#2", color: "var(--primary-text)", border: "rgba(245, 166, 35, 0.45)", bg: "rgba(245, 166, 35, 0.08)", size: "py-2" },
+                      { player: top1, rank: "#1", color: "var(--coin-text)", border: "rgba(245, 166, 35, 0.6)", bg: "rgba(245, 166, 35, 0.12)", size: "py-3.5" },
+                      { player: top3, rank: "#3", color: "var(--secondary-text)", border: "rgba(192, 57, 43, 0.45)", bg: "rgba(192, 57, 43, 0.08)", size: "py-1.5" },
                     ].map(({ player, rank, color, border, bg, size }) => (
                       <div
                         key={rank}
@@ -1438,7 +1472,7 @@ export default function LeaderboardPage() {
                         <span className="font-arcade text-sm sm:text-base" style={{ color }}>
                           {rank}
                         </span>
-                        <span className="font-arcade text-sm sm:text-base text-white truncate max-w-full">
+                        <span className="font-arcade text-sm sm:text-base text-text truncate max-w-full">
                           {player ? player.name || "Player" : "—"}
                         </span>
                         <span className="font-mono font-bold text-xl sm:text-2xl leading-tight truncate max-w-full" style={{ color }}>
@@ -1461,21 +1495,21 @@ export default function LeaderboardPage() {
                               key={p.id}
                               className="px-4 py-1.5 flex items-center justify-between gap-3"
                               style={{
-                                background: i % 2 === 0 ? "#12131c" : "#161824",
-                                borderBottom: "1px solid rgba(255,255,255,0.04)",
+                                background: i % 2 === 0 ? "var(--surface)" : "var(--surface)",
+                                borderBottom: "1px solid rgba(200, 150, 62, 0.04)",
                               }}
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="font-mono font-bold text-sm min-w-[2.75rem] shrink-0" style={{ color: "var(--dim)" }}>
+                                <span className="font-mono font-bold text-sm min-w-[2.75rem] shrink-0" style={{ color: "var(--dim-text)" }}>
                                   #{i + 4}
                                 </span>
-                                <span className="font-semibold text-sm sm:text-base text-white truncate">
+                                <span className="font-semibold text-sm sm:text-base text-text truncate">
                                   {p.name || "Player"}
                                 </span>
                               </div>
                               <span
                                 className="font-mono font-bold text-base sm:text-lg shrink-0"
-                                style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                                style={{ color: metric === "tickets" ? "var(--secondary-text)" : "var(--coin-text)" }}
                               >
                                 {(metric === "tickets" ? p.tickets : p.coins).toLocaleString()}{" "}
                                 <span className="text-[11px] font-normal" style={{ color: "var(--muted)" }}>
@@ -1502,14 +1536,14 @@ export default function LeaderboardPage() {
                 return (
                   <div className="card overflow-hidden flex-1 min-h-0 flex flex-col">
                     <AutoScrollBox className="flex-1 min-h-0">
-                      <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      <ul className="divide-y" style={{ borderColor: "rgba(200, 150, 62, 0.04)" }}>
                       {rows.map((g, idx) => (
                         <li key={g.id} className="px-4 py-2 flex flex-col gap-1"
-                          style={{ background: idx % 2 === 0 ? "#12131c" : "#161824" }}>
+                          style={{ background: idx % 2 === 0 ? "var(--surface)" : "var(--surface)" }}>
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3 min-w-0">
-                              <span className="font-mono text-sm w-6 shrink-0" style={{ color: "var(--dim)" }}>#{idx + 1}</span>
-                              <span className="font-semibold text-base sm:text-lg text-white truncate">{g.name}</span>
+                              <span className="font-mono text-sm w-6 shrink-0" style={{ color: "var(--dim-text)" }}>#{idx + 1}</span>
+                              <span className="font-semibold text-base sm:text-lg text-text truncate">{g.name}</span>
                               {(() => {
                                 const st = BOOTH_STATUS_META[boothStatuses[g.id] ?? "open"];
                                 return (
@@ -1523,18 +1557,18 @@ export default function LeaderboardPage() {
                               })()}
                             </div>
                             <div className="flex gap-2.5 sm:gap-4 shrink-0 font-mono text-xs sm:text-sm">
-                              <span style={{ color: "var(--primary)" }}>{g.plays.toLocaleString()}<span className="text-[10px] ml-0.5" style={{ color: "var(--dim)" }}>p</span></span>
-                              <span style={{ color: "var(--coin)" }}>{g.coinsSpent.toLocaleString()}<span className="text-[10px] ml-0.5" style={{ color: "var(--dim)" }}>c</span></span>
-                              <span style={{ color: "var(--secondary)" }}>{g.ticketsAwarded.toLocaleString()}<span className="text-[10px] ml-0.5" style={{ color: "var(--dim)" }}>tix</span></span>
+                              <span style={{ color: "var(--primary-text)" }}>{g.plays.toLocaleString()}<span className="text-[10px] ml-0.5" style={{ color: "var(--dim-text)" }}>p</span></span>
+                              <span style={{ color: "var(--coin-text)" }}>{g.coinsSpent.toLocaleString()}<span className="text-[10px] ml-0.5" style={{ color: "var(--dim-text)" }}>c</span></span>
+                              <span style={{ color: "var(--secondary-text)" }}>{g.ticketsAwarded.toLocaleString()}<span className="text-[10px] ml-0.5" style={{ color: "var(--dim-text)" }}>tix</span></span>
                             </div>
                           </div>
-                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--surface)" }}>
                             <div
                               className="h-full rounded-full transition-[width] duration-700"
                               style={{
                                 width: `${(g.plays / maxP) * 100}%`,
                                 background: "var(--primary)",
-                                boxShadow: "0 0 10px rgba(0,240,255,0.5)",
+                                boxShadow: "0 0 10px rgba(245, 166, 35, 0.5)",
                               }}
                             />
                           </div>
@@ -1559,11 +1593,11 @@ export default function LeaderboardPage() {
                       <div
                         className="mb-2 px-3 py-1.5 rounded-lg flex flex-wrap items-center gap-2"
                         style={{
-                          background: "rgba(245, 158, 11, 0.09)",
-                          border: "1px solid rgba(245, 158, 11, 0.4)",
+                          background: "rgba(245, 166, 35, 0.09)",
+                          border: "1px solid rgba(245, 166, 35, 0.4)",
                         }}
                       >
-                        <span className="label-caps shrink-0" style={{ color: "var(--coin)", fontSize: "9px" }}>
+                        <span className="label-caps shrink-0" style={{ color: "var(--coin-text)", fontSize: "9px" }}>
                           ⚠️ Running Low
                         </span>
                         <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
@@ -1574,9 +1608,9 @@ export default function LeaderboardPage() {
                                 key={p.id}
                                 className="px-1.5 py-0.5 rounded"
                                 style={{
-                                  background: "#090a0d",
-                                  color: p.remaining === 0 ? "var(--err)" : "var(--coin)",
-                                  border: `1px solid ${p.remaining === 0 ? "var(--err)" : "rgba(245,158,11,0.5)"}`,
+                                  background: "var(--bg)",
+                                  color: p.remaining === 0 ? "var(--err)" : "var(--coin-text)",
+                                  border: `1px solid ${p.remaining === 0 ? "var(--err)" : "rgba(245, 166, 35, 0.5)"}`,
                                 }}
                               >
                                 {p.icon} {p.name}: {p.remaining === 0 ? "SOLD OUT" : `${p.remaining} left`}
@@ -1596,14 +1630,14 @@ export default function LeaderboardPage() {
                               key={p.id}
                               className="px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-3 border min-w-0"
                               style={{
-                                background: idx % 2 === 0 ? "#12131c" : "#161824",
-                                borderColor: "rgba(255,255,255,0.06)",
+                                background: idx % 2 === 0 ? "var(--surface)" : "var(--surface)",
+                                borderColor: "rgba(200, 150, 62, 0.06)",
                               }}
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <span className="text-2xl shrink-0" aria-hidden>{p.icon}</span>
                                 <div className="flex flex-col min-w-0">
-                                  <span className="font-semibold text-sm sm:text-base text-white truncate">{p.name}</span>
+                                  <span className="font-semibold text-sm sm:text-base text-text truncate">{p.name}</span>
                                   <span className="font-mono text-[11px]" style={{ color: "var(--muted)" }}>
                                     🎟 {p.cost.toLocaleString()} tix
                                   </span>
@@ -1633,8 +1667,8 @@ export default function LeaderboardPage() {
                         key={t.id}
                         className="rounded-xl p-2.5 flex flex-col justify-between gap-1 min-w-0"
                         style={{
-                          background: t.winner ? "rgba(18, 19, 28, 0.92)" : "rgba(10, 11, 16, 0.7)",
-                          border: `1px solid ${t.winner ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)"}`,
+                          background: t.winner ? "rgba(253, 244, 227, 0.92)" : "rgba(253, 244, 227, 0.7)",
+                          border: `1px solid ${t.winner ? "rgba(200, 150, 62, 0.12)" : "rgba(200, 150, 62, 0.05)"}`,
                         }}
                       >
                         <div className="flex items-start justify-between gap-2 min-w-0">
@@ -1642,17 +1676,17 @@ export default function LeaderboardPage() {
                             <p className="font-arcade text-xs sm:text-sm truncate" style={{ color: t.color }}>
                               {t.icon} {t.title}
                             </p>
-                            <p className="text-[11px] truncate" style={{ color: "var(--dim)" }}>
+                            <p className="text-[11px] truncate" style={{ color: "var(--dim-text)" }}>
                               {t.subtitle}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-baseline justify-between gap-2 pt-1 border-t min-w-0" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                          <span className="font-semibold text-sm sm:text-base text-white truncate min-w-0">
+                        <div className="flex items-baseline justify-between gap-2 pt-1 border-t min-w-0" style={{ borderColor: "rgba(200, 150, 62, 0.06)" }}>
+                          <span className="font-semibold text-sm sm:text-base text-text truncate min-w-0">
                             {t.winner ?? "—"}
                           </span>
-                          <span className="font-mono text-xs font-bold shrink-0" style={{ color: t.winner ? t.color : "var(--dim)" }}>
+                          <span className="font-mono text-xs font-bold shrink-0" style={{ color: t.winner ? t.color : "var(--dim-text)" }}>
                             {t.stat}
                           </span>
                         </div>
@@ -1669,7 +1703,7 @@ export default function LeaderboardPage() {
                       <div
                         key={f.title}
                         className="rounded-xl p-2.5 flex flex-col gap-1 min-w-0"
-                        style={{ background: "rgba(18,19,28,0.92)", border: "1px solid rgba(255,255,255,0.1)" }}
+                        style={{ background: "rgba(253, 244, 227, 0.92)", border: "1px solid rgba(200, 150, 62, 0.1)" }}
                       >
                         <div className="min-w-0">
                           <p className="font-arcade text-sm truncate" style={{ color: f.color }}>{f.title}</p>
@@ -1689,14 +1723,14 @@ export default function LeaderboardPage() {
               <div className="grid grid-cols-4 gap-1.5 shrink-0">
                 {[
                   { label: "Players", value: sortedPlayers.length.toLocaleString(), color: "var(--text)" },
-                  { label: "Plays", value: (analytics.totalPlays ?? 0).toLocaleString(), color: "var(--primary)" },
-                  { label: "Tickets", value: totalTickets.toLocaleString(), color: "var(--secondary)" },
-                  { label: "Coins", value: totalCoins.toLocaleString(), color: "var(--coin)" },
+                  { label: "Plays", value: (analytics.totalPlays ?? 0).toLocaleString(), color: "var(--primary-text)" },
+                  { label: "Tickets", value: totalTickets.toLocaleString(), color: "var(--secondary-text)" },
+                  { label: "Coins", value: totalCoins.toLocaleString(), color: "var(--coin-text)" },
                 ].map((s) => (
                   <div
                     key={s.label}
                     className="p-2 rounded-lg flex flex-col gap-0.5 min-w-0 overflow-hidden"
-                    style={{ background: "#0a0b10", border: "1px solid rgba(255,255,255,0.08)" }}
+                    style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                   >
                     <span className="label-caps truncate" style={{ fontSize: "8px", color: "var(--muted)" }}>
                       {s.label}
@@ -1711,28 +1745,28 @@ export default function LeaderboardPage() {
               {/* Section Cup Leaderboard */}
               {sectionLeaderboard.length > 0 && (
                 <div className="card overflow-hidden shrink-0 flex flex-col">
-                  <div className="px-3 py-1.5 border-b flex items-center justify-between shrink-0" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
-                    <span className="label-caps" style={{ color: "var(--coin)", fontSize: "9px" }}>
+                  <div className="px-3 py-1.5 border-b flex items-center justify-between shrink-0" style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}>
+                    <span className="label-caps" style={{ color: "var(--coin-text)", fontSize: "9px" }}>
                       🏫 Section Cup
                     </span>
-                    <span className="text-[9px] font-mono" style={{ color: "var(--dim)" }}>
+                    <span className="text-[9px] font-mono" style={{ color: "var(--dim-text)" }}>
                       Total Tickets
                     </span>
                   </div>
                   <AutoScrollBox className="max-h-[96px]">
-                    <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                    <ul className="divide-y" style={{ borderColor: "rgba(200, 150, 62, 0.04)" }}>
                       {sectionLeaderboard.map((s, idx) => (
                         <li key={s.section} className="px-3 py-1 flex items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono font-bold min-w-[2.25rem] shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--muted)" }}>
+                            <span className="font-mono font-bold min-w-[2.25rem] shrink-0" style={{ color: idx === 0 ? "var(--coin-text)" : "var(--muted)" }}>
                               #{idx + 1}
                             </span>
-                            <p className="font-bold text-white truncate">{s.section}</p>
-                            <span className="text-[10px] truncate hidden sm:inline" style={{ color: "var(--dim)" }}>
+                            <p className="font-bold text-text truncate">{s.section}</p>
+                            <span className="text-[10px] truncate hidden sm:inline" style={{ color: "var(--dim-text)" }}>
                               ({s.players})
                             </span>
                           </div>
-                          <span className="font-mono font-bold shrink-0" style={{ color: idx === 0 ? "var(--coin)" : "var(--secondary)" }}>
+                          <span className="font-mono font-bold shrink-0" style={{ color: idx === 0 ? "var(--coin-text)" : "var(--secondary-text)" }}>
                             {s.tickets.toLocaleString()} tix
                           </span>
                         </li>
@@ -1752,13 +1786,13 @@ export default function LeaderboardPage() {
 
                 return (
                   <div className="card overflow-hidden flex-1 min-h-0 flex flex-col">
-                    <div className="px-3 py-1.5 border-b shrink-0" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
-                      <span className="label-caps" style={{ color: "var(--primary)", fontSize: "9px" }}>
+                    <div className="px-3 py-1.5 border-b shrink-0" style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}>
+                      <span className="label-caps" style={{ color: "var(--primary-text)", fontSize: "9px" }}>
                         All Booths ({rows.length})
                       </span>
                     </div>
                     <AutoScrollBox className="flex-1 min-h-0">
-                      <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                      <ul className="divide-y" style={{ borderColor: "rgba(200, 150, 62, 0.04)" }}>
                       {rows.map((g) => {
                         const st = BOOTH_STATUS_META[boothStatuses[g.id] ?? "open"];
                         const q = boothQueues[g.id] ?? "empty";
@@ -1768,7 +1802,7 @@ export default function LeaderboardPage() {
                         <li key={g.id} className="px-3 py-1.5 flex flex-col gap-1">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="font-semibold text-white truncate">{g.name}</span>
+                              <span className="font-semibold text-text truncate">{g.name}</span>
                               <span
                                 className="px-1.5 py-0.5 rounded text-[8px] font-bold shrink-0"
                                 style={{ background: st.bg, color: st.color, border: `1px solid ${st.border}` }}
@@ -1778,17 +1812,17 @@ export default function LeaderboardPage() {
                               {(boothStatuses[g.id] ?? "open") !== "break" && (
                                 <span
                                   className="px-1.5 py-0.5 rounded text-[8px] font-semibold shrink-0 hidden sm:inline"
-                                  style={{ background: "#0a0b10", color: qColor, border: "1px solid rgba(255,255,255,0.08)" }}
+                                  style={{ background: "var(--surface)", color: qColor, border: "1px solid rgba(200, 150, 62, 0.08)" }}
                                 >
                                   {qLabel}
                                 </span>
                               )}
                             </div>
-                            <span className="font-mono font-bold shrink-0" style={{ color: "var(--primary)" }}>
+                            <span className="font-mono font-bold shrink-0" style={{ color: "var(--primary-text)" }}>
                               {g.plays}
                             </span>
                           </div>
-                          <div className="h-1 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                          <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--surface)" }}>
                             <div
                               className="h-full rounded-full transition-[width] duration-700"
                               style={{
@@ -1809,17 +1843,17 @@ export default function LeaderboardPage() {
               {/* Recent Wins Feed */}
               {recentHighlights.length > 0 && (
                 <div className="card overflow-hidden shrink-0">
-                  <div className="px-3 py-1.5 border-b" style={{ borderColor: "rgba(255,255,255,0.08)", background: "#0a0b10" }}>
+                  <div className="px-3 py-1.5 border-b" style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}>
                     <span className="label-caps" style={{ color: "var(--ok)", fontSize: "9px" }}>
                       Live Wins Feed
                     </span>
                   </div>
-                  <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+                  <ul className="divide-y" style={{ borderColor: "rgba(200, 150, 62, 0.04)" }}>
                     {recentHighlights.slice(0, 3).map((h) => (
                       <li key={h.id} className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
                         <div className="min-w-0 truncate">
-                          <span className="font-bold text-white">{h.player}</span>
-                          <span className="ml-1.5" style={{ color: "var(--dim)" }}>{h.label}</span>
+                          <span className="font-bold text-text">{h.player}</span>
+                          <span className="ml-1.5" style={{ color: "var(--dim-text)" }}>{h.label}</span>
                         </div>
                         <span className="font-mono font-bold shrink-0" style={{ color: "var(--ok)" }}>
                           +{h.delta} tix
@@ -1851,11 +1885,11 @@ export default function LeaderboardPage() {
               <div
                 className="rounded-xl overflow-hidden py-2.5 border"
                 style={{
-                  background: "rgba(10, 11, 16, 0.92)",
-                  borderColor: "rgba(0, 240, 255, 0.25)",
+                  background: "rgba(253, 244, 227, 0.92)",
+                  borderColor: "rgba(245, 166, 35, 0.25)",
                 }}
               >
-                <div className="animate-marquee font-mono text-xs sm:text-sm font-semibold" style={{ color: "var(--primary)" }}>
+                <div className="animate-marquee font-mono text-xs sm:text-sm font-semibold" style={{ color: "var(--primary-text)" }}>
                   <span>{tickerLine}</span>
                   <span aria-hidden>{tickerLine}</span>
                 </div>
@@ -1871,20 +1905,20 @@ export default function LeaderboardPage() {
           <div
             className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 animate-panel-in"
             style={{
-              background: "linear-gradient(135deg, rgba(255, 184, 0, 0.2), rgba(255, 0, 127, 0.16))",
+              background: "linear-gradient(135deg, rgba(245, 166, 35, 0.2), rgba(192, 57, 43, 0.16))",
               border: "2px solid var(--coin)",
             }}
           >
             <div className="flex items-center gap-3">
               <span className="text-3xl" aria-hidden>🎲</span>
               <div>
-                <span className="label-caps" style={{ color: "var(--coin)", fontSize: "9px" }}>
+                <span className="label-caps" style={{ color: "var(--coin-text)", fontSize: "9px" }}>
                   Lucky Draw Winner!
                 </span>
-                <p className="font-arcade text-xl text-white">{luckyDraw.winnerName}</p>
+                <p className="font-arcade text-xl text-text">{luckyDraw.winnerName}</p>
               </div>
             </div>
-            <span className="font-arcade text-sm" style={{ color: "var(--secondary)" }}>
+            <span className="font-arcade text-sm" style={{ color: "var(--secondary-text)" }}>
               {luckyDraw.prizeNote}
             </span>
           </div>
@@ -1894,17 +1928,17 @@ export default function LeaderboardPage() {
           <div
             className="rounded-lg px-3.5 py-2 flex items-center gap-3 overflow-x-auto"
             style={{
-              background: "rgba(18, 19, 28, 0.85)",
-              border: "1px solid rgba(255, 0, 127, 0.3)",
+              background: "rgba(253, 244, 227, 0.85)",
+              border: "1px solid rgba(192, 57, 43, 0.3)",
             }}
           >
             <span
               className="label-caps px-2 py-0.5 rounded shrink-0"
               style={{
                 fontSize: "9px",
-                background: "rgba(255, 0, 127, 0.16)",
-                color: "var(--secondary)",
-                border: "1px solid rgba(255, 0, 127, 0.45)",
+                background: "rgba(192, 57, 43, 0.16)",
+                color: "var(--secondary-text)",
+                border: "1px solid rgba(192, 57, 43, 0.45)",
               }}
             >
               Recent Wins
@@ -1912,9 +1946,9 @@ export default function LeaderboardPage() {
             <div className="flex items-center gap-4 text-xs whitespace-nowrap">
               {recentHighlights.map((h) => (
                 <span key={h.id} className="flex items-center gap-1.5 font-mono">
-                  <span className="font-bold text-white">{h.player}</span>
+                  <span className="font-bold text-text">{h.player}</span>
                   <span style={{ color: "var(--ok)" }}>+{h.delta} tix</span>
-                  <span style={{ color: "var(--dim)" }}>({h.label})</span>
+                  <span style={{ color: "var(--dim-text)" }}>({h.label})</span>
                 </span>
               ))}
             </div>
@@ -1922,14 +1956,14 @@ export default function LeaderboardPage() {
         )}
         {/* Hero */}
         <section className="flex flex-col items-center text-center gap-2">
-          <span className="label-caps" style={{ color: "var(--primary)" }}>
+          <span className="label-caps" style={{ color: "var(--primary-text)" }}>
             Real-Time Telemetry
           </span>
           <h1
-            className="font-arcade tracking-tight text-white"
+            className="font-arcade tracking-tight text-text"
             style={{ fontSize: "clamp(26px, 5vw, 40px)" }}
           >
-            Arcade <span style={{ color: "var(--primary)" }}>Hall of Fame</span>
+            Arcade <span style={{ color: "var(--primary-text)" }}>Hall of Fame</span>
           </h1>
           <p className="text-sm" style={{ color: "var(--muted)" }}>
             Live rankings across all booths and stations
@@ -1966,7 +2000,7 @@ export default function LeaderboardPage() {
             {/* Metric Selector */}
             <div
               className="grid grid-cols-2 gap-1 p-1 rounded-lg max-w-md mx-auto w-full"
-              style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+              style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
             >
               <button
                 type="button"
@@ -1974,9 +2008,9 @@ export default function LeaderboardPage() {
                 onClick={() => setMetric("tickets")}
                 className="py-2 px-3 text-xs font-semibold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-2 cursor-pointer"
                 style={{
-                  background: metric === "tickets" ? "rgba(255, 0, 127, 0.15)" : "transparent",
-                  color: metric === "tickets" ? "var(--secondary)" : "var(--muted)",
-                  border: metric === "tickets" ? "1px solid rgba(255, 0, 127, 0.5)" : "1px solid transparent",
+                  background: metric === "tickets" ? "rgba(192, 57, 43, 0.15)" : "transparent",
+                  color: metric === "tickets" ? "var(--secondary-text)" : "var(--muted)",
+                  border: metric === "tickets" ? "1px solid rgba(192, 57, 43, 0.5)" : "1px solid transparent",
                 }}
               >
                 <span>Tickets (High Rollers)</span>
@@ -1987,9 +2021,9 @@ export default function LeaderboardPage() {
                 onClick={() => setMetric("coins")}
                 className="py-2 px-3 text-xs font-semibold rounded transition-[transform,background-color,border-color,color,opacity,box-shadow] flex items-center justify-center gap-2 cursor-pointer"
                 style={{
-                  background: metric === "coins" ? "rgba(255, 184, 0, 0.15)" : "transparent",
-                  color: metric === "coins" ? "var(--coin)" : "var(--muted)",
-                  border: metric === "coins" ? "1px solid rgba(255, 184, 0, 0.5)" : "1px solid transparent",
+                  background: metric === "coins" ? "rgba(245, 166, 35, 0.15)" : "transparent",
+                  color: metric === "coins" ? "var(--coin-text)" : "var(--muted)",
+                  border: metric === "coins" ? "1px solid rgba(245, 166, 35, 0.5)" : "1px solid transparent",
                 }}
               >
                 <span>Coins Balance</span>
@@ -2000,9 +2034,9 @@ export default function LeaderboardPage() {
               <div className="py-16 flex flex-col items-center justify-center gap-3">
                 <div
                   className="w-10 h-10 rounded-full border-2 border-t-transparent animate-spin"
-                  style={{ borderColor: "var(--primary)", borderTopColor: "transparent" }}
+                  style={{ borderColor: "var(--primary-text)", borderTopColor: "transparent" }}
                 />
-                <span className="label-caps" style={{ color: "var(--primary)" }}>
+                <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                   Syncing High Scores…
                 </span>
               </div>
@@ -2011,7 +2045,7 @@ export default function LeaderboardPage() {
             {!loading && sortedPlayers.length === 0 && (
               <section className="card-elevated p-8 text-center flex flex-col items-center gap-4 my-4 max-w-md mx-auto">
                 <div className="flex flex-col gap-1.5">
-                  <h2 className="font-arcade text-lg text-white">No Scores Recorded Yet</h2>
+                  <h2 className="font-arcade text-lg text-text">No Scores Recorded Yet</h2>
                   <p className="text-sm" style={{ color: "var(--muted)" }}>
                     Scan a card at Cashier, load coins, and win tickets at the booths.
                   </p>
@@ -2040,22 +2074,22 @@ export default function LeaderboardPage() {
                         style={{
                           fontSize: "9px",
                           background: "var(--bg)",
-                          color: "#e2e8f0",
+                          color: "var(--text)",
                           borderColor: "var(--border)",
                         }}
                       >
                         #02 Silver
                       </span>
-                      <p className="font-arcade text-xs sm:text-base text-white w-full truncate mt-2">
+                      <p className="font-arcade text-xs sm:text-base text-text w-full truncate mt-2">
                         {top2.name}
                       </p>
-                      <p className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                      <p className="font-mono text-[10px]" style={{ color: "var(--dim-text)" }}>
                         #{top2.id.slice(0, 6).toUpperCase()}
                       </p>
                       <div className="mt-auto flex flex-col items-center w-full min-w-0">
                         <span
                           className="font-mono font-bold text-lg sm:text-2xl truncate max-w-full"
-                          style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                          style={{ color: metric === "tickets" ? "var(--secondary-text)" : "var(--coin-text)" }}
                         >
                           {(metric === "tickets" ? top2.tickets : top2.coins).toLocaleString()}
                         </span>
@@ -2073,7 +2107,7 @@ export default function LeaderboardPage() {
                     <div
                       className="card-elevated p-3 sm:p-5 flex flex-col items-center text-center gap-1.5 order-2 -translate-y-2 min-w-0"
                       style={{
-                        borderColor: "var(--coin)",
+                        borderColor: "var(--coin-text)",
                         minHeight: "204px",
                       }}
                     >
@@ -2082,13 +2116,13 @@ export default function LeaderboardPage() {
                         style={{
                           fontSize: "9px",
                           background: "var(--coin)",
-                          color: "#0a0b10",
-                          boxShadow: "0 0 12px rgba(255, 184, 0, 0.55)",
+                          color: "#3A1F00",
+                          boxShadow: "0 0 12px rgba(245, 166, 35, 0.55)",
                         }}
                       >
                         #01 Champion
                       </span>
-                      <p className="font-arcade text-sm sm:text-lg text-white w-full truncate mt-2">
+                      <p className="font-arcade text-sm sm:text-lg text-text w-full truncate mt-2">
                         {top1.name}
                       </p>
                       <p className="font-mono text-[10px]" style={{ color: "var(--muted)" }}>
@@ -2097,13 +2131,13 @@ export default function LeaderboardPage() {
                       <div className="mt-auto flex flex-col items-center w-full min-w-0">
                         <span
                           className="font-mono font-bold text-2xl sm:text-4xl glow-coin truncate max-w-full"
-                          style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                          style={{ color: metric === "tickets" ? "var(--secondary-text)" : "var(--coin-text)" }}
                         >
                           {(metric === "tickets" ? top1.tickets : top1.coins).toLocaleString()}
                         </span>
                         <span
                           className="label-caps"
-                          style={{ fontSize: "9px", color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                          style={{ fontSize: "9px", color: metric === "tickets" ? "var(--secondary-text)" : "var(--coin-text)" }}
                         >
                           {metric === "tickets" ? "tickets" : "coins"}
                         </span>
@@ -2126,22 +2160,22 @@ export default function LeaderboardPage() {
                         style={{
                           fontSize: "9px",
                           background: "rgba(205, 127, 50, 0.16)",
-                          color: "#e69c55",
+                          color: "var(--secondary-text)",
                           border: "1px solid rgba(205, 127, 50, 0.45)",
                         }}
                       >
                         #03 Bronze
                       </span>
-                      <p className="font-arcade text-xs sm:text-base text-white w-full truncate mt-2">
+                      <p className="font-arcade text-xs sm:text-base text-text w-full truncate mt-2">
                         {top3.name}
                       </p>
-                      <p className="font-mono text-[10px]" style={{ color: "var(--dim)" }}>
+                      <p className="font-mono text-[10px]" style={{ color: "var(--dim-text)" }}>
                         #{top3.id.slice(0, 6).toUpperCase()}
                       </p>
                       <div className="mt-auto flex flex-col items-center w-full min-w-0">
                         <span
                           className="font-mono font-bold text-lg sm:text-2xl truncate max-w-full"
-                          style={{ color: metric === "tickets" ? "var(--secondary)" : "var(--coin)" }}
+                          style={{ color: metric === "tickets" ? "var(--secondary-text)" : "var(--coin-text)" }}
                         >
                           {(metric === "tickets" ? top3.tickets : top3.coins).toLocaleString()}
                         </span>
@@ -2162,7 +2196,7 @@ export default function LeaderboardPage() {
               <section aria-label="Leaderboard Ranks 4 and Below" className="card overflow-hidden">
                 <div
                   className="px-4 py-3 border-b flex items-center justify-between"
-                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                  style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}
                 >
                   <span className="label-caps" style={{ color: "var(--muted)" }}>
                     Rankings (4 – {sortedPlayers.length})
@@ -2181,10 +2215,10 @@ export default function LeaderboardPage() {
                     return (
                       <li
                         key={player.id}
-                        className="px-4 py-3 flex items-center justify-between gap-3 transition-colors hover:bg-[#25283d]/40"
+                        className="px-4 py-3 flex items-center justify-between gap-3 transition-colors hover:bg-[var(--raised)]/40"
                         style={{
-                          background: idx % 2 === 0 ? "#12131c" : "#161824",
-                          borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                          background: idx % 2 === 0 ? "var(--surface)" : "var(--surface)",
+                          borderBottom: "1px solid rgba(200, 150, 62, 0.04)",
                         }}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -2197,10 +2231,10 @@ export default function LeaderboardPage() {
 
                           <div className="flex flex-col min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-sm text-white truncate">
+                              <span className="font-semibold text-sm text-text truncate">
                                 {player.name}
                               </span>
-                              <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim)" }}>
+                              <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim-text)" }}>
                                 #{player.id.slice(0, 6).toUpperCase()}
                               </span>
                             </div>
@@ -2216,11 +2250,11 @@ export default function LeaderboardPage() {
                         <div className="text-right shrink-0 flex flex-col items-end">
                           <span
                             className="font-mono font-bold text-base sm:text-lg"
-                            style={{ color: "var(--primary)" }}
+                            style={{ color: "var(--primary-text)" }}
                           >
                             {score.toLocaleString()}
                           </span>
-                          <span className="label-caps" style={{ fontSize: "9px", color: "var(--dim)" }}>
+                          <span className="label-caps" style={{ fontSize: "9px", color: "var(--dim-text)" }}>
                             {metric === "tickets" ? "tickets" : "coins"}
                           </span>
                         </div>
@@ -2236,9 +2270,9 @@ export default function LeaderboardPage() {
               <footer className="grid grid-cols-3 gap-2.5 sm:gap-4 mt-1">
                 <div
                   className="p-3.5 rounded-lg text-center flex flex-col gap-1 min-w-0 overflow-hidden"
-                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                  style={{ background: "var(--surface)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                 >
-                  <span className="font-mono font-bold text-base sm:text-2xl text-white truncate">
+                  <span className="font-mono font-bold text-base sm:text-2xl text-text truncate">
                     {sortedPlayers.length.toLocaleString()}
                   </span>
                   <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -2247,9 +2281,9 @@ export default function LeaderboardPage() {
                 </div>
                 <div
                   className="p-3.5 rounded-lg text-center flex flex-col gap-1 min-w-0 overflow-hidden"
-                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 0, 127, 0.3)" }}
+                  style={{ background: "var(--surface)", border: "1px solid rgba(192, 57, 43, 0.3)" }}
                 >
-                  <span className="font-mono font-bold text-base sm:text-2xl truncate" style={{ color: "var(--secondary)" }}>
+                  <span className="font-mono font-bold text-base sm:text-2xl truncate" style={{ color: "var(--secondary-text)" }}>
                     {totalTickets.toLocaleString()}
                   </span>
                   <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -2258,9 +2292,9 @@ export default function LeaderboardPage() {
                 </div>
                 <div
                   className="p-3.5 rounded-lg text-center flex flex-col gap-1 min-w-0 overflow-hidden"
-                  style={{ background: "#0a0b10", border: "1px solid rgba(255, 184, 0, 0.3)" }}
+                  style={{ background: "var(--surface)", border: "1px solid rgba(245, 166, 35, 0.3)" }}
                 >
-                  <span className="font-mono font-bold text-base sm:text-2xl truncate" style={{ color: "var(--coin)" }}>
+                  <span className="font-mono font-bold text-base sm:text-2xl truncate" style={{ color: "var(--coin-text)" }}>
                     {totalCoins.toLocaleString()}
                   </span>
                   <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -2288,7 +2322,7 @@ export default function LeaderboardPage() {
                 <section className="card overflow-hidden">
                 <div
                   className="px-4 py-3 border-b"
-                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#0a0b10" }}
+                  style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--surface)" }}
                 >
                   <span className="label-caps" style={{ color: "var(--muted)" }}>
                     Game Popularity (Most Played First)
@@ -2300,30 +2334,30 @@ export default function LeaderboardPage() {
                       key={game.id}
                       className="px-4 py-3.5 flex flex-col gap-2"
                       style={{
-                        background: i % 2 === 0 ? "#12131c" : "#161824",
-                        borderBottom: "1px solid rgba(255, 255, 255, 0.04)",
+                        background: i % 2 === 0 ? "var(--surface)" : "var(--surface)",
+                        borderBottom: "1px solid rgba(200, 150, 62, 0.04)",
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="font-mono text-xs w-6 shrink-0" style={{ color: "var(--dim)" }}>
+                          <span className="font-mono text-xs w-6 shrink-0" style={{ color: "var(--dim-text)" }}>
                             #{i + 1}
                           </span>
-                          <span className="font-semibold text-sm text-white truncate">{game.name}</span>
+                          <span className="font-semibold text-sm text-text truncate">{game.name}</span>
                         </div>
                         <div className="flex gap-3 shrink-0 text-xs font-mono">
-                          <span style={{ color: "var(--primary)" }}>{game.plays}×</span>
-                          <span style={{ color: "var(--coin)" }}>{game.coinsSpent}c</span>
-                          <span style={{ color: "var(--secondary)" }}>{game.ticketsAwarded}t</span>
+                          <span style={{ color: "var(--primary-text)" }}>{game.plays}×</span>
+                          <span style={{ color: "var(--coin-text)" }}>{game.coinsSpent}c</span>
+                          <span style={{ color: "var(--secondary-text)" }}>{game.ticketsAwarded}t</span>
                         </div>
                       </div>
-                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#0a0b10" }}>
+                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--surface)" }}>
                         <div
                           className="h-full rounded-full transition-[width] duration-700"
                           style={{
                             width: `${(game.plays / maxPlays) * 100}%`,
                             background: "var(--primary)",
-                            boxShadow: "0 0 8px rgba(0, 240, 255, 0.6)",
+                            boxShadow: "0 0 8px rgba(245, 166, 35, 0.6)",
                           }}
                         />
                       </div>
@@ -2335,7 +2369,7 @@ export default function LeaderboardPage() {
             );
           })()}
 
-        <p className="label-caps text-center pb-4" style={{ color: "var(--dim)" }}>
+        <p className="label-caps text-center pb-4" style={{ color: "var(--dim-text)" }}>
           Probability Arcade · Auto-Sync Active
         </p>
       </main>
@@ -2344,7 +2378,7 @@ export default function LeaderboardPage() {
       {showKeybinds && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "rgba(9, 10, 13, 0.8)" }}
+          style={{ background: "rgba(253, 244, 227, 0.8)" }}
           onClick={() => setShowKeybinds(false)}
         >
           <div
@@ -2352,7 +2386,7 @@ export default function LeaderboardPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: "var(--border)" }}>
-              <span className="label-caps" style={{ color: "var(--primary)" }}>
+              <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                 Keyboard Navigation
               </span>
               <button
@@ -2365,19 +2399,19 @@ export default function LeaderboardPage() {
               </button>
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-              <dt className="font-mono text-white">← / →</dt>
+              <dt className="font-mono text-text">← / →</dt>
               <dd style={{ color: "var(--muted)" }}>
                 {tvMode ? "Previous / Next slide" : "Switch Leaderboard / Games tab"}
               </dd>
-              <dt className="font-mono text-white">1 – 5</dt>
+              <dt className="font-mono text-text">1 – 5</dt>
               <dd style={{ color: "var(--muted)" }}>Jump to slide (TV mode)</dd>
-              <dt className="font-mono text-white">M</dt>
+              <dt className="font-mono text-text">M</dt>
               <dd style={{ color: "var(--muted)" }}>Toggle Tickets / Coins metric</dd>
-              <dt className="font-mono text-white">T</dt>
+              <dt className="font-mono text-text">T</dt>
               <dd style={{ color: "var(--muted)" }}>Toggle TV / Jumbotron mode</dd>
-              <dt className="font-mono text-white">F</dt>
+              <dt className="font-mono text-text">F</dt>
               <dd style={{ color: "var(--muted)" }}>Toggle browser fullscreen</dd>
-              <dt className="font-mono text-white">? / H</dt>
+              <dt className="font-mono text-text">? / H</dt>
               <dd style={{ color: "var(--muted)" }}>Toggle this shortcut guide</dd>
             </dl>
           </div>
@@ -2386,3 +2420,6 @@ export default function LeaderboardPage() {
     </div>
   );
 }
+
+
+

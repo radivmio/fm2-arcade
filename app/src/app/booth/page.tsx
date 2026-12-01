@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
@@ -22,6 +22,7 @@ import {
   FlashBounty,
   ArcadeCard,
 } from "@/lib/cards";
+import { cardLookupFailureMessage, newRequestId } from "@/lib/cards";
 import QrCameraScanner from "@/components/QrCameraScanner";
 import HostLock from "@/components/HostLock";
 import LiveBannerStrip from "@/components/LiveBannerStrip";
@@ -61,6 +62,8 @@ type PlayMode = "solo" | "group";
 interface GroupPlayer {
   card: ArcadeCard;
   charged: boolean;
+  wager?: number;
+  chargedAmount?: number;
   awardedTickets?: number;
   awardedLabel?: string;
 }
@@ -94,6 +97,17 @@ export default function BoothPage() {
   const [card, setCard] = useState<ArcadeCard | null>(null);
   const [bet, setBet] = useState(String(DEFAULT_GAMES[0]?.cost ?? "50"));
   const [loading, setLoading] = useState(false);
+  // Synchronous in-flight guards. `loading` only becomes true on the next
+  // render, so a fast double tap could otherwise start two money actions.
+  const actionLockRef = useRef(false);
+  const pendingChargeRef = useRef<{
+    id: string;
+    cardId: string;
+    cost: number;
+    gameId: string;
+  } | null>(null);
+  const pendingRefundRef = useRef<{ id: string; cardId: string; kind: string } | null>(null);
+  const pendingRefundBatchRef = useRef<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [lastAction, setLastAction] = useState<{
     type: "charge" | "win";
@@ -143,7 +157,6 @@ export default function BoothPage() {
 
   const [playMode, setPlayMode] = useState<PlayMode>("solo");
   const [groupPlayers, setGroupPlayers] = useState<GroupPlayer[]>([]);
-  const [groupChargedCost, setGroupChargedCost] = useState<number | null>(null);
   const scannedGroupIdsRef = useRef<Set<string>>(new Set());
 
   function pushStationHistory(
@@ -169,25 +182,36 @@ export default function BoothPage() {
   async function handleUndoStationEntry(entryId: string) {
     const entry = stationHistory.find((e) => e.id === entryId);
     if (!entry || entry.undone) return;
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
     setLoading(true);
+    const kind = `station-undo:${entry.id}`;
+    const previous = pendingRefundRef.current;
+    const requestId =
+      previous && previous.cardId === entry.cardId && previous.kind === kind
+        ? previous.id
+        : newRequestId();
+    pendingRefundRef.current = { id: requestId, cardId: entry.cardId, kind };
     try {
       if (entry.type === "charge") {
-        const { newBalance } = await adjustCoins(entry.cardId, entry.amount, `Undo charge: ${entry.label}`);
+        const { newBalance } = await adjustCoins(entry.cardId, entry.amount, `Undo charge: ${entry.label}`, { requestId });
         if (card?.id === entry.cardId) {
           setCard((prev) => (prev ? { ...prev, coins: newBalance } : prev));
         }
         showToast(`Refunded +${entry.amount} coins to ${entry.playerName}.`, true);
       } else {
-        const { newBalance } = await adjustTickets(entry.cardId, -entry.amount, `Undo outcome: ${entry.label}`);
+        const { newBalance } = await adjustTickets(entry.cardId, -entry.amount, `Undo outcome: ${entry.label}`, { requestId });
         if (card?.id === entry.cardId) {
           setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
         }
         showToast(`Reversed ${entry.amount} tickets from ${entry.playerName}.`, true);
       }
+      pendingRefundRef.current = null;
       setStationHistory((prev) => prev.map((e) => (e.id === entryId ? { ...e, undone: true } : e)));
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Undo failed", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
@@ -273,6 +297,7 @@ export default function BoothPage() {
 
   async function handleExpressRepeat() {
     if (!card || game.oncePerCard) return;
+    if (actionLockRef.current) return;
     const cost = chargedBet && chargedBet > 0 ? chargedBet : parseInt(bet, 10) || game.cost;
     if (card.coins < cost) {
       const deficit = cost - card.coins;
@@ -280,11 +305,28 @@ export default function BoothPage() {
       showToast(`Short ${deficit} coins for repeat (₱${pesosNeeded} at Cashier).`, false);
       return;
     }
+    actionLockRef.current = true;
     setLoading(true);
+    const previous = pendingChargeRef.current;
+    const requestId =
+      previous &&
+      previous.cardId === card.id &&
+      previous.cost === cost &&
+      previous.gameId === game.id
+        ? previous.id
+        : newRequestId();
+    pendingChargeRef.current = { id: requestId, cardId: card.id, cost, gameId: game.id };
     try {
       const prevCoins = card.coins;
       const prevTickets = card.tickets;
-      const { newBalance, passportBonus } = await chargePlay(card.id, cost, game.label, game.id);
+      const { newBalance, passportBonus } = await chargePlay(
+        card.id,
+        cost,
+        game.label,
+        game.id,
+        { requestId }
+      );
+      pendingChargeRef.current = null;
       try {
         localStorage.setItem(`arcade_booth_last_bet_${game.id}`, String(cost));
       } catch {}
@@ -309,6 +351,7 @@ export default function BoothPage() {
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Express charge failed", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
@@ -335,11 +378,11 @@ export default function BoothPage() {
     try {
       const found = await getCard(target);
       if (!found) {
-        showToast("Card not found. Check the QR and scan again.", false);
+        showToast(await cardLookupFailureMessage(target), false);
         if (playMode !== "group") setCard(null);
         return;
       }
-      if (found.name === null) {
+      if (!found.name) {
         showToast("Unregistered card — send player to Cashier first.", false);
         if (playMode !== "group") setCard(null);
         return;
@@ -361,7 +404,10 @@ export default function BoothPage() {
         scannedGroupIdsRef.current.add(found.id);
         setGroupPlayers((prev) => {
           if (prev.some((p) => p.card.id === found.id)) return prev;
-          return [...prev, { card: found, charged: false }];
+          return [
+            ...prev,
+            { card: found, charged: false, wager: parseInt(bet, 10) || game.cost },
+          ];
         });
         setCardId("");
         playScanSound();
@@ -379,6 +425,7 @@ export default function BoothPage() {
       playScanSound();
       hapticSuccess();
       setCard(found);
+      setCardId(found.id);
       setPlayStep("bet");
       setChargedBet(null);
       setOutcomeResult(null);
@@ -394,6 +441,7 @@ export default function BoothPage() {
 
   async function handleCharge() {
     if (!card) return;
+    if (actionLockRef.current) return;
     const rawCost = parseInt(bet, 10);
     if (!rawCost || rawCost <= 0) return;
 
@@ -403,12 +451,25 @@ export default function BoothPage() {
     }
 
     const cost = effectiveBet;
+    actionLockRef.current = true;
     setLoading(true);
+    // Reuse the previous request id when the last attempt for this exact play
+    // failed, so a retry after a time-out can never charge the same play twice.
+    const previous = pendingChargeRef.current;
+    const requestId =
+      previous &&
+      previous.cardId === card.id &&
+      previous.cost === cost &&
+      previous.gameId === game.id
+        ? previous.id
+        : newRequestId();
+    pendingChargeRef.current = { id: requestId, cardId: card.id, cost, gameId: game.id };
     try {
       const prevCoins = card.coins;
       const prevTickets = card.tickets;
 
       if (cost <= 0) {
+        pendingChargeRef.current = null;
         let updatedVouchers = card.vouchers;
         if (activePlayVoucher) {
           updatedVouchers = await consumeCardVoucher(
@@ -439,7 +500,14 @@ export default function BoothPage() {
         return;
       }
 
-      const { newBalance, passportBonus } = await chargePlay(card.id, cost, game.label, game.id);
+      const { newBalance, passportBonus, duplicate } = await chargePlay(
+        card.id,
+        cost,
+        game.label,
+        game.id,
+        { requestId }
+      );
+      pendingChargeRef.current = null;
       let updatedVouchers = card.vouchers;
       if (activePlayVoucher) {
         updatedVouchers = await consumeCardVoucher(
@@ -474,6 +542,9 @@ export default function BoothPage() {
           `🎓 ${passportBonus.label}! +${passportBonus.tickets} bonus tickets (${passportBonus.stamps}/${passportBonus.totalStamps} stamps)!`,
           true
         );
+      } else if (duplicate) {
+        hapticTap();
+        showToast("Already charged — no second charge applied.", true);
       } else {
         hapticSuccess();
         showToast(`${cost} coins charged. Good luck!`, true);
@@ -481,6 +552,7 @@ export default function BoothPage() {
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Charge failed", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
@@ -491,9 +563,18 @@ export default function BoothPage() {
       setChargedBet(null);
       return;
     }
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
     setLoading(true);
+    const previous = pendingRefundRef.current;
+    const requestId =
+      previous && previous.cardId === card.id && previous.kind === "refund-back"
+        ? previous.id
+        : newRequestId();
+    pendingRefundRef.current = { id: requestId, cardId: card.id, kind: "refund-back" };
     try {
-      const { newBalance } = await adjustCoins(card.id, chargedBet, `Cancelled play: ${game.label}`);
+      const { newBalance } = await adjustCoins(card.id, chargedBet, `Cancelled play: ${game.label}`, { requestId });
+      pendingRefundRef.current = null;
       setCard((prev) => (prev ? { ...prev, coins: newBalance } : prev));
       setPlayStep("bet");
       setChargedBet(null);
@@ -502,12 +583,15 @@ export default function BoothPage() {
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Refund failed", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
 
   async function handleOutcome(tickets: number, label: string) {
     if (!card) return;
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
     setLoading(true);
     try {
       const prevCoins = card.coins;
@@ -565,31 +649,41 @@ export default function BoothPage() {
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Outcome update failed", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
 
   async function handleUndo() {
     if (!card || !lastAction) return;
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
     setLoading(true);
+    const kind = `undo:${lastAction.type}`;
+    const previous = pendingRefundRef.current;
+    const requestId =
+      previous && previous.cardId === card.id && previous.kind === kind ? previous.id : newRequestId();
+    pendingRefundRef.current = { id: requestId, cardId: card.id, kind };
     try {
       if (lastAction.type === "charge") {
-        const { newBalance } = await adjustCoins(card.id, lastAction.amount, `Undo charge: ${game.label}`);
+        const { newBalance } = await adjustCoins(card.id, lastAction.amount, `Undo charge: ${game.label}`, { requestId });
         setCard((prev) => (prev ? { ...prev, coins: newBalance } : prev));
         setChargedBet(null);
         setPlayStep("bet");
         showToast(`Play refunded: +${lastAction.amount} coins. Balance: ${newBalance}.`, true);
       } else if (lastAction.type === "win") {
-        const { newBalance } = await adjustTickets(card.id, -lastAction.amount, `Undo outcome: ${game.label}`);
+        const { newBalance } = await adjustTickets(card.id, -lastAction.amount, `Undo outcome: ${game.label}`, { requestId });
         setCard((prev) => (prev ? { ...prev, tickets: newBalance } : prev));
         setOutcomeResult(null);
         setPlayStep("outcome");
         showToast(`Outcome undone: -${lastAction.amount} tickets. Returned to outcome selection.`, true);
       }
+      pendingRefundRef.current = null;
       setLastAction(null);
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : "Undo failed", false);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   }
@@ -604,20 +698,37 @@ export default function BoothPage() {
     playTapSound();
     scannedGroupIdsRef.current.clear();
     setGroupPlayers([]);
-    setGroupChargedCost(null);
     setPlayStep("scan");
+  }
+
+  function handleGroupWagerChange(id: string, value: string) {
+    const amount = parseInt(value, 10);
+    setGroupPlayers((prev) =>
+      prev.map((p) =>
+        p.card.id === id ? { ...p, wager: Number.isFinite(amount) ? Math.max(0, amount) : 0 } : p
+      )
+    );
   }
 
   async function handleGroupCharge() {
     if (groupPlayers.length === 0) return;
-    const cost = parseInt(bet, 10);
-    if (!cost || cost <= 0) return;
+    if (actionLockRef.current) return;
+    const invalidPlayers = groupPlayers.filter((p) => !p.wager || p.wager <= 0);
+    if (invalidPlayers.length > 0) {
+      showToast(
+        `Set a charge above 0 for ${invalidPlayers
+          .map((p) => p.card.name || p.card.id.slice(0, 6))
+          .join(", ")}.`,
+        false
+      );
+      return;
+    }
 
-    const brokePlayers = groupPlayers.filter((p) => p.card.coins < cost);
+    const brokePlayers = groupPlayers.filter((p) => p.card.coins < (p.wager ?? 0));
     if (brokePlayers.length > 0) {
       const details = brokePlayers
         .map((p) => {
-          const deficit = cost - p.card.coins;
+          const deficit = (p.wager ?? 0) - p.card.coins;
           const pesos = Math.ceil(deficit / 50);
           return `${p.card.name || p.card.id.slice(0, 6)} (-${deficit}c / ₱${pesos})`;
         })
@@ -626,12 +737,15 @@ export default function BoothPage() {
       return;
     }
 
+    actionLockRef.current = true;
     setLoading(true);
     let successCount = 0;
+    let totalCharged = 0;
     let passportUnlockCount = 0;
     const updatedRoster: GroupPlayer[] = [];
 
     for (const player of groupPlayers) {
+      const cost = player.wager ?? 0;
       try {
         const { newBalance, passportBonus } = await chargePlay(player.card.id, cost, game.label, game.id);
         if (passportBonus) passportUnlockCount++;
@@ -643,8 +757,11 @@ export default function BoothPage() {
             playedGames: [...(player.card.playedGames || []), game.id],
           },
           charged: true,
+          wager: cost,
+          chargedAmount: cost,
         });
         successCount++;
+        totalCharged += cost;
       } catch (err) {
         console.error("Group charge error for", player.card.id, err);
         updatedRoster.push(player);
@@ -652,38 +769,50 @@ export default function BoothPage() {
     }
 
     setGroupPlayers(updatedRoster);
-    setGroupChargedCost(cost);
     setPlayStep("outcome");
+    actionLockRef.current = false;
     setLoading(false);
     playChargeSound();
     if (passportUnlockCount > 0) {
       hapticGrandWin();
       showToast(
-        `Charged ${cost} coins to ${successCount} players · 🎓 ${passportUnlockCount} unlocked a Math Passport bonus!`,
+        `Charged ${totalCharged} coins to ${successCount} players · 🎓 ${passportUnlockCount} unlocked a Math Passport bonus!`,
         true
       );
     } else {
       hapticSuccess();
-      showToast(`Charged ${cost} coins to ${successCount} players. Game on!`, true);
+      showToast(`Charged ${totalCharged} coins to ${successCount} players. Game on!`, true);
     }
   }
 
   async function handleGroupRefundAll() {
-    if (!groupChargedCost || groupChargedCost <= 0) return;
+    const refundable = groupPlayers.filter((p) => p.charged && (p.chargedAmount ?? 0) > 0);
+    if (refundable.length === 0) return;
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
     setLoading(true);
+    // One stable batch ID: a retried refund reuses each player's request ID, so
+    // nobody can be refunded twice while the roster is being reconciled.
+    const batch = pendingRefundBatchRef.current ?? newRequestId();
+    pendingRefundBatchRef.current = batch;
+    let totalRefunded = 0;
     const updatedRoster: GroupPlayer[] = [];
 
     for (const player of groupPlayers) {
-      if (player.charged) {
+      if (player.charged && (player.chargedAmount ?? 0) > 0) {
+        const amount = player.chargedAmount ?? 0;
         try {
           const { newBalance } = await adjustCoins(
             player.card.id,
-            groupChargedCost,
-            `Cancelled group play: ${game.label}`
+            amount,
+            `Cancelled group play: ${game.label}`,
+            { requestId: `${batch}:${player.card.id}` }
           );
+          totalRefunded += amount;
           updatedRoster.push({
             card: { ...player.card, coins: newBalance },
             charged: false,
+            wager: player.wager,
           });
         } catch {
           updatedRoster.push(player);
@@ -695,9 +824,13 @@ export default function BoothPage() {
 
     setGroupPlayers(updatedRoster);
     setPlayStep("bet");
-    setGroupChargedCost(null);
+    pendingRefundBatchRef.current = null;
+    actionLockRef.current = false;
     setLoading(false);
-    showToast(`Group play cancelled: Refunded ${groupChargedCost} coins to all players.`, true);
+    showToast(
+      `Group play cancelled: Refunded ${totalRefunded} coins across ${refundable.length} players.`,
+      true
+    );
   }
 
   async function handleAwardGroupPlayer(playerId: string, tickets: number, label: string) {
@@ -823,7 +956,7 @@ export default function BoothPage() {
           <div
             className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md animate-panel-in flex items-center gap-2 pointer-events-none"
             style={{
-              background: toast.ok ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.2)",
+              background: toast.ok ? "rgba(46, 125, 50, 0.16)" : "rgba(183, 28, 28, 0.2)",
               border: `1px solid ${toast.ok ? "var(--ok)" : "var(--err)"}`,
               color: toast.ok ? "var(--ok)" : "var(--err)",
               maxWidth: "calc(100vw - 2rem)",
@@ -837,17 +970,17 @@ export default function BoothPage() {
 
         {/* Cabinet Header */}
         <header
-          className="sticky top-[45px] z-30 border-b backdrop-blur-md"
+          className="page-header sticky page-header-offset z-30 border-b backdrop-blur-md"
           style={{
-            background: "rgba(9, 10, 13, 0.88)",
+            background: "rgba(253, 244, 227, 0.95)",
             borderColor: `${game.color}44`,
+            minHeight: "var(--crew-h)",
           }}
         >
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <div className="header-row max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2">
             <Link
               href="/"
-              className="btn btn-secondary text-xs px-3.5"
-              style={{ minHeight: "38px" }}
+              className="btn btn-secondary header-back text-xs px-3.5 py-1.5"
               id="booth-back"
             >
               ← Hub
@@ -857,8 +990,8 @@ export default function BoothPage() {
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ background: game.color, boxShadow: `0 0 10px ${game.color}` }}
               />
-              <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
-                ARCADE <span style={{ color: "var(--primary)" }}>CABINET</span>
+              <span className="font-arcade text-base sm:text-lg text-text truncate tracking-wide">
+                ARCADE <span style={{ color: "var(--primary-text)" }}>CABINET</span>
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -869,11 +1002,10 @@ export default function BoothPage() {
                   setSoundOn(next);
                   setSoundEnabled(next);
                 }}
-                className="label-caps px-2.5 py-1.5 rounded-lg transition-[transform,background-color,border-color,color,opacity] hover:opacity-90 active:scale-[0.96] flex items-center gap-1.5 cursor-pointer"
+                className="header-action label-caps px-3 py-1.5 rounded-lg transition-[transform,background-color,border-color,color,opacity] hover:opacity-90 active:scale-[0.96] flex items-center gap-1.5 cursor-pointer"
                 style={{
-                  fontSize: "10px",
-                  background: soundOn ? "rgba(34, 197, 94, 0.14)" : "rgba(255, 255, 255, 0.04)",
-                  border: `1px solid ${soundOn ? "rgba(34, 197, 94, 0.4)" : "rgba(255, 255, 255, 0.1)"}`,
+                  background: soundOn ? "rgba(46, 125, 50, 0.14)" : "rgba(200, 150, 62, 0.04)",
+                  border: `1px solid ${soundOn ? "rgba(46, 125, 50, 0.4)" : "rgba(200, 150, 62, 0.1)"}`,
                   color: soundOn ? "var(--ok)" : "var(--muted)",
                 }}
                 title={soundOn ? "Mute arcade sound effects" : "Enable arcade sound effects"}
@@ -882,12 +1014,12 @@ export default function BoothPage() {
                 <span className="hidden sm:inline">{soundOn ? "On" : "Muted"}</span>
               </button>
               <span
-                className="label-caps px-2.5 py-1.5 rounded-lg hidden sm:inline-block"
+                className="label-caps px-3 py-1.5 rounded-lg hidden sm:inline-block"
                 style={{
-                  fontSize: "10px",
-                  background: "#0a0b10",
+                  fontSize: "11px",
+                  background: "var(--surface)",
                   color: "var(--muted)",
-                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                  border: "1px solid rgba(200, 150, 62, 0.1)",
                 }}
               >
                 #{selectedGame + 1}/{games.length}
@@ -913,16 +1045,16 @@ export default function BoothPage() {
                         background: isActive
                           ? game.color
                           : isComplete
-                          ? "rgba(34, 197, 94, 0.18)"
-                          : "#111318",
+                          ? "rgba(46, 125, 50, 0.18)"
+                          : "var(--surface)",
                         border: `1px solid ${
                           isActive
                             ? game.color
                             : isComplete
                             ? "var(--ok)"
-                            : "rgba(255,255,255,0.12)"
+                            : "rgba(200, 150, 62, 0.12)"
                         }`,
-                        color: isActive ? "#090a0d" : isComplete ? "var(--ok)" : "var(--dim)",
+                        color: isActive ? "var(--bg)" : isComplete ? "var(--ok)" : "var(--dim-text)",
                         boxShadow: isActive ? `0 0 14px -2px ${game.color}` : "none",
                       }}
                     >
@@ -932,7 +1064,7 @@ export default function BoothPage() {
                       className="label-caps hidden sm:inline"
                       style={{
                         fontSize: "9px",
-                        color: isActive ? "#fff" : isComplete ? "var(--ok)" : "var(--dim)",
+                        color: isActive ? "var(--text)" : isComplete ? "var(--ok)" : "var(--dim-text)",
                       }}
                     >
                       {s.label}
@@ -942,7 +1074,7 @@ export default function BoothPage() {
                     <div
                       className="h-0.5 flex-1 rounded-full"
                       style={{
-                        background: isComplete ? "var(--ok)" : "rgba(255, 255, 255, 0.08)",
+                        background: isComplete ? "var(--ok)" : "rgba(200, 150, 62, 0.08)",
                       }}
                     />
                   )}
@@ -956,7 +1088,7 @@ export default function BoothPage() {
             <section
               className="rounded-2xl overflow-hidden shadow-xl"
               style={{
-                background: "#0d0f15",
+                background: "var(--surface)",
                 border: `2px solid ${game.color}55`,
                 boxShadow: `0 12px 30px -16px ${game.color}66`,
               }}
@@ -968,15 +1100,15 @@ export default function BoothPage() {
               />
               <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-arcade text-sm sm:text-base text-white truncate">
+                  <span className="font-arcade text-sm sm:text-base text-text truncate">
                     {game.label}
                   </span>
                   <span
                     className="font-mono text-[11px] font-bold px-2 py-0.5 rounded shrink-0"
                     style={{
-                      background: "#090a0d",
-                      color: "var(--coin)",
-                      border: "1px solid rgba(245, 158, 11, 0.4)",
+                      background: "var(--bg)",
+                      color: "var(--coin-text)",
+                      border: "1px solid rgba(245, 166, 35, 0.4)",
                     }}
                   >
                     {game.cost}c
@@ -990,16 +1122,16 @@ export default function BoothPage() {
                       }}
                       className="text-[11px] font-semibold px-2 py-0.5 rounded cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: "rgba(255, 255, 255, 0.06)",
+                        background: "rgba(200, 150, 62, 0.06)",
                         color: "var(--muted)",
-                        border: "1px solid rgba(255, 255, 255, 0.12)",
+                        border: "1px solid rgba(200, 150, 62, 0.12)",
                       }}
                     >
                       Switch
                     </button>
                   )}
                   {boothLocked && (
-                    <span className="text-[10px] font-mono" style={{ color: "var(--coin)" }}>
+                    <span className="text-[10px] font-mono" style={{ color: "var(--coin-text)" }}>
                       🔒
                     </span>
                   )}
@@ -1010,21 +1142,21 @@ export default function BoothPage() {
                     <span
                       className="text-xs font-mono px-2.5 py-1 rounded-lg flex items-center gap-1.5"
                       style={{
-                        background: "#090a0d",
-                        border: "1px solid rgba(255, 255, 255, 0.12)",
+                        background: "var(--bg)",
+                        border: "1px solid rgba(200, 150, 62, 0.12)",
                         color: "var(--text)",
                       }}
                     >
                       <span>👤 {card.name || "Player"}</span>
-                      <span style={{ color: "var(--coin)" }}>· {card.coins}c</span>
+                      <span style={{ color: "var(--coin-text)" }}>· {card.coins}c</span>
                     </span>
                   )}
                   {playMode === "group" && groupPlayers.length > 0 && (
                     <span
                       className="text-xs font-mono px-2.5 py-1 rounded-lg"
                       style={{
-                        background: "rgba(34, 197, 94, 0.12)",
-                        border: "1px solid rgba(34, 197, 94, 0.35)",
+                        background: "rgba(46, 125, 50, 0.12)",
+                        border: "1px solid rgba(46, 125, 50, 0.35)",
                         color: "var(--ok)",
                       }}
                     >
@@ -1040,8 +1172,8 @@ export default function BoothPage() {
                     }}
                     className="text-xs font-mono px-2.5 py-1 rounded-lg cursor-pointer active:scale-[0.96] flex items-center gap-1.5"
                     style={{
-                      background: controlsOpen ? "rgba(56, 189, 248, 0.15)" : "#090a0d",
-                      border: `1px solid ${controlsOpen ? "var(--primary)" : "rgba(255, 255, 255, 0.14)"}`,
+                      background: controlsOpen ? "rgba(245, 166, 35, 0.15)" : "var(--bg)",
+                      border: `1px solid ${controlsOpen ? "var(--primary)" : "rgba(200, 150, 62, 0.14)"}`,
                       color: timerRunning ? "var(--ok)" : "var(--primary)",
                     }}
                   >
@@ -1050,7 +1182,7 @@ export default function BoothPage() {
                       {String(Math.floor(timerSeconds / 60)).padStart(2, "0")}:
                       {String(timerSeconds % 60).padStart(2, "0")}
                     </span>
-                    <span style={{ color: "var(--dim)" }}>·</span>
+                    <span style={{ color: "var(--dim-text)" }}>·</span>
                     <span>
                       {currentStatus === "open" ? "🟢" : currentStatus === "busy" ? "🔥" : "⏸"}
                     </span>
@@ -1061,7 +1193,7 @@ export default function BoothPage() {
               {controlsOpen && (
                 <div
                   className="px-4 py-3 border-t flex flex-col gap-3 animate-panel-in"
-                  style={{ borderColor: "rgba(255, 255, 255, 0.08)", background: "#090a0d" }}
+                  style={{ borderColor: "rgba(200, 150, 62, 0.08)", background: "var(--bg)" }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="label-caps" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -1070,9 +1202,9 @@ export default function BoothPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(34,197,94,0.16)", border: "rgba(34,197,94,0.45)" },
-                          { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin)", bg: "rgba(245,158,11,0.16)", border: "rgba(245,158,11,0.45)" },
-                          { id: "break" as BoothStatus, label: "⏸ Break", color: "var(--err)", bg: "rgba(239,68,68,0.16)", border: "rgba(239,68,68,0.45)" },
+                          { id: "open" as BoothStatus, label: "🟢 Open", color: "var(--ok)", bg: "rgba(46, 125, 50, 0.16)", border: "rgba(46, 125, 50, 0.45)" },
+                          { id: "busy" as BoothStatus, label: "🔥 Busy", color: "var(--coin-text)", bg: "rgba(245, 166, 35, 0.16)", border: "rgba(245, 166, 35, 0.45)" },
+                          { id: "break" as BoothStatus, label: "⏸ Break", color: "var(--err)", bg: "rgba(183, 28, 28, 0.16)", border: "rgba(183, 28, 28, 0.45)" },
                         ]
                       ).map((opt) => {
                         const active = currentStatus === opt.id;
@@ -1084,8 +1216,8 @@ export default function BoothPage() {
                             className="px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer active:scale-[0.96]"
                             style={{
                               background: active ? opt.bg : "var(--surface)",
-                              color: active ? opt.color : "var(--dim)",
-                              border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
+                              color: active ? opt.color : "var(--dim-text)",
+                              border: `1px solid ${active ? opt.border : "rgba(200, 150, 62, 0.08)"}`,
                             }}
                           >
                             {opt.label}
@@ -1102,9 +1234,9 @@ export default function BoothPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          { id: "empty" as BoothQueue, label: "✨ No Line", color: "var(--ok)", bg: "rgba(34,197,94,0.14)", border: "rgba(34,197,94,0.4)" },
-                          { id: "short" as BoothQueue, label: "👥 Short", color: "var(--coin)", bg: "rgba(245,158,11,0.14)", border: "rgba(245,158,11,0.4)" },
-                          { id: "long" as BoothQueue, label: "⏳ Long", color: "var(--err)", bg: "rgba(239,68,68,0.14)", border: "rgba(239,68,68,0.4)" },
+                          { id: "empty" as BoothQueue, label: "✨ No Line", color: "var(--ok)", bg: "rgba(46, 125, 50, 0.14)", border: "rgba(46, 125, 50, 0.4)" },
+                          { id: "short" as BoothQueue, label: "👥 Short", color: "var(--coin-text)", bg: "rgba(245, 166, 35, 0.14)", border: "rgba(245, 166, 35, 0.4)" },
+                          { id: "long" as BoothQueue, label: "⏳ Long", color: "var(--err)", bg: "rgba(183, 28, 28, 0.14)", border: "rgba(183, 28, 28, 0.4)" },
                         ]
                       ).map((opt) => {
                         const active = (boothQueues[game.id] ?? "empty") === opt.id;
@@ -1116,8 +1248,8 @@ export default function BoothPage() {
                             className="px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer active:scale-[0.96]"
                             style={{
                               background: active ? opt.bg : "var(--surface)",
-                              color: active ? opt.color : "var(--dim)",
-                              border: `1px solid ${active ? opt.border : "rgba(255,255,255,0.08)"}`,
+                              color: active ? opt.color : "var(--dim-text)",
+                              border: `1px solid ${active ? opt.border : "rgba(200, 150, 62, 0.08)"}`,
                             }}
                           >
                             {opt.label}
@@ -1128,7 +1260,7 @@ export default function BoothPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary)" }}>
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary-text)" }}>
                       Round Timer
                     </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -1143,9 +1275,9 @@ export default function BoothPage() {
                           }}
                           className="px-2 py-0.5 rounded text-[11px] font-mono cursor-pointer active:scale-[0.96]"
                           style={{
-                            background: timerPreset === sec ? "rgba(56,189,248,0.14)" : "transparent",
-                            border: `1px solid ${timerPreset === sec ? "rgba(56,189,248,0.4)" : "rgba(255,255,255,0.1)"}`,
-                            color: timerPreset === sec ? "var(--primary)" : "var(--dim)",
+                            background: timerPreset === sec ? "rgba(245, 166, 35, 0.14)" : "transparent",
+                            border: `1px solid ${timerPreset === sec ? "rgba(245, 166, 35, 0.4)" : "rgba(200, 150, 62, 0.1)"}`,
+                            color: timerPreset === sec ? "var(--primary)" : "var(--dim-text)",
                           }}
                         >
                           {sec / 60}m
@@ -1159,9 +1291,9 @@ export default function BoothPage() {
                         }}
                         className="px-2.5 py-0.5 rounded text-[11px] font-bold cursor-pointer active:scale-[0.96]"
                         style={{
-                          background: timerRunning ? "rgba(245,158,11,0.18)" : "rgba(34,197,94,0.18)",
+                          background: timerRunning ? "rgba(245, 166, 35, 0.18)" : "rgba(46, 125, 50, 0.18)",
                           color: timerRunning ? "var(--coin)" : "var(--ok)",
-                          border: `1px solid ${timerRunning ? "rgba(245,158,11,0.45)" : "rgba(34,197,94,0.45)"}`,
+                          border: `1px solid ${timerRunning ? "rgba(245, 166, 35, 0.45)" : "rgba(46, 125, 50, 0.45)"}`,
                         }}
                       >
                         {timerRunning ? "Pause" : "Start"}
@@ -1174,9 +1306,9 @@ export default function BoothPage() {
                         }}
                         className="px-2 py-0.5 rounded text-[11px] cursor-pointer active:scale-[0.96]"
                         style={{
-                          background: "rgba(255,255,255,0.05)",
+                          background: "rgba(200, 150, 62, 0.05)",
                           color: "var(--muted)",
-                          border: "1px solid rgba(255,255,255,0.1)",
+                          border: "1px solid rgba(200, 150, 62, 0.1)",
                         }}
                       >
                         Reset
@@ -1192,9 +1324,9 @@ export default function BoothPage() {
             <div
               className="px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2"
               style={{
-                background: "rgba(245, 158, 11, 0.14)",
-                border: "1px solid rgba(245, 158, 11, 0.45)",
-                color: "var(--coin)",
+                background: "rgba(245, 166, 35, 0.14)",
+                border: "1px solid rgba(245, 166, 35, 0.45)",
+                color: "var(--coin-text)",
               }}
             >
               <span>
@@ -1209,19 +1341,19 @@ export default function BoothPage() {
             <section
               className="rounded-2xl overflow-hidden shadow-2xl animate-panel-in"
               style={{
-                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
                 border: `2px solid ${game.color}55`,
               }}
             >
               <div
                 className="px-5 py-3.5 flex items-center justify-between gap-2 border-b"
-                style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.08)" }}
+                style={{ background: "rgba(200, 150, 62, 0.03)", borderColor: "rgba(200, 150, 62, 0.08)" }}
               >
                 <div>
                   <span className="label-caps" style={{ color: game.color }}>
                     Cabinet Select
                   </span>
-                  <h2 className="font-arcade text-lg text-white">Choose Arcade Station</h2>
+                  <h2 className="font-arcade text-lg text-text">Choose Arcade Station</h2>
                 </div>
                 <button
                   type="button"
@@ -1238,9 +1370,9 @@ export default function BoothPage() {
                   className="label-caps px-3 py-1.5 rounded-lg transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
                   style={{
                     fontSize: "10px",
-                    background: boothLocked ? "rgba(245, 158, 11, 0.16)" : "rgba(255, 255, 255, 0.05)",
+                    background: boothLocked ? "rgba(245, 166, 35, 0.16)" : "rgba(200, 150, 62, 0.05)",
                     color: boothLocked ? "var(--coin)" : "var(--muted)",
-                    border: `1px solid ${boothLocked ? "rgba(245, 158, 11, 0.45)" : "rgba(255, 255, 255, 0.1)"}`,
+                    border: `1px solid ${boothLocked ? "rgba(245, 166, 35, 0.45)" : "rgba(200, 150, 62, 0.1)"}`,
                   }}
                 >
                   {boothLocked ? "🔒 Locked" : "🔓 Lock Cabinet"}
@@ -1274,25 +1406,25 @@ export default function BoothPage() {
                         }}
                         className="rounded-xl overflow-hidden text-left cursor-pointer active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-[transform,border-color,box-shadow]"
                         style={{
-                          background: active ? `${g.color}1c` : "#090a0d",
-                          border: `1px solid ${active ? g.color : "rgba(255, 255, 255, 0.08)"}`,
-                          borderBottom: `3px solid ${active ? g.color : "rgba(255,255,255,0.05)"}`,
+                          background: active ? `${g.color}1c` : "var(--bg)",
+                          border: `1px solid ${active ? g.color : "rgba(200, 150, 62, 0.08)"}`,
+                          borderBottom: `3px solid ${active ? g.color : "rgba(200, 150, 62, 0.05)"}`,
                           boxShadow: active ? `0 8px 20px -8px ${g.color}88` : "none",
                         }}
                       >
                         <div className="h-1.5 w-full" style={{ background: g.color }} />
                         <div className="p-3">
-                          <span className="block truncate font-arcade text-xs text-white">
+                          <span className="block truncate font-arcade text-xs text-text">
                             {g.label}
                           </span>
                           <span className="flex items-center justify-between gap-1 text-[10px] font-mono mt-1">
-                            <span style={{ color: active ? g.color : "var(--dim)" }}>{g.cost}c</span>
+                            <span style={{ color: active ? g.color : "var(--dim-text)" }}>{g.cost}c</span>
                             {g.oncePerCard && (
                               <span
                                 className="px-1 rounded font-bold"
                                 style={{
-                                  background: "rgba(251, 113, 133, 0.16)",
-                                  color: "var(--secondary)",
+                                  background: "rgba(192, 57, 43, 0.16)",
+                                  color: "var(--secondary-text)",
                                 }}
                               >
                                 1×
@@ -1309,13 +1441,13 @@ export default function BoothPage() {
                 <div
                   className="p-4 rounded-xl flex flex-col gap-2"
                   style={{
-                    background: "#090a0d",
+                    background: "var(--bg)",
                     border: `1px solid ${game.color}44`,
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-arcade text-base text-white">{game.label}</span>
-                    <span className="font-mono text-xs font-bold" style={{ color: "var(--coin)" }}>
+                    <span className="font-arcade text-base text-text">{game.label}</span>
+                    <span className="font-mono text-xs font-bold" style={{ color: "var(--coin-text)" }}>
                       {game.cost} COINS
                     </span>
                   </div>
@@ -1326,8 +1458,8 @@ export default function BoothPage() {
                   )}
                   <div className="flex items-center gap-3 text-xs font-mono pt-1">
                     <span style={{ color: "var(--ok)" }}>Grand: {game.rewards.grand} tix</span>
-                    <span style={{ color: "var(--dim)" }}>·</span>
-                    <span style={{ color: "var(--primary)" }}>Minor: {game.rewards.minor} tix</span>
+                    <span style={{ color: "var(--dim-text)" }}>·</span>
+                    <span style={{ color: "var(--primary-text)" }}>Minor: {game.rewards.minor} tix</span>
                   </div>
                 </div>
 
@@ -1340,8 +1472,8 @@ export default function BoothPage() {
                   className="w-full rounded-xl py-4 font-arcade text-base font-bold cursor-pointer active:scale-[0.96] transition-[transform,filter]"
                   style={{
                     minHeight: "54px",
-                    background: `linear-gradient(135deg, ${game.color}, #0284c7)`,
-                    color: "#090a0d",
+                    background: `linear-gradient(135deg, ${game.color}, var(--primary))`,
+                    color: "var(--bg)",
                     borderBottom: "4px solid rgba(0,0,0,0.45)",
                   }}
                 >
@@ -1356,7 +1488,7 @@ export default function BoothPage() {
             <div className="flex flex-col gap-4 max-w-xl w-full mx-auto animate-panel-in">
               <div
                 className="grid grid-cols-2 gap-1.5 p-1.5 rounded-xl"
-                style={{ background: "#090a0d", border: "1px solid rgba(255, 255, 255, 0.08)" }}
+                style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
               >
                 <button
                   type="button"
@@ -1368,9 +1500,9 @@ export default function BoothPage() {
                   }}
                   className="py-2.5 px-3 rounded-lg text-xs font-bold transition-[background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: playMode === "solo" ? "rgba(56, 189, 248, 0.16)" : "transparent",
+                    background: playMode === "solo" ? "rgba(245, 166, 35, 0.16)" : "transparent",
                     color: playMode === "solo" ? "var(--primary)" : "var(--muted)",
-                    border: playMode === "solo" ? "1px solid rgba(56, 189, 248, 0.45)" : "1px solid transparent",
+                    border: playMode === "solo" ? "1px solid rgba(245, 166, 35, 0.45)" : "1px solid transparent",
                   }}
                 >
                   <span>🕹️ Solo Player</span>
@@ -1385,16 +1517,16 @@ export default function BoothPage() {
                   }}
                   className="py-2.5 px-3 rounded-lg text-xs font-bold transition-[background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: playMode === "group" ? "rgba(34, 197, 94, 0.16)" : "transparent",
+                    background: playMode === "group" ? "rgba(46, 125, 50, 0.16)" : "transparent",
                     color: playMode === "group" ? "var(--ok)" : "var(--muted)",
-                    border: playMode === "group" ? "1px solid rgba(34, 197, 94, 0.45)" : "1px solid transparent",
+                    border: playMode === "group" ? "1px solid rgba(46, 125, 50, 0.45)" : "1px solid transparent",
                   }}
                 >
                   <span>👥 Group Match</span>
                   {groupPlayers.length > 0 && (
                     <span
                       className="font-mono text-[10px] px-1.5 rounded-full font-bold"
-                      style={{ background: "var(--ok)", color: "#090a0d" }}
+                      style={{ background: "var(--ok)", color: "var(--bg)" }}
                     >
                       {groupPlayers.length}
                     </span>
@@ -1405,7 +1537,7 @@ export default function BoothPage() {
               <section
                 className="rounded-2xl overflow-hidden shadow-2xl"
                 style={{
-                  background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                  background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
                   border: `1px solid ${game.color}55`,
                 }}
               >
@@ -1413,7 +1545,7 @@ export default function BoothPage() {
                   className="px-5 py-3 flex items-center justify-between border-b"
                   style={{ background: `${game.color}14`, borderColor: `${game.color}33` }}
                 >
-                  <span className="label-caps" style={{ color: "var(--primary)" }}>
+                  <span className="label-caps" style={{ color: "var(--primary-text)" }}>
                     {playMode === "group" ? "Player Slot · Multi-Scan" : "Player Slot · Card Reader"}
                   </span>
                   {playMode === "solo" && (
@@ -1428,9 +1560,9 @@ export default function BoothPage() {
                       className="label-caps px-2.5 py-1 rounded transition-[transform,background-color,border-color,color] cursor-pointer active:scale-[0.96]"
                       style={{
                         fontSize: "9px",
-                        background: keepCameraOpen ? "rgba(56, 189, 248, 0.2)" : "rgba(255, 255, 255, 0.05)",
+                        background: keepCameraOpen ? "rgba(245, 166, 35, 0.2)" : "rgba(200, 150, 62, 0.05)",
                         color: keepCameraOpen ? "var(--primary)" : "var(--muted)",
-                        border: `1px solid ${keepCameraOpen ? "var(--primary)" : "rgba(255, 255, 255, 0.12)"}`,
+                        border: `1px solid ${keepCameraOpen ? "var(--primary)" : "rgba(200, 150, 62, 0.12)"}`,
                       }}
                     >
                       {keepCameraOpen ? "📷 Always-On: ON" : "📷 Keep Camera Open"}
@@ -1461,9 +1593,9 @@ export default function BoothPage() {
                       className="w-full rounded-xl py-4 px-5 font-arcade text-base font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96]"
                       style={{
                         minHeight: "56px",
-                        background: "linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)",
-                        color: "#090a0d",
-                        borderBottom: "4px solid #0369a1",
+                        background: "linear-gradient(135deg, var(--primary) 0%, var(--primary) 100%)",
+                        color: "var(--bg)",
+                        borderBottom: "4px solid var(--primary)",
                       }}
                       id="booth-camera-btn"
                     >
@@ -1472,11 +1604,11 @@ export default function BoothPage() {
                   )}
 
                   <div className="flex items-center gap-2">
-                    <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+                    <div className="flex-1 h-px" style={{ background: "rgba(200, 150, 62, 0.08)" }} />
                     <span className="text-xs uppercase font-semibold" style={{ color: "var(--muted)" }}>
                       or enter ID
                     </span>
-                    <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+                    <div className="flex-1 h-px" style={{ background: "rgba(200, 150, 62, 0.08)" }} />
                   </div>
 
                   <div className="flex gap-2">
@@ -1499,7 +1631,7 @@ export default function BoothPage() {
                   </div>
 
                   {playMode === "group" && (
-                    <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                    <div className="flex flex-col gap-3 pt-2 border-t" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-mono uppercase font-bold" style={{ color: "var(--ok)" }}>
                           Roster ({groupPlayers.length} Players)
@@ -1522,14 +1654,14 @@ export default function BoothPage() {
                         </p>
                       ) : (
                         <>
-                          <ul className="divide-y max-h-56 overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                          <ul className="divide-y max-h-56 overflow-y-auto" style={{ borderColor: "rgba(200, 150, 62, 0.06)" }}>
                             {groupPlayers.map((p, idx) => (
                               <li key={p.card.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                                <span className="font-semibold text-white truncate">
+                                <span className="font-semibold text-text truncate">
                                   #{idx + 1} {p.card.name || "Player"}
                                 </span>
                                 <div className="flex items-center gap-2 shrink-0">
-                                  <span className="font-mono font-bold" style={{ color: "var(--coin)" }}>
+                                  <span className="font-mono font-bold" style={{ color: "var(--coin-text)" }}>
                                     {p.card.coins}c
                                   </span>
                                   <button
@@ -1568,7 +1700,7 @@ export default function BoothPage() {
             <section
               className="rounded-2xl overflow-hidden max-w-xl w-full mx-auto shadow-2xl animate-panel-in"
               style={{
-                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
+                background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
                 border: `1px solid ${game.color}55`,
               }}
             >
@@ -1577,10 +1709,10 @@ export default function BoothPage() {
                 style={{ background: `${game.color}14`, borderColor: `${game.color}33` }}
               >
                 <div>
-                  <span className="label-caps" style={{ color: "var(--coin)" }}>
+                  <span className="label-caps" style={{ color: "var(--coin-text)" }}>
                     Coin Slot · Entry Wager
                   </span>
-                  <h2 className="font-arcade text-lg text-white">
+                  <h2 className="font-arcade text-lg text-text">
                     {playMode === "group" ? `Charge ${groupPlayers.length} Players` : `Charge ${card?.name || "Player"}`}
                   </h2>
                 </div>
@@ -1610,14 +1742,17 @@ export default function BoothPage() {
                           playTapSound();
                           setIsCustomBet(false);
                           setBet(String(amount));
+                          if (playMode === "group") {
+                            setGroupPlayers((prev) => prev.map((p) => ({ ...p, wager: amount })));
+                          }
                         }}
                         className="rounded-xl py-3 text-sm font-bold transition-[transform,background-color,border-color,color,box-shadow] cursor-pointer active:scale-[0.96]"
                         style={{
-                          background: isActive ? `${game.color}28` : "#090a0d",
-                          border: `1px solid ${isActive ? game.color : "rgba(255,255,255,0.1)"}`,
-                          borderBottom: `4px solid ${isActive ? game.color : "#050608"}`,
+                          background: isActive ? `${game.color}28` : "var(--bg)",
+                          border: `1px solid ${isActive ? game.color : "rgba(200, 150, 62, 0.1)"}`,
+                          borderBottom: `4px solid ${isActive ? game.color : "var(--bg)"}`,
                           boxShadow: isActive ? `0 6px 16px -6px ${game.color}` : "none",
-                          color: isActive ? "#fff" : "var(--muted)",
+                          color: isActive ? "var(--text)" : "var(--muted)",
                           fontFamily: "var(--font-mono)",
                         }}
                       >
@@ -1637,7 +1772,7 @@ export default function BoothPage() {
                   className="rounded-lg py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
                   style={{
                     background: isCustomBet ? `${game.color}18` : "transparent",
-                    border: `1px solid ${isCustomBet ? game.color : "rgba(255,255,255,0.1)"}`,
+                    border: `1px solid ${isCustomBet ? game.color : "rgba(200, 150, 62, 0.1)"}`,
                     color: isCustomBet ? game.color : "var(--muted)",
                   }}
                 >
@@ -1650,7 +1785,16 @@ export default function BoothPage() {
                     type="number"
                     min={1}
                     value={bet}
-                    onChange={(e) => setBet(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setBet(next);
+                      if (playMode === "group") {
+                        const amount = parseInt(next, 10);
+                        if (Number.isFinite(amount) && amount > 0) {
+                          setGroupPlayers((prev) => prev.map((p) => ({ ...p, wager: amount })));
+                        }
+                      }
+                    }}
                     placeholder="Enter custom amount"
                     className="w-full"
                     style={{ borderColor: game.color }}
@@ -1664,11 +1808,11 @@ export default function BoothPage() {
                     {(eventPlayDiscount > 0 || matchingPlayVouchers.length > 0) && (
                       <div
                         className="p-3 rounded-xl flex flex-col gap-2"
-                        style={{ background: "rgba(0, 240, 255, 0.06)", border: "1px solid rgba(0, 240, 255, 0.25)" }}
+                        style={{ background: "rgba(245, 166, 35, 0.06)", border: "1px solid rgba(245, 166, 35, 0.25)" }}
                       >
                         {eventPlayDiscount > 0 && (
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold" style={{ color: "var(--coin)" }}>
+                            <span className="font-bold" style={{ color: "var(--coin-text)" }}>
                               🏷️ Live Event Discount Active
                             </span>
                             <span className="font-mono font-bold" style={{ color: "var(--ok)" }}>
@@ -1678,7 +1822,7 @@ export default function BoothPage() {
                         )}
                         {matchingPlayVouchers.length > 0 && (
                           <div className="flex flex-col gap-1.5">
-                            <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary)" }}>
+                            <span className="label-caps" style={{ fontSize: "9px", color: "var(--primary-text)" }}>
                               🎟️ Player Vouchers ({matchingPlayVouchers.length}) — Tap to Apply
                             </span>
                             <div className="flex flex-wrap gap-1.5">
@@ -1694,9 +1838,9 @@ export default function BoothPage() {
                                     }}
                                     className="px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-[transform,background-color,border-color,color]"
                                     style={{
-                                      background: selected ? "var(--primary)" : "#090a0d",
-                                      color: selected ? "#090a0d" : "var(--primary)",
-                                      border: `1px solid ${selected ? "var(--primary)" : "rgba(0,240,255,0.4)"}`,
+                                      background: selected ? "var(--primary)" : "var(--bg)",
+                                      color: selected ? "var(--bg)" : "var(--primary)",
+                                      border: `1px solid ${selected ? "var(--primary)" : "rgba(245, 166, 35, 0.4)"}`,
                                     }}
                                   >
                                     {selected ? "✓ " : ""}{v.label}
@@ -1711,7 +1855,7 @@ export default function BoothPage() {
 
                     <div
                       className="p-3.5 rounded-xl flex items-center justify-between gap-3"
-                      style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
+                      style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                     >
                       <div>
                         <span className="label-caps block" style={{ fontSize: "9px", color: "var(--muted)" }}>
@@ -1722,7 +1866,7 @@ export default function BoothPage() {
                             {effectiveBet}
                           </span>
                           {effectiveBet !== rawBetNum && rawBetNum > 0 && (
-                            <span className="text-xs font-mono line-through" style={{ color: "var(--dim)" }}>
+                            <span className="text-xs font-mono line-through" style={{ color: "var(--dim-text)" }}>
                               {rawBetNum}
                             </span>
                           )}
@@ -1743,10 +1887,10 @@ export default function BoothPage() {
                         style={{
                           minHeight: "50px",
                           background: effectiveBet === 0
-                            ? "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)"
-                            : "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                          color: "#090a0d",
-                          borderBottom: effectiveBet === 0 ? "4px solid #14532d" : "4px solid #92400e",
+                            ? "linear-gradient(135deg, var(--ok) 0%, var(--ok) 100%)"
+                            : "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                          color: "var(--bg)",
+                          borderBottom: effectiveBet === 0 ? "4px solid var(--ok)" : "4px solid var(--muted)",
                         }}
                       >
                         {loading ? "Charging…" : effectiveBet === 0 ? "Use Free Play →" : "Insert Coins →"}
@@ -1763,7 +1907,7 @@ export default function BoothPage() {
                       );
                     })()}
 
-                    <div className="pt-2 border-t flex justify-end" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                    <div className="pt-2 border-t flex justify-end" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                       <button
                         type="button"
                         id="booth-free-play-btn"
@@ -1785,34 +1929,68 @@ export default function BoothPage() {
                 {playMode === "group" && (
                   <>
                     <div
-                      className="p-3 rounded-xl flex items-center justify-between text-xs"
-                      style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
+                      className="p-3 rounded-xl flex flex-col gap-2"
+                      style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                     >
-                      <div>
-                        <span style={{ color: "var(--muted)" }}>Per player:</span>
-                        <p className="font-mono font-bold text-sm" style={{ color: "var(--coin)" }}>
-                          {parseInt(bet, 10) || game.cost} coins
-                        </p>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="label-caps" style={{ fontSize: "9px", color: "var(--coin-text)" }}>
+                          Per-Player Charges
+                        </span>
+                        <span className="font-mono font-bold text-sm" style={{ color: "var(--primary-text)" }}>
+                          Total {groupPlayers.reduce((sum, p) => sum + (p.wager ?? 0), 0)} coins
+                        </span>
                       </div>
-                      <div className="text-right">
-                        <span style={{ color: "var(--muted)" }}>Total Group Pool:</span>
-                        <p className="font-mono font-bold text-sm" style={{ color: "var(--primary)" }}>
-                          {groupPlayers.length * (parseInt(bet, 10) || game.cost)} coins
-                        </p>
-                      </div>
+                      <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+                        Presets above set everyone; edit an amount to charge that player differently.
+                      </p>
+                      <ul className="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1">
+                        {groupPlayers.map((p) => {
+                          const wager = p.wager ?? 0;
+                          const short = wager > 0 && p.card.coins < wager;
+                          return (
+                            <li key={p.card.id} className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-text truncate">
+                                  {p.card.name || "Player"}
+                                </p>
+                                <p
+                                  className="text-[11px] font-mono"
+                                  style={{ color: short ? "var(--err)" : "var(--muted)" }}
+                                >
+                                  {p.card.coins}c available{short ? ` · short ${wager - p.card.coins}c` : ""}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={wager || ""}
+                                  onChange={(e) => handleGroupWagerChange(p.card.id, e.target.value)}
+                                  aria-label={`Charge for ${p.card.name || "player"}`}
+                                  className="w-20 text-right font-mono font-bold"
+                                  style={{ borderColor: short ? "var(--err)" : game.color }}
+                                />
+                                <span className="text-[11px] font-mono" style={{ color: "var(--muted)" }}>
+                                  c
+                                </span>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </div>
                     <button
                       type="button"
                       onClick={handleGroupCharge}
-                      disabled={loading || groupPlayers.some((p) => p.card.coins < (parseInt(bet, 10) || game.cost))}
+                      disabled={loading || groupPlayers.some((p) => !p.wager || p.wager <= 0 || p.card.coins < p.wager)}
                       className="w-full rounded-xl py-3.5 font-arcade text-base font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96] disabled:opacity-45"
                       style={{
-                        background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                        color: "#090a0d",
-                        borderBottom: "4px solid #92400e",
+                        background: "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                        color: "var(--bg)",
+                        borderBottom: "4px solid var(--muted)",
                       }}
                     >
-                      <span>⚡ Charge All ({groupPlayers.length} Players)</span>
+                      <span>⚡ Charge {groupPlayers.length} Players</span>
                     </button>
                   </>
                 )}
@@ -1825,21 +2003,21 @@ export default function BoothPage() {
             <section
               className="rounded-2xl overflow-hidden max-w-xl w-full mx-auto shadow-2xl animate-panel-in"
               style={{
-                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
-                border: "1px solid rgba(56, 189, 248, 0.4)",
+                background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
+                border: "1px solid rgba(245, 166, 35, 0.4)",
               }}
             >
               <div
                 className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b"
-                style={{ background: "rgba(56, 189, 248, 0.09)", borderColor: "rgba(56, 189, 248, 0.25)" }}
+                style={{ background: "rgba(245, 166, 35, 0.09)", borderColor: "rgba(245, 166, 35, 0.25)" }}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0" style={{ background: "var(--ok)" }} />
                   <div className="min-w-0">
-                    <p className="text-xs font-bold truncate text-white">
+                    <p className="text-xs font-bold truncate text-text">
                       LIVE ROUND · {game.label}
                     </p>
-                    <p className="text-xs font-mono" style={{ color: "var(--coin)" }}>
+                    <p className="text-xs font-mono" style={{ color: "var(--coin-text)" }}>
                       Wager: {chargedBet ?? 0} coins
                     </p>
                   </div>
@@ -1851,7 +2029,7 @@ export default function BoothPage() {
                   disabled={loading}
                   className="text-xs px-2.5 py-1 rounded font-semibold shrink-0 cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: "rgba(239,68,68,0.15)",
+                    background: "rgba(183, 28, 28, 0.15)",
                     border: "1px solid var(--err)",
                     color: "var(--err)",
                   }}
@@ -1861,7 +2039,7 @@ export default function BoothPage() {
               </div>
 
               <div className="p-5 flex flex-col gap-4">
-                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl" style={{ background: "#090a0d" }}>
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl" style={{ background: "var(--bg)" }}>
                   {(
                     [
                       { id: "tiers", label: "🏆 Tiers" },
@@ -1880,7 +2058,7 @@ export default function BoothPage() {
                       className="py-2 px-2 text-xs font-bold rounded-lg transition-[background-color,color] text-center cursor-pointer active:scale-[0.96]"
                       style={{
                         background: outcomeMode === t.id ? "var(--surface-2)" : "transparent",
-                        color: outcomeMode === t.id ? "#fff" : "var(--muted)",
+                        color: outcomeMode === t.id ? "var(--text)" : "var(--muted)",
                       }}
                     >
                       {t.label}
@@ -1891,9 +2069,9 @@ export default function BoothPage() {
                 {matchingBoostVouchers.length > 0 && (
                   <div
                     className="p-2.5 rounded-xl flex flex-col gap-1.5"
-                    style={{ background: "rgba(255, 0, 127, 0.08)", border: "1px solid rgba(255, 0, 127, 0.3)" }}
+                    style={{ background: "rgba(192, 57, 43, 0.08)", border: "1px solid rgba(192, 57, 43, 0.3)" }}
                   >
-                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--secondary)" }}>
+                    <span className="label-caps" style={{ fontSize: "9px", color: "var(--secondary-text)" }}>
                       ⚡ Ticket Boost Vouchers — Tap to Apply to Next Win
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -1909,9 +2087,9 @@ export default function BoothPage() {
                             }}
                             className="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-[transform,background-color,border-color,color]"
                             style={{
-                              background: selected ? "var(--secondary)" : "#090a0d",
-                              color: selected ? "#090a0d" : "var(--secondary)",
-                              border: `1px solid ${selected ? "var(--secondary)" : "rgba(255,0,127,0.4)"}`,
+                              background: selected ? "var(--secondary)" : "var(--bg)",
+                              color: selected ? "var(--bg)" : "var(--secondary)",
+                              border: `1px solid ${selected ? "var(--secondary)" : "rgba(192, 57, 43, 0.4)"}`,
                             }}
                           >
                             {selected ? "✓ " : ""}{v.label}
@@ -1930,9 +2108,9 @@ export default function BoothPage() {
                       disabled={loading}
                       className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
-                        color: "#090a0d",
-                        borderBottom: "4px solid #14532d",
+                        background: "linear-gradient(135deg, var(--ok) 0%, var(--ok) 100%)",
+                        color: "var(--bg)",
+                        borderBottom: "4px solid var(--ok)",
                         minHeight: "58px",
                       }}
                     >
@@ -1945,9 +2123,9 @@ export default function BoothPage() {
                       disabled={loading}
                       className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: "#090a0d",
+                        background: "var(--bg)",
                         border: "2px solid var(--ok)",
-                        borderBottom: "4px solid #166534",
+                        borderBottom: "4px solid var(--ok)",
                         color: "var(--ok)",
                         minHeight: "58px",
                       }}
@@ -1962,7 +2140,7 @@ export default function BoothPage() {
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between text-xs px-1">
                       <span style={{ color: "var(--muted)" }}>
-                        Bet: <strong className="font-mono text-sm" style={{ color: "var(--coin)" }}>{currentBet} coins</strong>
+                        Bet: <strong className="font-mono text-sm" style={{ color: "var(--coin-text)" }}>{currentBet} coins</strong>
                       </span>
                       <span style={{ color: "var(--muted)" }}>
                         Return: <strong className="font-mono text-sm" style={{ color: "var(--ticket)" }}>{multiplierTickets} tickets</strong>
@@ -1985,9 +2163,9 @@ export default function BoothPage() {
                             }}
                             className="rounded-xl py-2.5 px-1 flex flex-col items-center justify-center cursor-pointer active:scale-[0.96]"
                             style={{
-                              background: isSelected ? "rgba(34,197,94,0.18)" : "#090a0d",
-                              border: `1px solid ${isSelected ? "var(--ok)" : "rgba(255,255,255,0.1)"}`,
-                              borderBottom: `3px solid ${isSelected ? "var(--ok)" : "#050608"}`,
+                              background: isSelected ? "rgba(46, 125, 50, 0.18)" : "var(--bg)",
+                              border: `1px solid ${isSelected ? "var(--ok)" : "rgba(200, 150, 62, 0.1)"}`,
+                              borderBottom: `3px solid ${isSelected ? "var(--ok)" : "var(--bg)"}`,
                               color: isSelected ? "var(--ok)" : "var(--text)",
                             }}
                           >
@@ -2013,8 +2191,8 @@ export default function BoothPage() {
                       }}
                       className="rounded-lg py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: isCustomMultiplier ? "rgba(34,197,94,0.14)" : "transparent",
-                        border: `1px solid ${isCustomMultiplier ? "var(--ok)" : "rgba(255,255,255,0.1)"}`,
+                        background: isCustomMultiplier ? "rgba(46, 125, 50, 0.14)" : "transparent",
+                        border: `1px solid ${isCustomMultiplier ? "var(--ok)" : "rgba(200, 150, 62, 0.1)"}`,
                         color: isCustomMultiplier ? "var(--ok)" : "var(--muted)",
                       }}
                     >
@@ -2032,7 +2210,7 @@ export default function BoothPage() {
                           value={customMultiplier}
                           onChange={(e) => setCustomMultiplier(e.target.value)}
                           className="flex-1 min-w-0 rounded px-3 py-2 text-sm outline-none font-mono"
-                          style={{ background: "#090a0d", border: "1px solid var(--ok)", color: "var(--text)" }}
+                          style={{ background: "var(--bg)", border: "1px solid var(--ok)", color: "var(--text)" }}
                           autoFocus
                         />
                         <div className="flex items-baseline gap-1 shrink-0 font-mono text-sm">
@@ -2051,9 +2229,9 @@ export default function BoothPage() {
                       disabled={loading || multiplierTickets <= 0}
                       className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: "linear-gradient(135deg, #22c55e 0%, #16a34a 100%)",
-                        color: "#090a0d",
-                        borderBottom: "4px solid #14532d",
+                        background: "linear-gradient(135deg, var(--ok) 0%, var(--ok) 100%)",
+                        color: "var(--bg)",
+                        borderBottom: "4px solid var(--ok)",
                         minHeight: "56px",
                       }}
                     >
@@ -2080,9 +2258,9 @@ export default function BoothPage() {
                             }}
                             className="rounded-xl py-2.5 text-sm font-bold cursor-pointer active:scale-[0.96]"
                             style={{
-                              background: isSelected ? "rgba(251,113,133,0.18)" : "#090a0d",
-                              border: `1px solid ${isSelected ? "var(--ticket)" : "rgba(255,255,255,0.1)"}`,
-                              borderBottom: `3px solid ${isSelected ? "var(--ticket)" : "#050608"}`,
+                              background: isSelected ? "rgba(192, 57, 43, 0.18)" : "var(--bg)",
+                              border: `1px solid ${isSelected ? "var(--ticket)" : "rgba(200, 150, 62, 0.1)"}`,
+                              borderBottom: `3px solid ${isSelected ? "var(--ticket)" : "var(--bg)"}`,
                               color: isSelected ? "var(--ticket)" : "var(--muted)",
                               fontFamily: "var(--font-mono)",
                             }}
@@ -2103,8 +2281,8 @@ export default function BoothPage() {
                       }}
                       className="rounded-lg py-2 text-xs font-semibold cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: isCustomTicket ? "rgba(251,113,133,0.14)" : "transparent",
-                        border: `1px solid ${isCustomTicket ? "var(--ticket)" : "rgba(255,255,255,0.1)"}`,
+                        background: isCustomTicket ? "rgba(192, 57, 43, 0.14)" : "transparent",
+                        border: `1px solid ${isCustomTicket ? "var(--ticket)" : "rgba(200, 150, 62, 0.1)"}`,
                         color: isCustomTicket ? "var(--ticket)" : "var(--muted)",
                       }}
                     >
@@ -2120,7 +2298,7 @@ export default function BoothPage() {
                         value={customTicket}
                         onChange={(e) => setCustomTicket(e.target.value)}
                         className="w-full rounded px-4 py-3 text-base outline-none font-mono"
-                        style={{ background: "#090a0d", border: "1px solid var(--ticket)", color: "var(--text)" }}
+                        style={{ background: "var(--bg)", border: "1px solid var(--ticket)", color: "var(--text)" }}
                         autoFocus
                       />
                     )}
@@ -2131,9 +2309,9 @@ export default function BoothPage() {
                       disabled={loading || activeCustomTickets <= 0}
                       className="rounded-xl flex items-center justify-between px-5 font-bold cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: "linear-gradient(135deg, #fb7185 0%, #e11d48 100%)",
-                        color: "#fff",
-                        borderBottom: "4px solid #9f1239",
+                        background: "linear-gradient(135deg, var(--ticket) 0%, var(--ticket) 100%)",
+                        color: "var(--text)",
+                        borderBottom: "4px solid var(--ticket)",
                         minHeight: "56px",
                       }}
                     >
@@ -2149,9 +2327,9 @@ export default function BoothPage() {
                   disabled={loading}
                   className="rounded-xl flex items-center justify-center font-semibold cursor-pointer active:scale-[0.96]"
                   style={{
-                    background: "#090a0d",
+                    background: "var(--bg)",
                     border: "1px solid var(--border)",
-                    borderBottom: "3px solid #050608",
+                    borderBottom: "3px solid var(--bg)",
                     color: "var(--muted)",
                     minHeight: "48px",
                   }}
@@ -2167,8 +2345,8 @@ export default function BoothPage() {
             <section
               className="rounded-2xl p-5 flex flex-col gap-4 max-w-2xl w-full mx-auto animate-panel-in"
               style={{
-                background: "linear-gradient(180deg, #161822 0%, #0e1017 100%)",
-                border: "1px solid rgba(34, 197, 94, 0.4)",
+                background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
+                border: "1px solid rgba(46, 125, 50, 0.4)",
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2176,7 +2354,7 @@ export default function BoothPage() {
                   <span className="label-caps" style={{ color: "var(--ok)" }}>
                     Scoreboard · Group Payouts
                   </span>
-                  <h3 className="font-arcade text-lg text-white mt-0.5">
+                  <h3 className="font-arcade text-lg text-text mt-0.5">
                     Distribute Round Payouts
                   </h3>
                 </div>
@@ -2185,7 +2363,7 @@ export default function BoothPage() {
                   onClick={handleGroupRefundAll}
                   disabled={loading}
                   className="text-xs font-bold px-2.5 py-1.5 rounded shrink-0 cursor-pointer active:scale-[0.96]"
-                  style={{ background: "rgba(239, 68, 68, 0.15)", color: "var(--err)", border: "1px solid var(--err)" }}
+                  style={{ background: "rgba(183, 28, 28, 0.15)", color: "var(--err)", border: "1px solid var(--err)" }}
                 >
                   ↩ Refund All
                 </button>
@@ -2193,7 +2371,7 @@ export default function BoothPage() {
 
               <div className="flex flex-col gap-2.5 max-h-96 overflow-y-auto pr-1">
                 {groupPlayers.map((p) => {
-                  const wager = groupChargedCost ?? (parseInt(bet, 10) || game.cost);
+                  const wager = p.chargedAmount ?? p.wager ?? (parseInt(bet, 10) || game.cost);
                   const awarded = p.awardedTickets !== undefined;
 
                   return (
@@ -2201,19 +2379,19 @@ export default function BoothPage() {
                       key={p.card.id}
                       className="p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       style={{
-                        background: awarded ? "rgba(34,197,94,0.08)" : "#090a0d",
-                        border: `1px solid ${awarded ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.08)"}`,
+                        background: awarded ? "rgba(46, 125, 50, 0.08)" : "var(--bg)",
+                        border: `1px solid ${awarded ? "rgba(46, 125, 50, 0.4)" : "rgba(200, 150, 62, 0.08)"}`,
                       }}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap min-w-0">
-                          <span className="font-bold text-sm truncate text-white">
+                          <span className="font-bold text-sm truncate text-text">
                             {p.card.name || "Player"}
                           </span>
                           {awarded && (
                             <span
                               className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0"
-                              style={{ background: "var(--ok)", color: "#090a0d" }}
+                              style={{ background: "var(--ok)", color: "var(--bg)" }}
                             >
                               ✓ {p.awardedLabel} (+{p.awardedTickets} tix)
                             </span>
@@ -2237,9 +2415,9 @@ export default function BoothPage() {
                           }
                           className="text-xs px-2.5 py-1.5 rounded-lg font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
                           style={{
-                            background: "rgba(245, 158, 11, 0.2)",
+                            background: "rgba(245, 166, 35, 0.2)",
                             border: "1px solid var(--coin)",
-                            color: "var(--coin)",
+                            color: "var(--coin-text)",
                           }}
                         >
                           🥇 1st ({Math.round(wager * (game.multipliers[game.multipliers.length - 1] ?? 2.0))}🎟️)
@@ -2256,9 +2434,9 @@ export default function BoothPage() {
                           }
                           className="text-xs px-2.5 py-1.5 rounded-lg font-bold cursor-pointer active:scale-[0.96] disabled:opacity-40"
                           style={{
-                            background: "rgba(56,189,248,0.14)",
+                            background: "rgba(245, 166, 35, 0.14)",
                             border: "1px solid var(--primary)",
-                            color: "var(--primary)",
+                            color: "var(--primary-text)",
                           }}
                         >
                           🥈 2nd ({Math.round(wager * (game.multipliers[1] ?? 0.5))}🎟️)
@@ -2301,30 +2479,30 @@ export default function BoothPage() {
             <section
               className="rounded-2xl overflow-hidden max-w-md w-full mx-auto shadow-2xl animate-panel-in"
               style={{
-                background: "#101219",
-                border: `2px solid ${outcomeResult.tickets > 0 ? "rgba(34,197,94,0.55)" : "rgba(255,255,255,0.14)"}`,
+                background: "var(--surface)",
+                border: `2px solid ${outcomeResult.tickets > 0 ? "rgba(46, 125, 50, 0.55)" : "rgba(200, 150, 62, 0.14)"}`,
               }}
             >
               <div
                 className="px-6 py-5 text-center border-b"
                 style={{
                   background: outcomeResult.tickets > 0
-                    ? "radial-gradient(circle at top, rgba(34,197,94,0.18), transparent 75%)"
-                    : "rgba(255,255,255,0.02)",
-                  borderColor: "rgba(255,255,255,0.08)",
+                    ? "radial-gradient(circle at top, rgba(46, 125, 50, 0.18), transparent 75%)"
+                    : "rgba(200, 150, 62, 0.02)",
+                  borderColor: "rgba(200, 150, 62, 0.08)",
                 }}
               >
                 <span
                   className="label-caps px-3 py-1 rounded-full inline-block mb-2"
                   style={{
-                    background: outcomeResult.tickets > 0 ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.06)",
+                    background: outcomeResult.tickets > 0 ? "rgba(46, 125, 50, 0.16)" : "rgba(200, 150, 62, 0.06)",
                     color: outcomeResult.tickets > 0 ? "var(--ok)" : "var(--muted)",
-                    border: `1px solid ${outcomeResult.tickets > 0 ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.1)"}`,
+                    border: `1px solid ${outcomeResult.tickets > 0 ? "rgba(46, 125, 50, 0.4)" : "rgba(200, 150, 62, 0.1)"}`,
                   }}
                 >
                   {outcomeResult.tickets > 0 ? "★ HIGH SCORE WIN ★" : "ROUND OVER"}
                 </span>
-                <h2 className="text-xl font-arcade text-white">{outcomeResult.label}</h2>
+                <h2 className="text-xl font-arcade text-text">{outcomeResult.label}</h2>
                 <p
                   className="font-mono font-bold text-4xl mt-2"
                   style={{ color: outcomeResult.tickets > 0 ? "var(--ticket)" : "var(--muted)" }}
@@ -2336,18 +2514,18 @@ export default function BoothPage() {
               <div className="p-5 flex flex-col gap-4">
                 <div
                   className="p-3.5 rounded-xl flex flex-col gap-2 text-xs"
-                  style={{ background: "#090a0d", border: "1px solid rgba(255,255,255,0.08)" }}
+                  style={{ background: "var(--bg)", border: "1px solid rgba(200, 150, 62, 0.08)" }}
                 >
                   <div className="flex items-center justify-between">
                     <span style={{ color: "var(--muted)" }}>Wagered</span>
-                    <span className="font-mono font-bold" style={{ color: "var(--coin)" }}>
+                    <span className="font-mono font-bold" style={{ color: "var(--coin-text)" }}>
                       {chargedBet ?? 0} coins
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span style={{ color: "var(--muted)" }}>Remaining Balance</span>
                     <div className="flex items-center gap-3 font-mono font-bold">
-                      <span style={{ color: "var(--coin)" }}>{card.coins}c</span>
+                      <span style={{ color: "var(--coin-text)" }}>{card.coins}c</span>
                       <span style={{ color: "var(--ticket)" }}>{card.tickets} tix</span>
                     </div>
                   </div>
@@ -2362,9 +2540,9 @@ export default function BoothPage() {
                       disabled={loading || card.coins < (chargedBet ?? (parseInt(bet, 10) || game.cost))}
                       className="w-full rounded-xl py-3.5 font-arcade text-sm font-bold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.96] disabled:opacity-45"
                       style={{
-                        background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                        color: "#090a0d",
-                        borderBottom: "4px solid #92400e",
+                        background: "linear-gradient(135deg, var(--coin) 0%, var(--secondary) 100%)",
+                        color: "var(--bg)",
+                        borderBottom: "4px solid var(--muted)",
                       }}
                     >
                       <span>⚡ Repeat &amp; Charge ({chargedBet ?? (parseInt(bet, 10) || game.cost)}c)</span>
@@ -2399,7 +2577,7 @@ export default function BoothPage() {
                 </div>
 
                 {lastAction && (
-                  <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+                  <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                     <span className="text-xs" style={{ color: "var(--muted)" }}>
                       Mistake on this round?
                     </span>
@@ -2410,7 +2588,7 @@ export default function BoothPage() {
                       disabled={loading}
                       className="text-xs font-bold px-3 py-1.5 rounded cursor-pointer active:scale-[0.96]"
                       style={{
-                        background: "rgba(239,68,68,0.15)",
+                        background: "rgba(183, 28, 28, 0.15)",
                         border: "1px solid var(--err)",
                         color: "var(--err)",
                       }}
@@ -2428,23 +2606,23 @@ export default function BoothPage() {
             <section
               className="rounded-2xl p-6 flex flex-col gap-4 max-w-lg w-full mx-auto animate-panel-in"
               style={{
-                background: "#101219",
-                border: "2px solid rgba(34, 197, 94, 0.45)",
+                background: "var(--surface)",
+                border: "2px solid rgba(46, 125, 50, 0.45)",
               }}
             >
               <div className="text-center">
                 <span className="label-caps" style={{ color: "var(--ok)" }}>
                   ✓ Group Match Complete
                 </span>
-                <h2 className="font-arcade text-xl text-white mt-1">
+                <h2 className="font-arcade text-xl text-text mt-1">
                   {game.label} Results
                 </h2>
               </div>
 
-              <ul className="divide-y" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+              <ul className="divide-y" style={{ borderColor: "rgba(200, 150, 62, 0.08)" }}>
                 {groupPlayers.map((p) => (
                   <li key={p.card.id} className="py-2.5 flex items-center justify-between text-xs">
-                    <span className="font-bold text-white">{p.card.name || "Player"}</span>
+                    <span className="font-bold text-text">{p.card.name || "Player"}</span>
                     <span className="font-mono font-bold" style={{ color: "var(--ticket)" }}>
                       {p.awardedTickets !== undefined ? `+${p.awardedTickets} tix` : "No payout"}
                     </span>
@@ -2488,21 +2666,21 @@ export default function BoothPage() {
                         <span
                           className="font-mono font-bold px-1.5 py-0.5 rounded text-[10px] shrink-0"
                           style={{
-                            background: item.type === "charge" ? "rgba(245,158,11,0.14)" : "rgba(34,197,94,0.14)",
+                            background: item.type === "charge" ? "rgba(245, 166, 35, 0.14)" : "rgba(46, 125, 50, 0.14)",
                             color: item.type === "charge" ? "var(--coin)" : "var(--ok)",
                           }}
                         >
                           {item.type === "charge" ? `-${item.amount}c` : `+${item.amount}tix`}
                         </span>
-                        <span className={`font-semibold truncate ${item.undone ? "line-through opacity-50" : "text-white"}`}>
+                        <span className={`font-semibold truncate ${item.undone ? "line-through opacity-50" : "text-text"}`}>
                           {item.playerName}
                         </span>
-                        <span className="truncate hidden sm:inline" style={{ color: "var(--dim)" }}>
+                        <span className="truncate hidden sm:inline" style={{ color: "var(--dim-text)" }}>
                           {item.label} · {item.time}
                         </span>
                       </div>
                       {item.undone ? (
-                        <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim)" }}>
+                        <span className="font-mono text-[10px] shrink-0" style={{ color: "var(--dim-text)" }}>
                           Undone
                         </span>
                       ) : (
@@ -2535,3 +2713,6 @@ export default function BoothPage() {
     </HostLock>
   );
 }
+
+
+

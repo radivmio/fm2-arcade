@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
@@ -17,10 +17,33 @@ interface QrCameraScannerProps {
   viewfinderClassName?: string;
 }
 
-function computeQrBox(viewfinderWidth: number, viewfinderHeight: number) {
-  const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-  const size = Math.max(50, Math.floor(minEdge * 0.75));
-  return { width: size, height: size };
+// html5-qrcode sizes its decode canvas to the on-screen viewfinder, so a QR that
+// is small in the room (a card shown on another phone's screen) reaches the
+// decoder only a few pixels wide per module. Laying the reader out at 3x and
+// scaling it back down with a transform gives the decoder a ~1000px frame while
+// the operator still sees a normal-sized preview.
+const DECODE_SCALE = 3;
+
+// Photo-of-a-screen scanning needs pixels: without this the browser hands back
+// a 640x480 stream and the QR is smeared before it is ever cropped.
+const MAX_RESOLUTION = { width: { ideal: 1920 }, height: { ideal: 1440 } } as const;
+
+function scanConstraints(
+  target: string | { facingMode: "environment" }
+): MediaTrackConstraints {
+  return typeof target === "string"
+    ? { deviceId: { exact: target }, ...MAX_RESOLUTION }
+    : { facingMode: "environment", ...MAX_RESOLUTION };
+}
+
+function scanConfig(target: string | { facingMode: "environment" }) {
+  return {
+    fps: 20,
+    // No qrbox: the whole visible frame is decoded, so the code does not have to
+    // be lined up inside the reticle — only somewhere in view.
+    disableFlip: true,
+    videoConstraints: scanConstraints(target),
+  };
 }
 
 export default function QrCameraScanner({
@@ -44,6 +67,7 @@ export default function QrCameraScanner({
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [videoAspect, setVideoAspect] = useState(4 / 3);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -107,6 +131,14 @@ export default function QrCameraScanner({
     }
   }
 
+  function syncVideoSurface() {
+    const videoEl = document.querySelector(`#${readerId} video`) as HTMLVideoElement | null;
+    if (videoEl?.videoWidth && videoEl.videoHeight) {
+      setVideoAspect(videoEl.videoWidth / videoEl.videoHeight);
+    }
+    detectTorchCapability();
+  }
+
   function detectTorchCapability() {
     try {
       const videoEl = document.querySelector(`#${readerId} video`) as HTMLVideoElement | null;
@@ -158,6 +190,10 @@ export default function QrCameraScanner({
 
     const scanner = new Html5Qrcode(readerId, {
       formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      // Android/Chrome ship a native decoder that is far better at reading a
+      // code off a bright, slightly blurry screen. It silently falls back to the
+      // bundled ZXing decoder where the API is missing (iOS Safari).
+      useBarCodeDetectorIfSupported: true,
       verbose: false,
     });
     scannerRef.current = scanner;
@@ -175,11 +211,7 @@ export default function QrCameraScanner({
 
           await scanner.start(
             camId,
-            {
-              fps: 20,
-              qrbox: computeQrBox,
-              aspectRatio: 1.0,
-            },
+            scanConfig(camId),
             (decodedText) => {
               if (isMounted) handleScanSuccess(decodedText);
             },
@@ -188,11 +220,7 @@ export default function QrCameraScanner({
         } else {
           await scanner.start(
             { facingMode: "environment" },
-            {
-              fps: 20,
-              qrbox: { width: 250, height: 250 },
-              aspectRatio: 1.0,
-            },
+            scanConfig({ facingMode: "environment" }),
             (decodedText) => {
               if (isMounted) handleScanSuccess(decodedText);
             },
@@ -201,7 +229,7 @@ export default function QrCameraScanner({
         }
 
         if (isMounted) {
-          setTimeout(detectTorchCapability, 800);
+          setTimeout(syncVideoSurface, 800);
         }
       } catch (err: unknown) {
         if (!isMounted) return;
@@ -252,17 +280,13 @@ export default function QrCameraScanner({
       await scannerRef.current.stop();
       await scannerRef.current.start(
         camId,
-        {
-          fps: 20,
-          qrbox: computeQrBox,
-          aspectRatio: 1.0,
-        },
+        scanConfig(camId),
         (decodedText) => {
           handleScanSuccess(decodedText);
         },
         () => {}
       );
-      setTimeout(detectTorchCapability, 800);
+      setTimeout(syncVideoSurface, 800);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to switch camera");
     } finally {
@@ -279,17 +303,31 @@ export default function QrCameraScanner({
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file || !scannerRef.current) return;
+    const scanner = scannerRef.current;
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (!file || !scanner) return;
+
+    setError(null);
+    setStarting(true);
+
+    // html5-qrcode only allows scanFile() from the NOT_STARTED state, so a live
+    // camera has to be parked first and brought back afterwards.
+    const wasScanning = scanner.isScanning;
+    let decoded: string | null = null;
     try {
-      setStarting(true);
-      const decoded = await scannerRef.current.scanFile(file, true);
-      handleScanSuccess(decoded);
+      if (wasScanning) await scanner.stop();
+      decoded = await scanner.scanFile(file, true);
     } catch {
-      setError("No valid QR code recognized in this photo. Try another image or scan directly.");
+      setError(
+        "No QR code found in that photo. Move closer, avoid glare, and keep the whole code in frame."
+      );
     } finally {
       setStarting(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      // Restart the camera unless this photo completed a single-scan hand-off.
+      if (wasScanning && (!decoded || continuous)) setRetryCount((c) => c + 1);
     }
+
+    if (decoded) handleScanSuccess(decoded);
   }
 
   if (!isOpen) return null;
@@ -309,15 +347,10 @@ export default function QrCameraScanner({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                scanResult
-                  ? "bg-emerald-400"
-                  : paused
-                  ? "bg-amber-400"
-                  : starting
-                  ? "bg-amber-400 animate-pulse"
-                  : "bg-sky-400 animate-pulse"
-              }`}
+              className={`w-2 h-2 rounded-full shrink-0 ${scanResult || paused || starting ? "" : "animate-pulse"}`}
+              style={{
+                background: scanResult ? "var(--ok)" : paused || starting ? "var(--coin)" : "var(--primary)",
+              }}
             />
             <span
               className="label-caps truncate"
@@ -344,31 +377,44 @@ export default function QrCameraScanner({
 
         {/* Viewfinder Container */}
         <div
-          className={`relative w-full ${
-            viewfinderClassName ?? (inline ? "h-56 sm:h-64" : "aspect-square")
-          } bg-black overflow-hidden flex items-center justify-center`}
+          className={`relative w-full ${viewfinderClassName ?? ""} bg-black overflow-hidden`}
+          style={{ aspectRatio: videoAspect }}
         >
-          {/* HTML5 QR Container */}
-          <div id={readerId} className="w-full h-full" />
+          {/* Camera feed. The reader is laid out DECODE_SCALE times wider than the
+              viewfinder and scaled back with a transform, so html5-qrcode decodes
+              a large frame instead of the few hundred pixels on screen. */}
+          <div className="absolute inset-0 overflow-hidden flex items-center justify-center">
+            <div
+              className="shrink-0"
+              style={{
+                width: `${DECODE_SCALE * 100}%`,
+                transform: `scale(${1 / DECODE_SCALE})`,
+              }}
+            >
+              <div id={readerId} className="w-full" />
+            </div>
+          </div>
 
           {/* Paused Overlay */}
           {paused && !starting && !error && (
-            <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center gap-2 z-20">
+            <div className="absolute inset-0 bg-[rgba(26,10,0,0.72)] backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center gap-2 z-20">
               <span className="text-2xl">⏸</span>
-              <span className="label-caps text-xs" style={{ color: "var(--coin)" }}>
+              <span className="label-caps text-xs" style={{ color: "#FFE2A8" }}>
                 {pauseMessage}
               </span>
             </div>
           )}
 
-          {/* Futuristic Cyberpunk HUD Reticle */}
+          {/* Carnival scan reticle */}
           {!error && !starting && !paused && (
             <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
               {/* Outer target box with dark vignette surround */}
               <div
-                className="relative w-64 h-64 rounded-lg flex items-center justify-center transition-[transform,background-color,border-color,color,opacity,box-shadow] duration-300"
+                className="relative rounded-lg flex items-center justify-center transition-[transform,background-color,border-color,color,opacity,box-shadow] duration-300"
                 style={{
-                  boxShadow: "0 0 0 9999px rgba(10, 11, 16, 0.72)",
+                  width: "min(62%, 15rem)",
+                  aspectRatio: "1",
+                  boxShadow: "0 0 0 9999px rgba(253, 244, 227, 0.72)",
                 }}
               >
                 {/* 4 Crisp Corner Brackets */}
@@ -402,7 +448,7 @@ export default function QrCameraScanner({
                 {/* Scan Sweep Line */}
                 {!scanResult && (
                   <div
-                    className="absolute left-3 right-3 h-0.5 animate-laser rounded-full"
+                    className="absolute left-3 right-3 h-0.5 animate-scan-sweep rounded-full"
                     style={{
                       background: "linear-gradient(90deg, transparent 0%, var(--primary) 50%, transparent 100%)",
                     }}
@@ -411,7 +457,7 @@ export default function QrCameraScanner({
 
                 {/* Success Card Identified Pop */}
                 {scanResult && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 rounded-lg animate-success-pop z-20">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-[rgba(26,10,0,0.72)] rounded-lg animate-success-pop z-20">
                     <div
                       className="w-14 h-14 rounded-full flex items-center justify-center text-2xl font-bold"
                       style={{
@@ -424,14 +470,14 @@ export default function QrCameraScanner({
                     <span
                       className="label-caps mt-3 px-3 py-1 rounded"
                       style={{
-                        background: "rgba(34, 197, 94, 0.16)",
+                        background: "rgba(46, 125, 50, 0.16)",
                         color: "var(--ok)",
                         border: "1px solid var(--ok)",
                       }}
                     >
                       CARD VERIFIED
                     </span>
-                    <span className="font-mono text-xs mt-1" style={{ color: "var(--text)" }}>
+                    <span className="font-mono text-xs mt-1" style={{ color: "#FFF8EC" }}>
                       #{scanResult.slice(0, 8).toUpperCase()}
                     </span>
                   </div>
@@ -442,12 +488,12 @@ export default function QrCameraScanner({
 
           {/* Loading state */}
           {starting && !error && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 z-10">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[rgba(26,10,0,0.88)] z-10">
               <div
                 className="w-10 h-10 rounded-full border-3 border-t-transparent animate-spin"
-                style={{ borderColor: "var(--primary)", borderTopColor: "transparent" }}
+                style={{ borderColor: "var(--coin)", borderTopColor: "transparent" }}
               />
-              <span className="font-arcade text-xs text-center" style={{ color: "var(--primary)" }}>
+              <span className="font-arcade text-xs text-center" style={{ color: "#FFE2A8" }}>
                 INITIALIZING OPTICS…
               </span>
               <span className="text-xs" style={{ color: "var(--muted)" }}>
@@ -458,9 +504,9 @@ export default function QrCameraScanner({
 
           {/* Error state */}
           {error && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center gap-3 bg-black/95 z-20">
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center gap-3 bg-[rgba(26,10,0,0.92)] z-20">
               <span className="text-4xl">⚠</span>
-              <p className="text-sm font-semibold leading-relaxed" style={{ color: "var(--err)" }}>
+              <p className="text-sm font-semibold leading-relaxed" style={{ color: "#FFD6D6" }}>
                 {error}
               </p>
               <div className="flex flex-col gap-2 w-full mt-2">
@@ -498,7 +544,7 @@ export default function QrCameraScanner({
             ? `⏳ ${duplicateNotice}`
             : continuous
             ? "Multi-Scan Active (5s anti-repeat lock) · Present cards"
-            : "Align Player Pass QR within frame"}
+            : "Align QR in frame — phone screens scan too"}
         </div>
 
         {/* Action Toolbar */}
@@ -513,7 +559,7 @@ export default function QrCameraScanner({
             disabled={!torchAvailable || starting || !!error}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow]"
             style={{
-              background: torchOn ? "rgba(255,210,31,0.25)" : "var(--raised)",
+              background: torchOn ? "rgba(245, 166, 35, 0.25)" : "var(--raised)",
               color: torchOn ? "var(--coin)" : "var(--muted)",
               border: `1px solid ${torchOn ? "var(--coin)" : "var(--border)"}`,
               opacity: torchAvailable ? 1 : 0.4,
@@ -548,7 +594,7 @@ export default function QrCameraScanner({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-[transform,background-color,border-color,color,opacity,box-shadow] cursor-pointer"
             style={{
               background: "var(--raised)",
-              color: "var(--primary)",
+              color: "var(--primary-text)",
               border: "1px solid var(--border)",
             }}
             title="Scan from a photo file"
@@ -573,7 +619,7 @@ export default function QrCameraScanner({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md transition-opacity"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[rgba(26,10,0,0.72)] backdrop-blur-md transition-opacity"
       role="dialog"
       aria-modal="true"
     >
@@ -581,3 +627,5 @@ export default function QrCameraScanner({
     </div>
   );
 }
+
+

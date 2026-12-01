@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import type { Metadata } from "next";
 import gamesData from "@/data/games.json";
 import GameCatalogClient from "@/components/GameCatalogClient";
@@ -14,22 +14,22 @@ export default function GameCatalogPage() {
       className="min-h-dvh flex flex-col relative"
       style={{
         backgroundImage:
-          "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(56, 189, 248, 0.13), transparent 70%)",
+          "radial-gradient(ellipse 80% 40% at 50% 0%, rgba(245, 166, 35, 0.13), transparent 70%)",
       }}
     >
       {/* Hardware Header */}
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="page-header sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
-          background: "rgba(9, 10, 13, 0.88)",
-          borderColor: "rgba(56, 189, 248, 0.28)",
+          background: "rgba(253, 244, 227, 0.95)",
+          borderColor: "rgba(245, 166, 35, 0.35)",
+          minHeight: "var(--crew-h)",
         }}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div className="header-row max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           <Link
             href="/"
-            className="btn btn-secondary text-xs px-3.5"
-            style={{ minHeight: "38px" }}
+            className="btn btn-secondary header-back text-xs px-3.5 py-1.5"
             id="catalog-back"
           >
             ← Hub
@@ -39,16 +39,16 @@ export default function GameCatalogPage() {
               className="w-2 h-2 rounded-full shrink-0"
               style={{ background: "var(--primary)", boxShadow: "0 0 8px var(--primary)" }}
             />
-            <span className="font-arcade text-sm sm:text-base text-white truncate tracking-wide">
-              GAME <span style={{ color: "var(--primary)" }}>CATALOG</span>
+            <span className="font-arcade text-sm sm:text-base text-text truncate tracking-wide">
+              GAME <span style={{ color: "var(--primary-text)" }}>CATALOG</span>
             </span>
           </div>
           <span
             className="label-caps px-3 py-1.5 rounded-lg border font-mono shrink-0"
             style={{
-              background: "#090a0d",
-              borderColor: "rgba(56, 189, 248, 0.35)",
-              color: "var(--primary)",
+              background: "var(--bg)",
+              borderColor: "rgba(245, 166, 35, 0.35)",
+              color: "var(--primary-text)",
             }}
           >
             {gamesData.length} Booths
@@ -61,27 +61,27 @@ export default function GameCatalogPage() {
         <section
           className="rounded-2xl overflow-hidden shadow-xl"
           style={{
-            background: "linear-gradient(180deg, #131926 0%, #0e1016 100%)",
-            border: "1px solid rgba(56, 189, 248, 0.35)",
+            background: "linear-gradient(180deg, var(--surface) 0%, var(--surface) 100%)",
+            border: "1px solid rgba(245, 166, 35, 0.35)",
           }}
         >
           <div
             className="px-5 py-2.5 flex items-center justify-between border-b"
             style={{
-              background: "rgba(56, 189, 248, 0.08)",
-              borderColor: "rgba(56, 189, 248, 0.22)",
+              background: "rgba(245, 166, 35, 0.08)",
+              borderColor: "rgba(245, 166, 35, 0.22)",
             }}
           >
-            <span className="label-caps" style={{ color: "var(--primary)" }}>
+            <span className="label-caps" style={{ color: "var(--primary-text)" }}>
               🕹️ Arcade Floor Directory
             </span>
-            <span className="font-mono text-xs" style={{ color: "var(--coin)" }}>
+            <span className="font-mono text-xs" style={{ color: "var(--coin-text)" }}>
               ₱1 = 50 Coins
             </span>
           </div>
           <div className="p-5 sm:p-6 flex flex-col gap-2">
             <h1
-              className="font-arcade tracking-tight text-white"
+              className="font-arcade tracking-tight text-text"
               style={{ fontSize: "clamp(24px, 4vw, 34px)" }}
             >
               Probability Booths &amp; Payouts
@@ -96,7 +96,7 @@ export default function GameCatalogPage() {
         <GameCatalogClient />
 
         <footer className="text-center py-6 mt-auto">
-          <p className="label-caps" style={{ color: "var(--dim)" }}>
+          <p className="label-caps" style={{ color: "var(--dim-text)" }}>
             Probability Arcade · RMCHS Math Month · ₱1 = 50 Coins
           </p>
         </footer>
@@ -104,3 +104,6 @@ export default function GameCatalogPage() {
     </div>
   );
 }
+
+
+
